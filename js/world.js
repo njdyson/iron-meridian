@@ -11,10 +11,16 @@
   const U = { uFog: { value: null }, uFogOn: { value: 0 }, uRide: { value: 0 }, uHaze: { value: new THREE.Color() }, uTime: { value: 0 }, uNear: { value: 0 }, uGrit: { value: 0 }, uShad: { value: null }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
   const FOG = `uniform sampler2D uFog; uniform float uFogOn; float shroud(vec2 p){ float f=texture2D(uFog,p/${N}.0).r; return mix(1.0, f, uFogOn); }
     // From a tank, what you can't see is lost in haze rather than black. clearness: 0 is all haze
-    uniform float uRide; uniform vec3 uHaze; float clearness(vec2 p){ float d=distance(cameraPosition.xz,p); return smoothstep(0.02,0.4,shroud(p))*exp(-d*d/800.0); }
-    vec3 veil(vec3 c, vec2 p){ if(uRide<0.5) return c*shroud(p); return mix(uHaze,c*mix(0.74,1.0,smoothstep(0.5,0.95,shroud(p))),clearness(p)); }
+    #ifdef RIDE
+    uniform vec3 uHaze; float clearness(vec2 p){ float d=distance(cameraPosition.xz,p); return smoothstep(0.02,0.4,shroud(p))*exp(-d*d/800.0); }
+    vec3 veil(vec3 c, vec2 p){ return mix(uHaze,c*mix(0.74,1.0,smoothstep(0.5,0.95,shroud(p))),clearness(p)); }
+    #else
+    vec3 veil(vec3 c, vec2 p){ return c*shroud(p); }
+    #endif
     vec3 grade(vec3 c){ float l=dot(c,vec3(0.3,0.59,0.11)); c=mix(vec3(l),c,0.86); return c*mix(vec3(0.9,0.94,1.0),vec3(1.05,1.0,0.93),smoothstep(0.02,0.5,l)); }`;
 
+  // The haze is built into the shaders only while someone is in a tank (RIDE), so the ordinary view pays nothing for it.
+  const hazy = m => { m.onBeforeRender = function () { const on = U.uRide.value > 0; if (on === !!(this.defines && this.defines.RIDE)) return; this.defines = Object.assign({}, this.defines); if (on) this.defines.RIDE = 1; else delete this.defines.RIDE; this.needsUpdate = true; }; return m; };
   const grain = () => { if (!U.uDet.value) { U.uDet.value = detail(); U.uBmp.value = slopes(U.uDet.value); U.uFine.value = fine(U.uDet.value); } }; // the surface pictures every material reads, made once
   function detail() { // tileable noise: grass, gravel, rock strata, blotches
     const n = 256, d = new Uint8Array(n * n * 4), r = G.map.rng(3);
@@ -54,7 +60,7 @@
   // The one material used by every unit, building and prop.
   function solid(o = {}) {
     const m = new THREE.MeshPhongMaterial(Object.assign({ vertexColors: true, specular: 0x242422, shininess: 18 }, o.mat));
-    m.onBeforeCompile = s => {
+    hazy(m).onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         attribute vec3 aMask; varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform float uTime;
@@ -171,7 +177,7 @@
       const flat = new THREE.Mesh(g, paint), room = new THREE.Scene(), eye = new THREE.Camera(); flat.frustumCulled = false; room.add(flat);
       this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, this.wh.value]; this.sp = d;
       const mat = new THREE.MeshLambertMaterial(Object.assign({}, SHOWS)); // drawn after everything that stands on it, so hidden ground is never painted
-      mat.onBeforeCompile = s => {
+      hazy(mat).onBeforeCompile = s => {
         Object.assign(s.uniforms, U, { uGnd: { value: rt.texture } });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -208,12 +214,15 @@
           float wv=sin(d*26.0-uTime*1.4+a*7.0)*0.5+0.5, fo=smoothstep(0.17,0.02,d)*(0.45+0.55*wv)*smoothstep(0.25,0.6,b+0.25);
           c=mix(c,vec3(0.93,0.97,0.97),fo*uFoam);
           float al=smoothstep(0.0,0.05,d)*mix(0.72,0.96,smoothstep(0.0,0.4,d));
-          gl_FragColor=vec4(veil(grade(c),p),uRide>0.5?mix(1.0,al,clearness(p)):al);
+          #ifdef RIDE
+          al=mix(1.0,al,clearness(p));
+          #endif
+          gl_FragColor=vec4(veil(grade(c),p),al);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           }`,
       });
-      const me = new THREE.Mesh(g, m); me.renderOrder = -8; this.root.add(me);
+      const me = new THREE.Mesh(g, hazy(m)); me.renderOrder = -8; this.root.add(me);
     }
 
     // list of [x,y,z,scale,rot]. Only what is near the camera is sent to the graphics chip: see cull().
@@ -230,10 +239,14 @@
       const nb = this.sim.blds.length; if (this.gr && this.gr.visible && nb === this.gb && Math.abs(x - this.gx) + Math.abs(z - this.gz) < 1 && Math.abs(b[1] - b[0] - this.gw) < 1.5) return; this.gx = x; this.gz = z; this.gb = nb; this.gw = b[1] - b[0];
       const CAP = 6000; if (!this.gr) {
         const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), gnd = this.gnd;
-        mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uGnd: { value: gnd.texture } });
-          s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aTip; varying vec3 vWp, vCol; uniform sampler2D uGnd; uniform float uTime, uNear, uRide;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        hazy(mat).onBeforeCompile = s => { Object.assign(s.uniforms, U, { uGnd: { value: gnd.texture } });
+          s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aTip; varying vec3 vWp, vCol; uniform sampler2D uGnd; uniform float uTime, uNear;').replace('#include <begin_vertex>', `#include <begin_vertex>
             vec3 gp=(instanceMatrix*vec4(position.x,0.0,position.z,1.0)).xyz; vec3 gc=texture2D(uGnd,gp.xz/${N}.0).rgb; vCol=gc*gc*2.0*mix(0.55,1.5,aTip.x)*(0.8+0.45*aTip.y);
-            transformed.y*=uNear*(1.0-uRide*smoothstep(6.0,9.5,distance(cameraPosition.xz,gp.xz))); float sw=sin(uTime*1.7+gp.x*1.3+gp.z*0.9)*0.018*aTip.x; transformed.x+=sw; transformed.z+=sw*0.6; vWp=gp;`);
+            transformed.y*=uNear;
+            #ifdef RIDE
+            transformed.y*=1.0-smoothstep(6.0,9.5,distance(cameraPosition.xz,gp.xz));
+            #endif
+            float sw=sin(uTime*1.7+gp.x*1.3+gp.z*0.9)*0.018*aTip.x; transformed.x+=sw; transformed.z+=sw*0.6; vWp=gp;`);
           s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp, vCol; ${FOG}`).replace('#include <color_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.0; vec3 normal=normalize(vNormal), nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', 'outgoingLight=veil(grade(outgoingLight),vWp.xz);\n#include <opaque_fragment>'); };
         this.gr = new THREE.InstancedMesh(G.models.blades(9), mat, CAP); this.gr.frustumCulled = false; this.gr.receiveShadow = true; this.root.add(this.gr);
       }
@@ -312,5 +325,5 @@
     }
     dispose() { this.scene.remove(this.root); for (const p of this.props) { p.lo.dispose(); if (p.hi) p.hi.dispose(); } this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map.depthTexture.dispose(); this.sun.shadow.map.dispose(); this.fogTex.dispose(); for (const t of this.trash) t.dispose(); }
   }
-  G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES; G.grain = grain;
+  G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES; G.grain = grain; G.hazy = hazy;
 })(globalThis.G = globalThis.G || {});
