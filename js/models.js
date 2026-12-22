@@ -353,5 +353,5 @@
   const missile = () => P().cyl(0, 0, 0, 0.045, 0.045, 0.3, C.cream, { ax: 'x', s: 8 }).cyl(0.19, 0, 0, 0.045, 0.005, 0.1, C.red, { ax: 'x', s: 8 }).box(-0.13, -0.09, 0, 0.09, 0.18, 0.012, C.dark, { b: 0 }).box(-0.13, -0.006, 0, 0.09, 0.012, 0.18, C.dark, { b: 0 }).done();
   const nuke = () => P().cyl(0, -0.55, 0, 0.24, 0.24, 1.0, C.cream, { s: 14 }).cyl(0, 0.45, 0, 0.24, 0.02, 0.55, C.red, { s: 14 }).box(0, -0.6, 0, 0.72, 0.3, 0.03, C.dark, { b: 0 }).box(0, -0.6, 0, 0.03, 0.3, 0.72, C.dark, { b: 0 }).done();
 
-  G.models = { make, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, C };
+  G.models = { make, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});
