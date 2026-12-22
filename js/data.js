@@ -121,5 +121,5 @@
     { name: 'Teal', hex: 0x129a8c }, { name: 'Violet', hex: 0x8a3fc4 }, { name: 'Orange', hex: 0xee6a12 },
   ];
 
-  G.data = { TPS, WARHEAD, W, U, B, X, FAC, POWERS, DIFF, COLORS, SUPER_TIME: 240, START_CREDITS: 7500, LOAD: 1000, VERSION: 3 };
+  G.data = { TPS, WARHEAD, W, U, B, X, FAC, POWERS, DIFF, COLORS, SUPER_TIME: 240, START_CREDITS: 7500, LOAD: 1000, VERSION: 5 };
 })(globalThis.G = globalThis.G || {});

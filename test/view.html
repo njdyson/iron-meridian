@@ -1,7 +1,7 @@
 <!DOCTYPE html><body style="margin:0;background:#222"><canvas id="c"></canvas>
 <script src="../vendor/three.min.js"></script>
 <script>const errs=[];addEventListener('error',e=>errs.push(e.message+' '+e.filename+':'+e.lineno));</script>
-<script src="../js/data.js"></script><script src="../js/map.js"></script><script src="../js/sim.js"></script><script src="../js/ai.js"></script><script src="../js/models.js"></script><script src="../js/world.js"></script><script src="../js/fx.js"></script><script src="../js/view.js"></script>
+<script src="../js/data.js"></script><script src="../js/map.js"></script><script src="../js/sim.js"></script><script src="../js/ai.js"></script><script src="../js/models.js"></script><script src="../js/models2.js"></script><script src="../js/world.js"></script><script src="../js/fx.js"></script><script src="../js/view.js"></script>
 <script>
 function boot(map,ticks,viewer,W,H,ai='normal'){ const sim=new G.Sim({map,seed:5,credits:7500,players:[{name:'A',color:0,ai},{name:'B',color:1,ai}]});
  for(let i=0;i<ticks;i++){sim.step();sim.ev.length=0} const v=window.v||(window.v=new G.View(document.getElementById('c'))); v.ratio=1; v.resize(W,H); v.load(sim,viewer); window.sim=sim; return sim.units.length }
