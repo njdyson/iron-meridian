@@ -1,6 +1,7 @@
 // Draws a Sim: camera, instanced models, animation, and effects for events.
 (function (G) {
   const { U, B, COLORS, TPS } = G.data, { N } = G.map, { wrap, hyp } = G.simUtil;
+  const CROWD = 60; // with more units than this on screen, the simpler models come in sooner
   const NEUTRAL = new THREE.Color(0xb9b2a0);
   const V3 = THREE.Vector3;
 
@@ -13,7 +14,7 @@
       canvas.addEventListener('webglcontextrestored', () => { if (this.world) this.world.bake(); }); // the painted ground lives only on the graphics chip
       this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 1, 220);
       this.x = 17; this.z = 78; this.dist = 27; this.tdist = 27; this.yaw = Math.PI / 4; this.pitch = 0.86;
-      this.mat = G.solid(); this.models = {}; this.hi = {}; this.want = null; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
+      this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) { this.models[k] = G.models.make[k](); }
       this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.rub = {}; this.chunkG = this.chunk();
@@ -25,7 +26,7 @@
     // 1: smaller shadow map, no grass. 2: shadows redrawn every other frame. 3 to 5: fewer pixels. 4 and 5: no shadows.
     level(n) {
       if (n === this.lv) return; this.lv = n; this.quality = n < 1 ? 2048 : 1024; const w = this.world; this.fit(); if (!w) return;
-      const s = w.sun; s.castShadow = n < 4; if (s.shadow.mapSize.x !== this.quality) { s.shadow.mapSize.set(this.quality, this.quality); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } } w.plain = n > 0; w.px = 1e9;
+      const s = w.sun; s.castShadow = n < 4; if (s.shadow.mapSize.x !== this.quality) w.shadows(this.quality); w.plain = n > 0; w.px = 1e9;
     }
     fit() { const k = [1, 1, 0.94, 0.82, 0.7, 0.55][this.lv || 0]; this.ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(4.6e6 / Math.max(1, (this.W || 1) * (this.H || 1)))) * k; } // never more than about 4.6 million pixels
     resize(w, h, auto) { if (auto) { this.W = w; this.H = h; this.fit(); } if (w === this.w && h === this.h && this.pr === this.ratio) return; this.w = w; this.h = h; this.pr = this.ratio; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
@@ -52,6 +53,11 @@
       let want = pt; if (nr) { const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw); for (const b of this.sim.blds) { const dx = b.x - this.x, dz = b.y - this.z; if (Math.abs(dx) + Math.abs(dz) > d + 4 || !this.seen(b)) continue;
         for (let t = 0.5; t < d * 0.9; t += 0.25) if (Math.abs(sx * t - dx) < b.w / 2 + 0.3 && Math.abs(sz * t - dz) < b.h / 2 + 0.3) { want = Math.max(want, Math.min(1.3, Math.atan2(this.models[b.type].top * Math.min(1, b.up === undefined ? 1 : b.up) + 0.1, t))); break; } } }
       this.rise = nr ? (this.rise || 0) + (want - pt - (this.rise || 0)) * 0.12 : 0; return pt + this.rise;
+    }
+    // Use the simpler models when units are small on screen: sooner in a crowd or on a slow machine.
+    scale() {
+      const px = this.h * this.r.getPixelRatio() / (2 * Math.tan(this.cam.fov * Math.PI / 360)) / this.dist, lim = this.crowd || this.lv > 0 ? 130 : 75; // px: how many pixels one cell covers
+      this.crowd = this.busy > (this.crowd ? CROWD * 0.8 : CROWD); this.busy = 0; this.far = !this.near && px < (this.far ? lim * 1.08 : lim);
     }
     // The ground on screen as [left, right, top, bottom] in screen directions (x - z across, x + z down), from the middle of the view.
     sees() {
@@ -98,8 +104,8 @@
     // s: {ta, recoil, walk, load, team, hit, dmg, seed, missile}
     model(type, base, s) {
       const o = this.o, t = this.t;
-      if (this.near && !this.hi[type]) this.want = type; // made one a frame, the first time each is seen close up
-      for (const p of (this.near && this.hi[type] || this.models[type]).parts) {
+      const alt = this.near ? this.hi : this.far ? this.lo : null; if (alt && !alt[type]) this.want = [alt, type]; // made one a frame, the first time each is needed
+      for (const p of (alt && alt[type] || this.models[type]).parts) {
         let x = p.x || 0, y = p.y || 0, z = p.z || 0; o.rotation.set(0, 0, p.rz || 0); o.scale.setScalar(1);
         if (p.turret) { const a = -(s.ta || 0), rc = p.recoil ? (s.recoil || 0) * p.recoil : 0, ox = x - rc; if (p.recoil !== undefined) { x = Math.cos(a) * ox; z = -Math.sin(a) * ox; } o.rotation.y = a; }
         else if (p.recoil) { x -= Math.cos(p.rz) * s.recoil * p.recoil; y -= Math.sin(p.rz) * s.recoil * p.recoil; }
@@ -127,7 +133,7 @@
     draw(al, dt) {
       const s = this.sim, w = this.world, fx = this.fx; this.t += dt; G.shared.uTime.value = this.t;
       // Soldiers are drawn a little larger from far away, so they stay readable.
-      this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); this.place(); this.big = 1.04 + 0.2 * Math.min(1, Math.max(0, (this.dist - 22) / 24)); const F = this.focus;
+      this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); this.place(); this.scale(); this.big = 1.04 + 0.2 * Math.min(1, Math.max(0, (this.dist - 22) / 24)); const F = this.focus;
       w.syncFog(this.viewer >= 0 ? s.players[this.viewer] : null, dt); w.syncOre();
       const near = (x, z, k) => Math.abs(x - F.x) + Math.abs(z - F.z) < F.r * 2 + k, lerp = (a, b) => a + (b - a) * al;
       const live = new Set();
@@ -144,7 +150,7 @@
         if (b.fix && Math.random() < dt * 8) fx.sparks(b.x + (Math.random() - 0.5) * b.w * 0.7, h + top * 0.5, b.y + (Math.random() - 0.5) * b.h * 0.7, 3, 1.2, [0.7, 0.85, 1]);
       }
       for (const u of s.units) {
-        if (u.dead || !this.seen(u)) continue; const x = lerp(u.px, u.x), z = lerp(u.py, u.y); if (!near(x, z, 2)) continue;
+        if (u.dead || !this.seen(u)) continue; const x = lerp(u.px, u.x), z = lerp(u.py, u.y); if (!near(x, z, 2)) continue; this.busy++;
         const an = this.state(u.id, live), a = u.pa + wrap(u.a - u.pa) * al, ta = u.pt + wrap(u.ta - u.pt) * al, alt = this.alt(u), y = this.floor(u, x, z) + alt + (u.fly ? Math.sin(this.t * 1.8 + u.id) * 0.07 : 0);
         const mv = Math.min(1, u.sp / 0.05), d = hyp(x - (an.x === undefined ? x : an.x), z - (an.z === undefined ? z : an.z)); an.x = x; an.z = z; if (d < 1) an.walk += d * (u.armor === 'inf' ? 9 : 5); an.mv += (mv - an.mv) * Math.min(1, dt * 12);
         if (u.hs === 'dig') { an.walk += dt * 9; if (Math.random() < dt * 14) fx.add({ x: x + Math.cos(a) * 0.8, y: y + 0.15, z: z + Math.sin(a) * 0.8, vx: (Math.random() - 0.5) * 1.2, vy: 1.6, vz: (Math.random() - 0.5) * 1.2, k: 0, c: [1, 0.75, 0.25], s0: 0.13, s1: 0.05, life: 0.45, al: 0.9, g: 6 }); }
@@ -163,8 +169,8 @@
       for (const q of s.shots) this.shot(q, al, dt);
       this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts();
-      if (this.want) { this.hi[this.want] = G.models.hi(this.want); this.want = null; }
-      this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd && this.world.sun.shadow.map); this.r.render(this.scene, this.cam);
+      if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
+      this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd) || this.world.fresh; this.world.fresh = false; this.r.render(this.scene, this.cam);
     }
     // Fallen soldiers and burnt-out vehicles stay for a while, then sink. They are only pictures: the battle knows nothing of them.
     remains(dt, near) {
@@ -185,7 +191,7 @@
     marks(al) { // selection rings, rally points
       const g = this.fx.gnd, s = this.sim, w = this.world;
       for (const id of this.sel) {
-        const e = s.get(id); if (!e || !this.seen(e)) continue; const mine = e.p === this.viewer, c = mine ? [0.75, 1, 0.55] : e.p < 0 ? [1, 0.95, 0.7] : [1, 0.35, 0.25];
+        const e = s.get(id); if (!e || !this.seen(e)) continue; const mine = e.p === this.viewer, pal = !mine && this.viewer >= 0 && s.ally && s.ally(this.viewer, e.p), c = mine ? [0.75, 1, 0.55] : pal ? [0.45, 0.75, 1] : e.p < 0 ? [1, 0.95, 0.7] : [1, 0.35, 0.25];
         if (e.unit) { const x = e.px + (e.x - e.px) * al, z = e.py + (e.y - e.py) * al; g.put(x, this.floor(e, x, z) + 0.05, z, (e.r + 0.16) * 2.3, 0, 7, c[0], c[1], c[2], 0.95, 0.2); }
         else { for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) g.put(e.cx + x + 0.5, w.raw(e.x, e.y) + 0.12, e.cy + y + 0.5, 1.12, 0, 6, c[0], c[1], c[2], 0.35, 0.3); if (mine && e.rally) { const y0 = w.at(e.x, e.y) + 0.15, y1 = w.at(e.rally.x, e.rally.y) + 0.1; this.fx.beams.put(e.x, y0, e.cy + e.h, e.rally.x, y1, e.rally.y, 0.05, c[0], c[1], c[2], 0.7); g.put(e.rally.x, y1, e.rally.y, 0.7, 0, 7, c[0], c[1], c[2], 0.9, 0.2); } }
       }
@@ -280,7 +286,7 @@
       const sun = new THREE.DirectionalLight(0xfff0d2, 3.4); sun.position.set(-2, 5, 5); S.add(sun, new THREE.HemisphereLight(0xcfe2f0, 0x6b5f48, 2));
       const cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 50), ratio = this.r.getPixelRatio(), size = new THREE.Vector2(); this.r.getSize(size); this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor(0, 0);
       const team = this.cols[color], c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
-      const keep = this.push, hidden = this.world; this.t = 0.4;
+      const keep = this.push, hidden = this.world; this.t = 0.4; this.near = this.far = false; // icons always use the full models
       for (const k in this.models) {
         const list = []; this.push = (g, M, tm) => { const G2 = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color', 'aMask']) G2.setAttribute(a, g.attributes[a]); G2.setAttribute('iTeam', new THREE.InstancedBufferAttribute(new Float32Array([tm.r, tm.g, tm.b]), 3)); G2.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(2), 2)); const m = new THREE.InstancedMesh(G2, this.mat, 1); m.setMatrixAt(0, M); m.frustumCulled = false; S.add(m); list.push(m); };
         const u = U[k], a = u ? 0.35 : 0; this.model(k, new THREE.Matrix4().makeRotationY(u ? -0.15 : 0), { ta: a ? -0.5 : 0.4, team, walk: 0.8, move: 0, aim: 1, load: 1, seed: 1, missile: 1, recoil: 0 });

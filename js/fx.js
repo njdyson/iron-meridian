@@ -22,7 +22,7 @@
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
       this.at = [['iPos', this.pos], ['iCol', this.col], ['iMis', this.mis]].map(([k, a]) => { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
       const m = new THREE.ShaderMaterial({
-        uniforms: Object.assign({ uTex: { value: tex } }, G.shared), depthWrite: false, transparent: !flat, side: THREE.DoubleSide,
+        uniforms: Object.assign({ uTex: { value: tex } }, G.shared), depthWrite: false, transparent: !flat, stencilWrite: flat, stencilRef: 1, stencilFunc: flat ? THREE.EqualStencilFunc : THREE.AlwaysStencilFunc, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         vertexShader: `attribute vec4 iPos,iCol,iMis; varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec2 vP;
           void main(){ float c=cos(iMis.x), s=sin(iMis.x); vec2 q=vec2(position.x*c-position.y*s, position.x*s+position.y*c)*iPos.w;
@@ -54,7 +54,7 @@
 
   class FX {
     constructor(scene) {
-      const t = atlas(); this.air = new Quads(scene, 3000, false, t, 5); this.gnd = new Quads(scene, 2600, true, t, -9); this.beams = new Beams(scene, 500);
+      const t = atlas(); this.air = new Quads(scene, 3000, false, t, 5); this.gnd = new Quads(scene, 2600, true, t, 3); this.beams = new Beams(scene, 500);
       this.p = []; this.marks = []; this.lines = []; this.chunks = []; this.shake = 0; this.world = null;
     }
     clear() { this.p = []; this.marks = []; this.lines = []; this.chunks = []; this.shake = 0; }
