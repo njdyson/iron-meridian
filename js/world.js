@@ -2,16 +2,25 @@
 (function (G) {
   const { N, T, smooth } = G.map, S = 2, HN = N * S + 1;
   const THEMES = {
-    temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1 },
-    desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0, blades: 0.16 },
-    snow: { sun: 0xffe6cc, sunI: 2.6, sky: 0xa9bccf, gnd: 0x6d7482, hemi: 0.68, gA: 0xadb9c0, gB: 0xd3d9da, dirt: 0x756c5f, sand: 0x9fa7aa, rock: 0x565c63, top: 0xc6ced1, wS: 0x7ea9b5, wD: 0x33545f, foam: 0.55, sway: 0.012, blades: 0.12 },
+    temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1, haze: 0xb4b9b0, zenith: 0x4d7196 },
+    desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0, blades: 0.16, haze: 0xd0b896, zenith: 0x5d83a0 },
+    snow: { sun: 0xffe6cc, sunI: 2.6, sky: 0xa9bccf, gnd: 0x6d7482, hemi: 0.68, gA: 0xadb9c0, gB: 0xd3d9da, dirt: 0x756c5f, sand: 0x9fa7aa, rock: 0x565c63, top: 0xc6ced1, wS: 0x7ea9b5, wD: 0x33545f, foam: 0.55, sway: 0.012, blades: 0.12, haze: 0xb9c4cc, zenith: 0x6b89a6 },
   };
 
   // uniforms shared by every material in the scene
-  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uNear: { value: 0 }, uGrit: { value: 0 }, uShad: { value: null }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
+  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uRide: { value: 0 }, uHaze: { value: new THREE.Color() }, uTime: { value: 0 }, uNear: { value: 0 }, uGrit: { value: 0 }, uShad: { value: null }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
   const FOG = `uniform sampler2D uFog; uniform float uFogOn; float shroud(vec2 p){ float f=texture2D(uFog,p/${N}.0).r; return mix(1.0, f, uFogOn); }
+    // From a tank, what you can't see is lost in haze rather than black. clearness: 0 is all haze
+    #ifdef RIDE
+    uniform vec3 uHaze; float clearness(vec2 p){ float d=distance(cameraPosition.xz,p); return smoothstep(0.02,0.4,shroud(p))*exp(-d*d/800.0); }
+    vec3 veil(vec3 c, vec2 p){ return mix(uHaze,c*mix(0.74,1.0,smoothstep(0.5,0.95,shroud(p))),clearness(p)); }
+    #else
+    vec3 veil(vec3 c, vec2 p){ return c*shroud(p); }
+    #endif
     vec3 grade(vec3 c){ float l=dot(c,vec3(0.3,0.59,0.11)); c=mix(vec3(l),c,0.86); return c*mix(vec3(0.9,0.94,1.0),vec3(1.05,1.0,0.93),smoothstep(0.02,0.5,l)); }`;
 
+  // The haze is built into the shaders only while someone is in a tank (RIDE), so the ordinary view pays nothing for it.
+  const hazy = m => { m.onBeforeRender = function () { const on = U.uRide.value > 0; if (on === !!(this.defines && this.defines.RIDE)) return; this.defines = Object.assign({}, this.defines); if (on) this.defines.RIDE = 1; else delete this.defines.RIDE; this.needsUpdate = true; }; return m; };
   const grain = () => { if (!U.uDet.value) { U.uDet.value = detail(); U.uBmp.value = slopes(U.uDet.value); U.uFine.value = fine(U.uDet.value); } }; // the surface pictures every material reads, made once
   function detail() { // tileable noise: grass, gravel, rock strata, blotches
     const n = 256, d = new Uint8Array(n * n * 4), r = G.map.rng(3);
@@ -51,7 +60,7 @@
   // The one material used by every unit, building and prop.
   function solid(o = {}) {
     const m = new THREE.MeshPhongMaterial(Object.assign({ vertexColors: true, specular: 0x242422, shininess: 18 }, o.mat));
-    m.onBeforeCompile = s => {
+    hazy(m).onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         attribute vec3 aMask; varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform float uTime;
@@ -89,7 +98,7 @@
         }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance+=diffuseColor.rgb*vMask.y*1.5*(1.0-vFx.y)+vec3(1.0,0.75,0.5)*vFx.x+vec3(0.9,0.22,0.03)*ember*0.7;`)
-        .replace('#include <opaque_fragment>', `outgoingLight=grade(outgoingLight)*shroud(vWp.xz);
+        .replace('#include <opaque_fragment>', `outgoingLight=veil(grade(outgoingLight),vWp.xz);
         #include <opaque_fragment>`);
     };
     m.customProgramCacheKey = () => 'solid' + (o.sway || 0);
@@ -168,7 +177,7 @@
       const flat = new THREE.Mesh(g, paint), room = new THREE.Scene(), eye = new THREE.Camera(); flat.frustumCulled = false; room.add(flat);
       this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, this.wh.value]; this.sp = d;
       const mat = new THREE.MeshLambertMaterial(Object.assign({}, SHOWS)); // drawn after everything that stands on it, so hidden ground is never painted
-      mat.onBeforeCompile = s => {
+      hazy(mat).onBeforeCompile = s => {
         Object.assign(s.uniforms, U, { uGnd: { value: rt.texture } });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -176,7 +185,7 @@
           .replace('#include <color_fragment>', `vec3 gc=texture2D(uGnd,vWp.xz/${N}.0).rgb; diffuseColor.rgb=gc*gc*2.0*(0.5+texture2D(uFine,vWp.xz*1.1).r); // the second read adds grain finer than the picture holds
           if(uGrit>0.0){ vec2 b1=texture2D(uBmp,vWp.xz*0.83).xy-0.5, b2=texture2D(uBmp,vWp.zx*2.9).zw-0.5; // clods and grit up close
             diffuseColor.rgb*=mix(1.0,clamp(1.0-(dot(b1,uSun.xz)*2.5+dot(b2,uSun.zx)*1.8),0.45,1.6),uGrit); }`)
-          .replace('#include <opaque_fragment>', 'outgoingLight=grade(outgoingLight)*shroud(vWp.xz);\n#include <opaque_fragment>');
+          .replace('#include <opaque_fragment>', 'outgoingLight=veil(grade(outgoingLight),vWp.xz);\n#include <opaque_fragment>');
       };
       const C = 8, Q = (HN - 1) / C, ix = g.index.array; // 64 squares, so only the ones in view are drawn
       for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
@@ -205,12 +214,15 @@
           float wv=sin(d*26.0-uTime*1.4+a*7.0)*0.5+0.5, fo=smoothstep(0.17,0.02,d)*(0.45+0.55*wv)*smoothstep(0.25,0.6,b+0.25);
           c=mix(c,vec3(0.93,0.97,0.97),fo*uFoam);
           float al=smoothstep(0.0,0.05,d)*mix(0.72,0.96,smoothstep(0.0,0.4,d));
-          gl_FragColor=vec4(grade(c)*shroud(p),al);
+          #ifdef RIDE
+          al=mix(1.0,al,clearness(p));
+          #endif
+          gl_FragColor=vec4(veil(grade(c),p),al);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           }`,
       });
-      const me = new THREE.Mesh(g, m); me.renderOrder = -8; this.root.add(me);
+      const me = new THREE.Mesh(g, hazy(m)); me.renderOrder = -8; this.root.add(me);
     }
 
     // list of [x,y,z,scale,rot]. Only what is near the camera is sent to the graphics chip: see cull().
@@ -227,11 +239,15 @@
       const nb = this.sim.blds.length; if (this.gr && this.gr.visible && nb === this.gb && Math.abs(x - this.gx) + Math.abs(z - this.gz) < 1 && Math.abs(b[1] - b[0] - this.gw) < 1.5) return; this.gx = x; this.gz = z; this.gb = nb; this.gw = b[1] - b[0];
       const CAP = 6000; if (!this.gr) {
         const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), gnd = this.gnd;
-        mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uGnd: { value: gnd.texture } });
+        hazy(mat).onBeforeCompile = s => { Object.assign(s.uniforms, U, { uGnd: { value: gnd.texture } });
           s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aTip; varying vec3 vWp, vCol; uniform sampler2D uGnd; uniform float uTime, uNear;').replace('#include <begin_vertex>', `#include <begin_vertex>
             vec3 gp=(instanceMatrix*vec4(position.x,0.0,position.z,1.0)).xyz; vec3 gc=texture2D(uGnd,gp.xz/${N}.0).rgb; vCol=gc*gc*2.0*mix(0.55,1.5,aTip.x)*(0.8+0.45*aTip.y);
-            transformed.y*=uNear; float sw=sin(uTime*1.7+gp.x*1.3+gp.z*0.9)*0.018*aTip.x; transformed.x+=sw; transformed.z+=sw*0.6; vWp=gp;`);
-          s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp, vCol; ${FOG}`).replace('#include <color_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.0; vec3 normal=normalize(vNormal), nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', 'outgoingLight=grade(outgoingLight)*shroud(vWp.xz);\n#include <opaque_fragment>'); };
+            transformed.y*=uNear;
+            #ifdef RIDE
+            transformed.y*=1.0-smoothstep(6.0,9.5,distance(cameraPosition.xz,gp.xz));
+            #endif
+            float sw=sin(uTime*1.7+gp.x*1.3+gp.z*0.9)*0.018*aTip.x; transformed.x+=sw; transformed.z+=sw*0.6; vWp=gp;`);
+          s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp, vCol; ${FOG}`).replace('#include <color_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.0; vec3 normal=normalize(vNormal), nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', 'outgoingLight=veil(grade(outgoingLight),vWp.xz);\n#include <opaque_fragment>'); };
         this.gr = new THREE.InstancedMesh(G.models.blades(9), mat, CAP); this.gr.frustumCulled = false; this.gr.receiveShadow = true; this.root.add(this.gr);
       }
       const M = 1, u0 = x - z + b[0] - M, u1 = x - z + b[1] + M, v0 = x + z + b[2] - M, v1 = x + z + b[3] + M, a = this.gr.instanceMatrix.array, m = this.map, D = this.sp, K = 3, w = N * K, need = this.th.blades, F = 0.25; let n = 0;
@@ -309,5 +325,5 @@
     }
     dispose() { this.scene.remove(this.root); for (const p of this.props) { p.lo.dispose(); if (p.hi) p.hi.dispose(); } this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map.depthTexture.dispose(); this.sun.shadow.map.dispose(); this.fogTex.dispose(); for (const t of this.trash) t.dispose(); }
   }
-  G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES; G.grain = grain;
+  G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES; G.grain = grain; G.hazy = hazy;
 })(globalThis.G = globalThis.G || {});

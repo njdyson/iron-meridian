@@ -1,0 +1,145 @@
+// Driving a tank yourself: the camera behind the turret or in the hatch, the controls, and what is drawn over the picture.
+// The rules are in sim.js (board, helm, glide). This file only turns keys and mouse into commands, once a tick, and shows the result.
+(function (G) {
+  const { U, B, W, CREW, TPS } = G.data, { N, T } = G.map, { hyp, wrap } = G.simUtil, V3 = THREE.Vector3, $ = id => document.getElementById(id);
+  const FAR = 44, RIGHT = Math.PI / 2, FONT = '"Barlow Semi Condensed",sans-serif';
+
+  // ---------- the camera ----------
+  Object.assign(G.View.prototype, {
+    // c: { yaw, pitch, fp, dist, kick, x, y, z }. yaw is an angle on the map, like a unit's own
+    mount(c) { this.ride = c; this.lift = 0; G.shared.uRide.value = 1; const k = this.cam; k.near = 0.04; k.far = 150; k.fov = 52; k.updateProjectionMatrix(); this.world.px = 1e9; this.world.outdoors(true); },
+    dismount() { const c = this.ride; if (!c) return; this.ride = null; G.shared.uRide.value = 0; const k = this.cam; k.near = 1; k.far = 220; k.fov = 30; k.updateProjectionMatrix(); if (this.world) { this.world.px = 1e9; this.world.outdoors(false); } this.look(c.x, c.z); },
+    saddle(al, dt) {
+      const c = this.ride, w = this.world, u = this.sim.get(c.id), k = this.cam;
+      if (u) { c.x = u.px + (u.x - u.px) * al; c.z = u.py + (u.y - u.py) * al; const f = this.floor(u, c.x, c.z); c.y = c.y === undefined ? f : c.y + (f - c.y) * Math.min(1, dt * 14); c.ta = u.pt + wrap(u.ta - u.pt) * al; }
+      c.kick = (c.kick || 0) * Math.exp(-dt * 9); const j = () => (Math.random() - 0.5) * Math.min(0.12, this.fx.shake * 0.5), p = c.pitch + c.kick * 0.012, cp = Math.cos(p), dx = Math.cos(c.yaw) * cp, dy = Math.sin(p), dz = Math.sin(c.yaw) * cp, o = k.position;
+      if (c.fp) { const b = -0.06 - c.kick * 0.05; o.set(c.x + Math.cos(c.ta) * b, c.y + 0.76, c.z + Math.sin(c.ta) * b); }
+      else { // pulled in when a wall or a hillside is in the way
+        const h = c.y + 1.02; let free = c.dist; for (let t = 0.7; t < c.dist; t += 0.15) if (this.solid(c.x - dx * t, h - dy * t, c.z - dz * t)) { free = Math.max(0.6, t - 0.25); break; }
+        c.free = Math.min(free, (c.free || c.dist) + dt * 5); const d = c.free + c.kick * 0.1, X = c.x - dx * d, Z = c.z - dz * d; o.set(X, Math.max(h - dy * d, Math.max(-0.3, w.at(X, Z)) + 0.22), Z);
+      }
+      o.x += j(); o.y += j(); o.z += j(); k.lookAt(o.x + dx, o.y + dy, o.z + dz); k.updateMatrixWorld(); this.x = c.x; this.z = c.z;
+      const fx = Math.cos(c.yaw), fz = Math.sin(c.yaw), lv = this.lv || 0; this.focus = { x: c.x, z: c.z, r: 26 }; G.shared.uNear.value = 1; G.shared.uGrit.value = lv > 0 ? 0 : 1; this.near = this.far = false;
+      w.aimSun(c.x + fx * 7, c.z + fz * 7, 13); w.finer(false); w.cone(o.x, o.z, c.yaw, FAR); w.grass(c.x + fx * 5, c.z + fz * 5, [-9, 9, -9, 9], lv < 2);
+      this.crowd = this.busy > 60; this.busy = 0;
+    },
+    solid(x, y, z) { if (x < 0 || z < 0 || x >= N || z >= N) return false; if (y < this.world.raw(x, z) + 0.1) return true; const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); return !!b && y < this.models[b.type].top * 0.9; },
+    // Is something worth drawing from the saddle, and how finely?
+    front(x, z, k) { const c = this.ride, dx = x - c.x, dz = z - c.z, d = hyp(dx, dz); return d < FAR + k && (d < 9 + k || dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw) > d * 0.35); },
+    crowds(u, x, z) { const c = this.ride, o = this.cam.position; return u.id !== c.id && !c.fp && hyp(x - o.x, z - o.z) < c.free * 0.8 && hyp(x - c.x, z - c.z) < c.free + 0.6; }, // a friend standing between the camera and the tank is left out of the picture
+    fine(x, z) { const d = hyp(x - this.ride.x, z - this.ride.z), s = this.crowd || this.lv > 0 ? 0.6 : 1; this.near = d < 9 * s; this.far = d > 20 * s; },
+    // Where the middle of the screen points: the nearest unit, building or ground under it
+    sight(me) {
+      const o = this.cam.position, v = new V3(0, 0, -1).transformDirection(this.cam.matrixWorld), h = hyp(v.x, v.z) || 1e-6; let end = FAR, e = null;
+      for (const u of this.sim.units) {
+        if (u.id === me || u.dead || !this.seen(u)) continue; const dx = u.x - o.x, dz = u.y - o.z, t = (dx * v.x + dz * v.z) / (h * h); if (t < 0.5 || t > end) continue; if (Math.abs(dx * v.z - dz * v.x) / h > u.r * 1.05 + 0.08) continue;
+        const f = this.floor(u, u.x, u.y) + this.alt(u), y = o.y + v.y * t; if (y > f - 0.12 && y < f + this.models[u.type].top + 0.12) { end = t; e = u; }
+      }
+      let t = 0.3; for (; t < end; t += 0.12) { const x = o.x + v.x * t, y = o.y + v.y * t, z = o.z + v.z * t; if (x < 0 || z < 0 || x >= N || z >= N) break; if (hyp(x - this.ride.x, z - this.ride.z) < 0.9) continue; if (y < Math.max(-0.34, this.world.at(x, z))) { e = null; break; } const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); if (b && this.seen(b) && y < this.models[b.type].top) { e = b; break; } }
+      t = Math.min(t, end); return { x: o.x + v.x * t, y: o.y + v.y * t, z: o.z + v.z * t, e };
+    },
+  });
+
+  // ---------- sky, haze and what to draw from ground level ----------
+  Object.assign(G.World.prototype, {
+    outdoors(on) {
+      if (on && !this.sky) {
+        const S = G.shared, m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: Object.assign({ uTop: { value: new THREE.Color(this.th.zenith) } }, S),
+          vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=vec4(p.xy,p.w*0.99999,p.w); }',
+          fragmentShader: `varying vec3 vD; uniform vec3 uHaze,uTop,uSun; uniform sampler2D uDet; uniform float uTime;
+            void main(){ vec3 d=normalize(vD); float y=max(d.y,0.0); vec3 c=mix(uHaze,uTop,smoothstep(0.0,0.55,y));
+            vec2 q=d.xz/(y+0.16)*0.05+uTime*0.0004; float n=textureLod(uDet,q,0.0).a*0.65+textureLod(uDet,q*2.7+0.3,0.0).a*0.35; c=mix(c,vec3(1.0,0.97,0.92)*0.85,smoothstep(0.46,0.75,n)*0.6*smoothstep(0.03,0.25,y));
+            float s=max(dot(d,uSun),0.0); c+=vec3(1.0,0.8,0.5)*(pow(s,700.0)*3.0+pow(s,14.0)*0.22);
+            float a=atan(d.z,d.x)/6.28318, far=0.012+0.075*textureLod(uDet,vec2(a*2.0,0.37),2.0).a+0.012*textureLod(uDet,vec2(a*9.0,0.7),1.0).r, near=0.002+0.05*textureLod(uDet,vec2(a*3.0,0.81),2.0).a; // two rows of hills past the edge of the map
+            c=mix(c,uHaze*vec3(0.80,0.86,0.93),smoothstep(0.002,-0.002,d.y-far)); c=mix(c,uHaze*vec3(0.66,0.71,0.75),smoothstep(0.002,-0.002,d.y-near)); c=mix(c,uHaze,smoothstep(0.03,-0.004,d.y));
+            gl_FragColor=vec4(c,1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            }` });
+        this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), m); this.sky.frustumCulled = false; this.sky.renderOrder = 2.5; this.root.add(this.sky);
+      }
+      if (this.sky) this.sky.visible = on; G.shared.uHaze.value.set(this.th.haze);
+    },
+    // Scenery in front of the camera, a little wider than the screen so that turning needs no update every frame
+    cone(x, z, yaw, R) {
+      if (this.px < 1e8 && hyp(x - this.px, z - this.pz) < 2.5 && Math.abs(wrap(yaw - this.pa)) < 0.35) return; this.px = x; this.pz = z; this.pa = yaw; this.pr = 0;
+      const c = Math.cos(yaw), s = Math.sin(yaw), W_ = Math.cos(Math.min(1.5, Math.atan(Math.tan(0.4538) * (innerWidth / innerHeight)) + 0.42));
+      for (const p of this.props) {
+        if (p.extra && this.plain) { p.m.visible = false; continue; } const a = p.m.instanceMatrix, A = a.array, L = p.list, r = p.extra ? 15 : R; let n = 0;
+        for (let i = 0; i < L.length; i++) { const dx = L[i][0] - x, dz = L[i][2] - z; if (dx > r || dx < -r || dz > r || dz < -r) continue; const d = Math.sqrt(dx * dx + dz * dz); if (d > r || (d > 7 && dx * c + dz * s < d * W_)) continue; const f = i * 16, t = n++ * 16; for (let k = 0; k < 16; k++) A[t + k] = p.M[f + k]; }
+        p.m.count = n; p.m.visible = n > 0; a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true;
+      }
+    },
+  });
+
+  // ---------- controls ----------
+  let P = null; // what ui.js gives us: view, cmd, sim, me, note, canvas, pause, gone, live
+  const keys = {}, R = { on: false }, KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+  let cam = null, guns = 0, last = '', hits = [], hurts = [], hp = 0, dead = 0, aim = null, held = false, since = 0, wasReady = true, keepDist = 27, edge = 0;
+  const unit = () => { const u = cam && P.sim().get(cam.id); return u && !u.dead ? u : null; };
+  R.can = u => !!u && !!u.unit && !u.dead && u.p === P.me() && !!CREW[u.type];
+  R.init = o => {
+    P = o; const cv = P.canvas;
+    document.addEventListener('pointerlockchange', () => { const was = held; held = document.pointerLockElement === cv; if (was && !held && R.on && P.live()) { if (document.hasFocus() && !document.hidden) R.leave(); else P.pause(); } });
+    addEventListener('mousemove', e => { if (!R.on || !P.live()) return; if (held || document.pointerLockElement === null) turn(e.movementX, e.movementY); if (!held) { const f = e.clientX / innerWidth; edge = f < 0.06 ? -1 : f > 0.94 ? 1 : 0; } else edge = 0; });
+    addEventListener('mousedown', e => { if (!R.on || !P.live() || e.target.closest('button,dialog')) return; G.audio.init(); if (!held) R.lock(); guns |= e.button === 0 ? 1 : e.button === 2 ? 2 : 0; if (e.button === 1) { swap(); } e.preventDefault(); });
+    addEventListener('mouseup', e => { guns &= ~(e.button === 0 ? 1 : e.button === 2 ? 2 : 0); });
+    addEventListener('blur', () => { guns = 0; for (const k in keys) keys[k] = 0; });
+    addEventListener('keyup', e => { if (KEY[e.code]) keys[KEY[e.code]] = 0; if (e.code === 'Space') guns &= ~1; });
+    addEventListener('wheel', e => { if (!R.on || !P.live()) return; const n = P.notch(e), d = cam.dist * Math.exp(n); if (cam.fp) { if (n > 0.02) { cam.fp = false; cam.dist = 2.4; } } else if (d < 2.2) cam.fp = true; else cam.dist = Math.min(6.5, d); }, { passive: true });
+  };
+  function turn(x, y) { if (Math.abs(x) > 400 || Math.abs(y) > 400) return; const k = 0.0022 * (cam.fp ? 0.8 : 1); cam.yaw = wrap(cam.yaw + x * k); cam.pitch = Math.max(-0.75, Math.min(0.4, cam.pitch - y * k)); } // some browsers report one huge jump when the mouse is caught
+  const swap = () => { cam.fp = !cam.fp; if (!cam.fp) cam.dist = 3.6; };
+  R.lock = () => { try { const q = P.canvas.requestPointerLock(); if (q && q.catch) q.catch(() => { /* not allowed here, or too soon after Esc: the plain mouse still steers, and the next click tries again */ }); } catch (e) { /* same */ } };
+  R.enter = (id, quiet) => {
+    const u = P.sim().get(id); if (!R.can(u)) return false; const v = P.view, fresh = !R.on; if (fresh) keepDist = v.tdist;
+    P.cmd({ t: 'crew', id }); cam = Object.assign(cam || { fp: false, dist: 3.6 }, { id, yaw: P.face(u), pitch: -0.12, kick: 0, x: u.x, y: undefined, z: u.y, ta: u.ta, free: 0 }); R.on = true; R.id = id; dead = 0; since = 0; last = ''; hits = []; hurts = []; hp = u.hp; wasReady = true;
+    document.body.classList.add('ride'); if (!quiet) R.lock(); v.sel.clear(); if (fresh) v.mount(cam); P.changed(); $('ride').hidden = false; $('ride-dead').hidden = true; G.audio.engine(true); return true;
+  };
+  R.stop = () => { // back to the view from above, without touching the battle
+    if (!R.on) return; R.on = false; guns = 0; for (const k in keys) keys[k] = 0; const v = P.view, id = cam.id; v.dismount(); v.dist = v.tdist = Math.max(12, keepDist); document.body.classList.remove('ride'); $('ride').hidden = true; G.audio.engine(false); if (document.pointerLockElement) document.exitPointerLock(); cam = null; R.id = 0; P.changed(id);
+  };
+  R.leave = () => { if (!R.on) return; if (!dead) P.cmd({ t: 'crew', id: 0 }); R.stop(); };
+  R.key = e => { // true if the key was ours
+    if (!R.on) return false; const k = KEY[e.code]; if (e.code !== 'F5' && !e.ctrlKey && !e.metaKey) e.preventDefault(); if (k) { keys[k] = 1; return true; } if (e.repeat) return true;
+    if (e.code === 'Escape') { R.leave(); } else if (e.code === 'KeyV') swap(); else if (e.code === 'Space') guns |= 1; else if (e.code === 'KeyP') { P.pause(); } return true;
+  };
+  // Once before every tick: how the controls stand, if anything has changed
+  R.tick = () => {
+    if (!R.on) return; const u = unit(); if (!u) return; if (++since < 3) return; if (!u.crew) { if (since > 6) R.stop(); return; }
+    if (aim) { const a = Math.atan2(aim.z - u.y, aim.x - u.x), r = hyp(aim.x - u.x, aim.z - u.y); const c = { t: 'helm', f: (keys.f || 0) - (keys.b || 0), s: (keys.r || 0) - (keys.l || 0), a: Math.round(a * 500) / 500, r: Math.round(Math.min(r + 0.3, 30) * 5) / 5, g: guns }; const s = JSON.stringify(c); if (s !== last) { last = s; P.cmd(c); } }
+    if (u.hp < hp - 0.5) { const f = P.sim().get(u.foe); hurts.push({ a: f ? Math.atan2(f.y - u.y, f.x - u.x) : null, t: 0, n: hp - u.hp }); P.view.fx.shake = Math.max(P.view.fx.shake, Math.min(0.5, (hp - u.hp) * 0.006)); if (hurts.length > 6) hurts.shift(); } hp = u.hp;
+    const ready = u.cd <= 0; if (ready && !wasReady) G.audio.play('load', 0.5); wasReady = ready;
+  };
+  R.event = e => { // after a tick
+    if (!R.on) return;
+    if (e.t === 'strike' && e.p === P.me()) { const s = hits[hits.length - 1]; if (s && s.id === e.id && s.t < 0.35 && !e.dead && e.n < 20) { s.n += e.n; s.t = 0; } else hits.push({ id: e.id, n: e.n, dead: e.dead, where: e.where, name: (U[e.type] || B[e.type]).name, t: 0 }); if (hits.length > 5) hits.shift(); if (e.n >= 20 || e.dead) G.audio.play(e.dead ? 'ready' : 'click', 0.35); }
+    if (e.t === 'fire' && e.id === cam.id && e.k !== 'mg') cam.kick = 1;
+  };
+  R.frame = dt => { // once a frame, before drawing
+    if (!R.on) return; if (edge && !held) turn(edge * 700 * dt, 0); const u = unit(); G.audio.engine(!!u && P.live(), u ? Math.abs(u.crew ? u.crew.v : 0) / 3.6 : 0, u && u.crew ? Math.abs(u.crew.f) : 0);
+    if (!u) { const was = dead; dead += dt; if (!was) { G.audio.play('boom', 1); guns = 0; } $('ride-dead').hidden = false; const next = dead > 2.5 && P.next(cam.x, cam.z); $('ride-dead').textContent = dead > 2.5 && next === 0 ? 'No tank left. Waiting for the next one.' : 'Your tank was destroyed'; if (dead > 2.5) { if (next === undefined) R.stop(); else if (next) R.enter(next, true); } }
+  };
+  R.look = () => { if (!R.on) return; aim = P.view.sight(cam.id); }; // after the camera has moved
+
+  // ---------- drawn over the picture ----------
+  R.hud = (x, dt) => {
+    const v = P.view, w = v.w, h = v.h, k = Math.min(1.5, Math.max(0.8, h / 900)), u = unit(), sim = P.sim(), me = P.me(); if (!cam) return; const cx = w / 2, cy = h / 2;
+    const text = (t, X, Y, s, c, al = 'center') => { x.font = `600 ${Math.round(s * k)}px ${FONT}`; x.textAlign = al; x.lineWidth = 3 * k; x.strokeStyle = '#0b100fcc'; x.strokeText(t, X, Y); x.fillStyle = c; x.fillText(t, X, Y); }, line = (c, lw, f) => { x.lineCap = 'round'; for (const [q, s] of [[lw + 2.5, '#0b100fb0'], [lw, c]]) { x.lineWidth = q * k; x.strokeStyle = s; x.beginPath(); f(); x.stroke(); } };
+    if (!u) return; const K = CREW[u.type], full = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)), load = 1 - Math.max(0, u.cd) / full, foe = aim && aim.e && sim.foe(me, aim.e.p) ? aim.e : null, rng = aim ? hyp(aim.x - u.x, aim.z - u.y) : 99, inR = rng <= K.range + 0.6;
+    // where the gun really points: it follows the mouse as fast as the turret turns
+    if (aim) { const r = Math.max(2, Math.min(rng, 30)), g = v.project(cam.x + Math.cos(cam.ta) * r, aim.y, cam.z + Math.sin(cam.ta) * r), off = g.ok ? hyp(g.x - cx, g.y - cy) : 1e9; if (g.ok && off < w) { const X = off < 5 ? cx : g.x, Y = off < 5 ? cy : g.y, c = load >= 1 ? '#a8ee6a' : '#f2bd45'; x.globalAlpha = 0.45; line('#fff', 1.5, () => x.arc(X, Y, 17 * k, 0, 7)); x.globalAlpha = 1; line(c, 3, () => x.arc(X, Y, 17 * k, -RIGHT, -RIGHT + 6.283 * load)); } }
+    const cc = foe ? inR ? '#ff6a50' : '#f2bd45' : '#fff'; line(cc, 2, () => { for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { x.moveTo(cx + a * 5 * k, cy + b * 5 * k); x.lineTo(cx + a * 11 * k, cy + b * 11 * k); } });
+    if (foe) { const f = Math.max(0, foe.hp / foe.max), W_ = 110 * k, Y = cy - 62 * k; text((U[foe.type] || B[foe.type]).name + (inR ? '' : ', too far'), cx, Y, 17, '#ffd9cf'); x.fillStyle = '#0b100fd0'; x.fillRect(cx - W_ / 2 - 1, Y + 7 * k, W_ + 2, 7 * k); x.fillStyle = '#ee4b32'; x.fillRect(cx - W_ / 2, Y + 8 * k, W_ * f, 5 * k); }
+    let row = 0; for (const s of hits) { s.t += dt; if (s.t > 1.6) continue; const a = Math.min(1, (1.6 - s.t) * 2.5); x.globalAlpha = a; if (s.t < 0.3) { const d = (13 + s.t * 20) * k, l = 9 * k; line(s.dead ? '#ff5a40' : '#fff', 2.5, () => { for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { x.moveTo(cx + i * d, cy + j * d); x.lineTo(cx + i * (d + l), cy + j * (d + l)); } }); } text(s.dead ? s.name + ' destroyed' : `${s.where ? s.where[0].toUpperCase() + s.where.slice(1) + ' hit' : 'Hit'} ${s.n}`, cx, cy + (64 + row++ * 22) * k, 18, s.dead ? '#ff9d86' : s.where === 'rear' ? '#f8cd5a' : '#fff'); } x.globalAlpha = 1; hits = hits.filter(s => s.t < 1.6);
+    for (const s of hurts) { s.t += dt; if (s.a === null || s.t > 1.2) continue; const b = wrap(s.a - cam.yaw) - RIGHT; x.globalAlpha = Math.max(0, 1 - s.t / 1.2); line('#ff4a30', 7, () => x.arc(cx, cy, 120 * k, b - 0.22, b + 0.22)); } x.globalAlpha = 1; hurts = hurts.filter(s => s.t < 1.2);
+    // health and speed, bottom left
+    const m = 20 * k, bw = 230 * k, by = h - m - 16 * k, f = u.hp / u.max; x.fillStyle = '#0b100fd0'; x.fillRect(m - 3, by - 3, bw + 6, 16 * k + 6); x.fillStyle = f > 0.6 ? '#8fdc4f' : f > 0.3 ? '#f2bd45' : '#ee4b32'; x.fillRect(m, by, bw * f, 16 * k); text(`${U[u.type].name}, ${Math.ceil(u.hp)} of ${u.max}` + (u.rank ? u.rank > 1 ? ', elite' : ', veteran' : ''), m, by - 10 * k, 18, '#f4ead2', 'left'); if (u.stun > sim.tick) text('Frozen', cx, h * 0.32, 26, '#9fd0ff');
+    // what is around, bottom right, with the way you look at the top
+    const Q = 92 * k, X = w - m - Q, Y = h - m - Q, z = Q / 26, a = -cam.yaw - RIGHT, ca = Math.cos(a), sa = Math.sin(a); x.save(); x.beginPath(); x.arc(X, Y, Q, 0, 7); x.fillStyle = '#0c1211c8'; x.fill(); x.clip(); x.fillStyle = '#ffffff14'; x.beginPath(); x.moveTo(X, Y); x.arc(X, Y, Q, -RIGHT - 0.65, -RIGHT + 0.65); x.fill(); x.strokeStyle = '#ffffff2e'; x.lineWidth = 1; x.beginPath(); x.arc(X, Y, K.range * z, 0, 7); x.stroke();
+    const dot = (e, s) => { const dx = (e.x - cam.x) * z, dy = (e.y - cam.z) * z; if (dx * dx + dy * dy > (Q + 8) * (Q + 8)) return; x.fillStyle = e.p < 0 ? '#b9b2a0' : e.p === me ? '#a8ee6a' : sim.ally(me, e.p) ? '#7fb8ff' : '#ff5a40'; x.fillRect(X + dx * ca - dy * sa - s / 2, Y + dx * sa + dy * ca - s / 2, s, s); };
+    for (const b of sim.blds) if (v.seen(b)) dot(b, b.w * z * 0.9); for (const q of sim.units) if (q !== u && !q.dead && v.seen(q)) dot(q, (q.armor === 'inf' ? 3.5 : 6) * k); x.restore();
+    x.save(); x.translate(X, Y); x.rotate(u.a + a); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(8 * k, 0); x.lineTo(-6 * k, 5 * k); x.lineTo(-6 * k, -5 * k); x.fill(); x.restore(); void W; void T;
+  };
+  G.ride = R;
+})(globalThis.G = globalThis.G || {});

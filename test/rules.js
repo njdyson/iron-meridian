@@ -24,4 +24,10 @@ for (const f in FAC) { const s = mk(f), L = ['power', 'barracks', 'refinery', 'f
   const m = mk(), [x, y] = xy(near(m, 0, 7)), r = m.addUnit('rifle', 0, x, y, 0), a = m.addUnit('medic', 0, x + 1, y, 0); r.hp = 20; run(m, 200); ok(`a medic heals (20 to ${Math.round(r.hp)})`, r.hp > 60 && a.hp === a.max);
   const t = mk(); site(t, 0, 'power'); site(t, 0, 'refinery'); site(t, 0, 'factory'); site(t, 0, 'radar'); site(t, 0, 'armoury'); run(t, 3); t.issue(0, { t: 'build', type: 'guns' }); const ev = run(t, 1300); ok('research finishes and counts', t.players[0].dmg === 1.15 && ev.some(e => e.t === 'tech') && !t.allowed(0, 'guns'));
 }
-process.exitCode = bad ? 1 : 0; console.log(bad ? bad + ' problems' : 'all good');
+process.exitCode = bad ? 1 : 0; { // a tank driven by a person
+  const s = mk('coast'), a = s.map.starts[0], [x, y] = xy(near(s, 0)), u = s.addUnit('tank', 0, x, y, 0), e = s.addUnit('tank', 1, x + 5, y, 0); e.stun = 1e9; run(s, 1); void a;
+  s.issue(1, { t: 'crew', id: u.id }); run(s, 1); ok('nobody else can get in', !u.crew); s.issue(0, { t: 'crew', id: u.id }); run(s, 1); ok('taking control', !!u.crew);
+  s.issue(0, { t: 'move', ids: [u.id], x: 5, y: 5 }); const x0 = u.x; run(s, 10); ok('orders are ignored while someone drives', Math.abs(u.x - x0) < 0.1); s.issue(0, { t: 'helm', f: 0, s: 0, a: 0, r: 8, g: 1 }); const ev = run(s, 20), h = ev.find(q => q.t === 'strike'); ok('a shell aimed by hand hits, harder from behind', h && h.id === e.id && h.where === 'rear' && h.n > 100);
+  s.issue(0, { t: 'helm', f: NaN, s: 1e9, a: Infinity, r: 'x', g: 99 }); run(s, 40); ok('nonsense on the controls does no harm', Number.isFinite(u.x + u.y + u.a + u.ta)); s.issue(0, { t: 'helm', f: 1, s: 0, a: 0, r: 5, g: 0 }); run(s, 1200); ok('and it stays on open ground', s.passAt(u.x, u.y)); s.issue(0, { t: 'crew', id: 0 }); run(s, 1); ok('getting out', !u.crew && !s.players[0].crew);
+}
+console.log(bad ? bad + ' problems' : 'all good');
