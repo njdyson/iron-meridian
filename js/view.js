@@ -42,10 +42,16 @@
     place() {
       const c = this.cam, d = this.dist, k = this.fx.shake, j = () => (Math.random() - 0.5) * Math.min(0.5, k);
       // Closer than the old limit the camera tips down towards the horizon, follows the height of the ground, and the close-up detail comes in.
-      const nr = Math.min(1, Math.max(0, (CLOSE - d) / 3)), pt = this.pitch - 0.24 * nr, gy = Math.max(0, this.world.raw(this.x, this.z)) * nr; this.near = nr > 0 && !(this.lv > 2); G.shared.uNear.value = nr; G.shared.uGrit.value = this.lv > 1 ? 0 : nr; this.lift += (gy - this.lift) * 0.12; if (!nr) this.lift = 0;
+      const nr = Math.min(1, Math.max(0, (CLOSE - d) / 3)), pt = this.over(this.pitch - 0.24 * nr, nr, d), gy = Math.max(0, this.world.raw(this.x, this.z)) * nr; this.near = nr > 0 && !(this.lv > 2); G.shared.uNear.value = nr; G.shared.uGrit.value = this.lv > 1 ? 0 : nr; this.lift += (gy - this.lift) * 0.12; if (!nr) this.lift = 0;
       const y = Math.cos(pt) * d, h = Math.sin(pt) * d + this.lift;
       c.position.set(this.x + Math.sin(this.yaw) * y + j(), h + j(), this.z + Math.cos(this.yaw) * y + j()); c.lookAt(this.x, this.lift, this.z); c.updateMatrixWorld();
       const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.aimSun(this.x, this.z, r * 1.25 + 3); const b = this.sees(); this.world.finer(this.near); this.world.cull(this.x, this.z, b); this.world.grass(this.x, this.z, b, this.near);
+    }
+    // Up close a building can stand between the camera and what it looks at. Then the camera rises until it sees over the roof.
+    over(pt, nr, d) {
+      let want = pt; if (nr) { const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw); for (const b of this.sim.blds) { const dx = b.x - this.x, dz = b.y - this.z; if (Math.abs(dx) + Math.abs(dz) > d + 4 || !this.seen(b)) continue;
+        for (let t = 0.5; t < d * 0.9; t += 0.25) if (Math.abs(sx * t - dx) < b.w / 2 + 0.3 && Math.abs(sz * t - dz) < b.h / 2 + 0.3) { want = Math.max(want, Math.min(1.3, Math.atan2(this.models[b.type].top * Math.min(1, b.up === undefined ? 1 : b.up) + 0.1, t))); break; } } }
+      this.rise = nr ? (this.rise || 0) + (want - pt - (this.rise || 0)) * 0.12 : 0; return pt + this.rise;
     }
     // The ground on screen as [left, right, top, bottom] in screen directions (x - z across, x + z down), from the middle of the view.
     sees() {

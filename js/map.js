@@ -53,7 +53,7 @@
     const M = MAPS[id] || MAPS.bridges;
     for (let tries = 0; tries < 12; tries++) {
       const m = build(M, seed + tries * 101, tries * 0.02);
-      if (connected(m)) return Object.assign(m, { id, theme: M.theme, name: M.name });
+      if (connected(m)) return Object.assign(m, { id, seed, theme: M.theme, name: M.name }); // the seed asked for, not the one a retry used, so that asking again gives this same map
     }
     throw new Error('map generation failed');
   }
