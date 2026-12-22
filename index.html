@@ -34,11 +34,12 @@
     <p class="lead">Build a base, strip the valley of ore and flatten the other side.</p>
     <div id="resume" hidden><button id="btn-resume" class="go alt">Resume last battle</button><small></small></div>
     <div class="split"><h2>Battlefield</h2><button id="btn-maps">Map editor</button></div><div id="maps"></div>
+    <h2>Players</h2><div id="kinds" class="seg four"></div><p id="kind-tip"></p>
     <h2>Your side</h2><div id="facs" class="seg"></div><p id="side-tip"></p>
-    <h2 id="foe-h">Opponent <label>playing <select id="foes" aria-label="Opponent's side"></select></label></h2><div id="diffs" class="seg"></div>
+    <h2 id="foe-h"><span id="foe-t">Opponent</span> <label>playing <select id="foes" aria-label="Side the computer plays"></select></label></h2><div id="diffs" class="seg"></div>
     <h2>Your colour</h2><div id="cols"></div>
     <button id="btn-go" class="go">Start battle</button>
-    <button id="btn-net" class="go alt" hidden>Play a friend online</button>
+    <button id="btn-net" class="go alt" hidden>Play friends online</button>
     <button id="btn-back" class="go alt" hidden>Rejoin your online battle</button>
     <details><summary>How to play</summary>
       <ul>
@@ -48,7 +49,7 @@
         <li><b>Units.</b> Drag a box to select, right-click to move or attack. Tanks crush infantry, rockets beat tanks and gunships, machine guns beat infantry.</li>
         <li><b>Sides.</b> Each has its own units, one of its own defences, a bonus and a support power, which charges once you have a radar station.</li>
         <li><b>Research.</b> An armoury lets you improve every unit you own. An ore mill makes ore worth more. Medics and repair trucks mend whoever stands near them.</li>
-        <li><b>Winning.</b> Destroy every enemy building.</li>
+        <li><b>Winning.</b> Destroy every enemy building. In a 2 v 2, allies share what they see and win together. Medics, repair trucks and engineers help your ally too.</li>
       </ul>
       <table id="keys"></table>
     </details>
@@ -63,7 +64,7 @@
     <div id="ed-tools"></div>
     <div id="ed-size"><span>Brush</span><div class="seg"></div></div>
     <div id="ed-land" class="seg"></div>
-    <button id="ed-mirror" aria-pressed="true"><i></i><span>Same for both sides</span></button>
+    <button id="ed-mirror" aria-pressed="true"><i></i><span>Same for every base</span></button>
     <div class="trio"><button id="ed-undo" title="Undo (Ctrl+Z)">Undo</button><button id="ed-redo" title="Redo (Ctrl+Y)">Redo</button><button id="ed-fit" title="Show the whole map">Whole map</button></div>
     <ul id="ed-state" aria-live="polite"></ul>
     <footer><button id="ed-test" class="go">Test battle</button><button id="ed-look">See in 3D</button><button id="ed-share">Share</button></footer>
@@ -75,6 +76,7 @@
   <div id="mm-list"></div>
   <h3>Make a new one</h3>
   <div class="seg" id="mm-land"></div>
+  <div class="seg" id="mm-bases"><button id="b-2" data-k="2">Two bases</button><button id="b-4" data-k="4">Four bases</button></div>
   <div class="row"><button id="mm-random">Start from a random layout</button><button id="mm-blank">Start empty</button></div>
   <h3>Open a map someone sent you</h3>
   <form id="mm-open"><input id="mm-code" placeholder="Paste a map link or code" aria-label="Map link or code" autocomplete="off" spellcheck="false"><button>Open</button></form>
@@ -104,10 +106,13 @@
   <p class="note">Your battle saves itself in this browser every few seconds.</p>
 </dialog>
 <dialog id="lobby">
-  <h2>Play a friend</h2>
+  <h2>Play friends</h2>
   <p id="l-say" aria-live="polite"></p>
   <div id="l-link"><input id="l-url" readonly aria-label="Invite link"><button id="l-copy">Copy link</button></div>
+  <div id="l-kinds" class="seg four"></div>
   <div id="l-seats"></div>
+  <div id="l-bots"><span>Computers</span><div id="l-diffs" class="seg"></div></div>
+  <div id="l-team"><span>Your team</span><div id="l-teams" class="seg"></div></div>
   <label id="l-named">Your name <input id="l-name" maxlength="16" autocomplete="off" spellcheck="false"></label>
   <div id="l-facs" class="seg"></div>
   <div id="l-cols"></div>
@@ -115,7 +120,7 @@
   <div class="row"><button id="l-go" class="go">Start battle</button><button id="l-out">Leave</button></div>
 </dialog>
 <div id="hold" hidden role="status"><b></b><button id="h-go"></button></div>
-<dialog id="end"><h2></h2><p></p><table></table><div class="row"><button id="e-again" class="go">Play again</button><button id="e-menu">Main menu</button></div></dialog>
+<dialog id="end"><h2></h2><p></p><table></table><div class="row"><button id="e-again" class="go">Play again</button><button id="e-watch" hidden>Keep watching</button><button id="e-menu">Main menu</button></div></dialog>
 
 <script src="vendor/three.min.js"></script>
 <script src="js/data.js"></script>
@@ -131,6 +136,7 @@
 <script src="js/world.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/view.js"></script>
+<script src="js/roster.js"></script>
 <script src="js/preview.js"></script>
 <script src="js/library.js"></script>
 <script src="js/editor.js"></script>

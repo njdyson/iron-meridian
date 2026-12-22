@@ -1,12 +1,12 @@
 // The map editor: paint on the map seen from above, with checks, undo, a look in 3D and a test battle.
 // It works on the form custom.js calls "d" and saves after every change.
 (function (G) {
-  const { N, T } = G.map, C = G.custom, { K, twin } = C, LIB = G.library, NN = N * N, PX = 6; // PX: picture pixels per cell
+  const { N, T } = G.map, C = G.custom, { K } = C, LIB = G.library, NN = N * N, PX = 6; // PX: picture pixels per cell
   const $ = id => document.getElementById(id), LANDS = [['temperate', 'Green'], ['desert', 'Desert'], ['snow', 'Snow']], RANDOM = { temperate: 'bridges', desert: 'basin', snow: 'frost' };
   const PAINT = [['ground', 'Clear ground', K.GROUND, 'Clears trees, water, cliffs and buildings'], ['road', 'Road', K.ROAD, 'Only for looks'], ['tree', 'Trees', K.TREE, 'Blocks everyone on the ground'], ['cliff', 'Cliffs', K.CLIFF, 'Blocks everyone on the ground'], ['water', 'Water', K.WATER, 'Blocks the way. Add a bridge to cross it'], ['ore', 'Ore', K.ORE, 'Richest in the middle of a big patch'], ['gem', 'Rich ore', K.GEM, 'Worth fighting over']];
   const PLACE = [['base', 'Base', 'M4 21V4l13 4-13 5', 'Click where a base should start. The nearest one moves there'], ['bridge', 'Bridge', 'M2 9h20M2 15h20M5 9v6M12 9v6M19 9v6', `Click on water up to ${C.MAX.span} squares wide. Click a bridge to remove it`], ['oil', 'Oil derrick', 'M6 21L12 4l6 17M8 15h8', 'Click to place. Click one to remove it'], ['house', 'House', 'M4 20V11l8-7 8 7v9z', 'Click to place. Click one to remove it']];
   const SIZES = [1, 2.2, 4.2, 7, 12];
-  let hk = null, d = null, id = null, tool = 'ground', size = 2, undo = [], redo = [], pic = null, pc = null, m = null, lost = [], stops = 0, keep = null, hover = null, stroke = null, late = 0, untouched = false, land = 'temperate', spaced = false;
+  let hk = null, d = null, id = null, tool = 'ground', size = 2, undo = [], redo = [], pic = null, pc = null, m = null, lost = [], stops = 0, keep = null, hover = null, stroke = null, late = 0, untouched = false, land = 'temperate', bases = 2, spaced = false;
   const v = { z: 1, x: N / 2, y: N / 2 }, hands = new Map(); let pan = null, pinch = 0, apron = new Uint8Array(NN);
   const cv = $('ed-cv'), paint = () => PAINT.find(t => t[0] === tool), say = (t, bad) => { $('ed-say').textContent = t || ''; $('ed-say').className = bad ? 'bad' : ''; };
   const hash = i => { let n = Math.imul(i + 11, 374761393); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -16,7 +16,7 @@
   function commit(before, later) { undo.push(before); if (undo.length > 80) undo.shift(); redo = []; untouched = false; settle(later); }
   function step(from, to) { if (!from.length || stroke) return; to.push(snap()); restore(from.pop()); say(''); settle(); }
   function settle(later) { // after every change. later: more brush strokes may follow, so the full picture waits for a pause
-    const live = b => C.fit(d.k, b), gone = d.bridges.filter(b => !live(b)); if (gone.length) { d.bridges = d.bridges.filter(b => !gone.includes(b) && (!d.mirror || C.mid(b.x, b.y) || !gone.some(g => same(twin.bridge(g), b)))); say('Removed a bridge that had no water to cross', 1); }
+    const live = b => C.fit(d.k, b), gone = d.bridges.filter(b => !live(b)); if (gone.length) { d.bridges = d.bridges.filter(b => !gone.includes(b) && !gone.some(g => C.copies(d, 'bridge', g).some(q => same(q, b)))); say('Removed a bridge that had no water to cross', 1); }
     apron.fill(0); for (const s of d.starts) C.disc(s, C.APRON, i => { apron[i] = 1; }); for (const o of d.derricks) cells(o, i => { apron[i] = 1; });
     const c = C.check(d); m = c.m; lost = c.lost; stops = c.stop.length; const ul = $('ed-state'); ul.textContent = ''; const row = (t, k) => { const li = document.createElement('li'); li.textContent = t; li.className = k; ul.append(li); };
     for (const t of c.stop) row(t + '.', 'stop'); for (const t of c.warn) row(t + '.', 'warn'); if (!stops) row(c.warn.length ? 'You can still play it.' : 'Ready to play.', 'ok');
@@ -26,10 +26,10 @@
   function store() { if (!untouched && !LIB.put(id, C.pack(d))) say('This browser would not save the map. Use Share to keep a copy.', 1); }
   function picture() { clearTimeout(late); pic = G.preview.paint(m, PX, 1); pc = pic.getContext('2d'); swatches(); }
   const same = (a, b) => a.x === b.x && a.y === b.y, cells = (o, f) => { for (let q = 0; q < 4; q++) f((o.y + (q >> 1)) * N + o.x + (q & 1)); };
-  const SET = { derricks: [twin.box, 1], houses: [C.house, 1], bridges: [twin.bridge, 0] };
-  function remove(l, o) { const t = SET[l][0](o); d[l] = d[l].filter(q => !same(q, o) && !(d.mirror && same(q, t))); }
-  function add(l, o) { d[l].push(o); const t = SET[l][0](o); if (d.mirror && !same(o, t)) d[l].push(t); }
-  const set = (i, k) => { d.k[i] = k; if (d.mirror) d.k[NN - 1 - i] = k; };
+  const SET = { derricks: ['box', 1], houses: ['house', 1], bridges: ['bridge', 0] }, all = (l, o) => C.copies(d, SET[l][0], o); // the thing and its copies at the other bases
+  function remove(l, o) { const c = all(l, o); d[l] = d[l].filter(q => !c.some(t => same(q, t))); }
+  function add(l, o) { d[l].push(...all(l, o)); }
+  const spots = i => C.copies(d, 'cell', i), set = (i, k) => { for (const j of spots(i)) d.k[j] = k; };
   const boxAt = g => ({ x: Math.min(N - 3, Math.max(1, Math.round(g.x - 1))), y: Math.min(N - 3, Math.max(1, Math.round(g.y - 1))) }), hit = (a, b) => Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2;
   const under = (l, g) => d[l].find(o => g.x >= o.x && g.x < o.x + 2 && g.y >= o.y && g.y < o.y + 2);
 
@@ -38,9 +38,9 @@
   function dab(g) {
     const k = paint()[2], L = dabs(g), fill = i => {
       if (k === K.TREE && size > 0 && hash(i) > 0.62) return; if (apron[i] && k !== K.GROUND && k !== K.ROAD) { stroke.kept = true; return; }
-      if (d.houses.length) { const x = i % N, y = i / N | 0, h = under('houses', { x, y }); if (h) remove('houses', h); } if (d.k[i] === k) return; set(i, k); flat(i); if (d.mirror) flat(NN - 1 - i);
+      if (d.houses.length) { const x = i % N, y = i / N | 0, h = under('houses', { x, y }); if (h) remove('houses', h); } if (d.k[i] === k) return; set(i, k); spots(i).forEach(flat);
     };
-    if (k === K.GROUND) { const R = Math.max(1, SIZES[size] / 2); for (const l of ['derricks', 'bridges']) for (const o of d[l].slice()) { const c = SET[l][1]; if (Math.hypot(o.x + c - g.x, o.y + c - g.y) < R + (c ? 0.4 : 1)) { remove(l, o); if (c) for (const q of [o, twin.box(o)]) if (d.mirror || q === o) cells(q, i => { apron[i] = 0; flat(i); }); } } }
+    if (k === K.GROUND) { const R = Math.max(1, SIZES[size] / 2); for (const l of ['derricks', 'bridges']) for (const o of d[l].slice()) { const c = SET[l][1]; if (Math.hypot(o.x + c - g.x, o.y + c - g.y) < R + (c ? 0.4 : 1)) { const L = all(l, o); remove(l, o); if (c) for (const q of L) cells(q, i => { apron[i] = 0; flat(i); }); } } }
     L.forEach(fill);
   }
   function flat(i) { const th = G.THEMES[d.theme], c = [th.gA, th.wD, th.rock, d.theme === 'snow' ? 0x56746c : 0x2c5030, 0xf0be3c, 0x46d7c8, th.dirt][d.k[i]]; pc.fillStyle = '#' + c.toString(16).padStart(6, '0'); pc.fillRect(i % N * PX, (i / N | 0) * PX, PX, PX); }
@@ -49,19 +49,20 @@
   // ---------- things you place. plan() says what a click here would do, so the outline and the click always agree. ----------
   function plan(g) {
     if (tool === 'base') {
-      const at = { x: Math.min(N - C.EDGE, Math.max(C.EDGE, Math.round(g.x))), y: Math.min(N - C.EDGE, Math.max(C.EDGE, Math.round(g.y))) }, [a, b] = d.starts.map(s => Math.hypot(s.x - g.x, s.y - g.y)), i = a <= b ? 0 : 1, o = d.mirror ? twin.base(at) : d.starts[1 - i];
-      return { base: i, at, other: o, why: Math.hypot(at.x - o.x, at.y - o.y) < 40 ? 'The two bases would be too close together' : '' };
+      const at = { x: Math.min(N - C.EDGE, Math.max(C.EDGE, Math.round(g.x))), y: Math.min(N - C.EDGE, Math.max(C.EDGE, Math.round(g.y))) }, far = d.starts.map(s => Math.hypot(s.x - g.x, s.y - g.y)), i = far.indexOf(Math.min(...far)), n = d.starts.length, to = d.starts.slice();
+      if (n === 4) { at.x = Math.min(N - 1 - C.EDGE, at.x); at.y = Math.min(N - 1 - C.EDGE, at.y); } C.copies(d, 'base', at).forEach((s, q) => { to[(i + q) % n] = s; });
+      return { base: i, at, to, why: C.close(to) ? 'The bases would be too close together' : '' };
     }
     if (tool === 'bridge') {
       const f = d.bridges.map(b => [b, C.fit(d.k, b)]).find(([, q]) => q && Math.abs(G.map.along(q, g.x - q.x, g.y - q.y)) < q.len / 2 && Math.abs(G.map.across(q, g.x - q.x, g.y - q.y)) < q.w / 2); if (f) return { drop: f[0], span: f[1] };
       let best = null; const cx = Math.floor(g.x) + 0.5, cy = Math.floor(g.y) + 0.5, spots = [];
-      if (d.mirror && Math.hypot(g.x - N / 2, g.y - N / 2) < 4) spots.push([N / 2, N / 2, 0]); else for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) spots.push([cx + x, cy + y, Math.hypot(x, y)]);
+      if (C.folds(d) === 2 && Math.hypot(g.x - N / 2, g.y - N / 2) < 4) spots.push([N / 2, N / 2, 0]); else for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) spots.push([cx + x, cy + y, Math.hypot(x, y)]);
       for (const [x, y, far] of spots) { if (best && far >= best.cost) continue; for (let dir = 0; dir < 4; dir++) { const b = { x, y, dir }, s = C.fit(d.k, b); if (!s) continue; const cost = far * 3 + s.len; if ((!best || cost < best.cost) && dry(s)) best = { b, span: s, cost }; } }
       if (!best) return { why: `A bridge needs water up to ${C.MAX.span} squares wide, with land on both sides` };
-      const mine = new Set(); G.map.deckCells(best.span, i => mine.add(i)); let clash = false; const seen = i => { if (mine.has(i)) clash = true; }; for (const s of C.spans(d)) G.map.deckCells(s, seen); if (d.mirror && !C.mid(best.b.x, best.b.y)) G.map.deckCells(twin.bridge(best.span), seen); best.why = clash ? 'That would run into another bridge' : ''; return best;
+      const mine = new Set(); G.map.deckCells(best.span, i => mine.add(i)); let clash = false; const seen = i => { if (mine.has(i)) clash = true; }; for (const s of C.spans(d)) G.map.deckCells(s, seen); if (!C.mid(best.b.x, best.b.y)) for (const s of C.copies(d, 'bridge', best.span).slice(1)) G.map.deckCells(s, seen); best.why = clash ? 'That would run into another bridge' : ''; return best;
     }
-    const l = tool === 'oil' ? 'derricks' : 'houses', old = under(l, g); if (old) return { drop: old, l, box: old }; const o = boxAt(g), t = SET[l][0](o); let why = '';
-    if (d.houses.concat(d.derricks).some(q => hit(q, o)) || (d.mirror && hit(o, t))) why = 'Something already stands there'; cells(o, i => { if (apron[i]) why = 'That is too close to a base or a derrick'; if (d.k[i] === K.WATER) why = 'That is under water'; }); if (d[l].length >= C.MAX[l]) why = 'This map has as many of those as it can hold'; return { l, box: o, why };
+    const l = tool === 'oil' ? 'derricks' : 'houses', old = under(l, g); if (old) return { drop: old, l, box: old }; const o = boxAt(g), rest = all(l, o).slice(1); let why = '';
+    if (d.houses.concat(d.derricks).some(q => hit(q, o)) || rest.some(t => hit(o, t))) why = 'Something already stands there'; cells(o, i => { if (apron[i]) why = 'That is too close to a base or a derrick'; if (d.k[i] === K.WATER) why = 'That is under water'; }); if (d[l].length >= C.MAX[l]) why = 'This map has as many of those as it can hold'; return { l, box: o, why };
   }
   const beyond = (s, f) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x + 0.5 - s.x, dy = y + 0.5 - s.y, a = Math.abs(G.map.along(s, dx, dy)) - s.len / 2; if (a > -1.2 && a < 2.2 && Math.abs(G.map.across(s, dx, dy)) < 2.7) f(y * N + x); } }; // the ground at each end
   function dry(s) { let ok = true; beyond(s, i => { if (d.k[i] === K.WATER) ok = false; }); return ok; }
@@ -69,9 +70,9 @@
     const p = plan(g); if (p.why) { say(p.why, 1); G.audio.play('deny', 0.5); return; } const before = snap(); say('');
     if (p.drop) remove(p.l || 'bridges', p.drop);
     else if (tool === 'base') {
-      d.starts[p.base] = p.at; if (d.mirror) d.starts[1 - p.base] = p.other;
+      d.starts = p.to;
       for (const s of d.starts) { const r = C.APRON + 1.5, near = (x, y) => Math.hypot(x - s.x - 0.5, y - s.y - 0.5) < r + 1; C.disc(s, C.APRON, i => { if (d.k[i] !== K.ROAD) d.k[i] = K.GROUND; }); d.derricks = d.derricks.filter(o => !near(o.x + 1, o.y + 1)); d.houses = d.houses.filter(o => !near(o.x + 1, o.y + 1)); }
-    } else if (tool === 'bridge') { add('bridges', p.b); for (const s of d.mirror ? [p.span, twin.bridge(p.span)] : [p.span]) beyond(s, i => { if (d.k[i] === K.TREE || d.k[i] === K.CLIFF) d.k[i] = K.GROUND; }); }
+    } else if (tool === 'bridge') { add('bridges', p.b); for (const s of C.mid(p.b.x, p.b.y) ? [p.span] : C.copies(d, 'bridge', p.span)) beyond(s, i => { if (d.k[i] === K.TREE || d.k[i] === K.CLIFF) d.k[i] = K.GROUND; }); }
     else {
       const o = p.box; if (p.l === 'houses') Object.assign(o, { k: Math.random() * 3 | 0, rot: Math.random() * 4 | 0 }); cells(o, i => set(i, K.GROUND));
       if (p.l === 'derricks') for (let y = -1; y < 3; y++) for (let x = -1; x < 3; x++) { const X = o.x + x, Y = o.y + y, i = Y * N + X; if (X >= 0 && Y >= 0 && X < N && Y < N && (d.k[i] === K.TREE || d.k[i] === K.CLIFF)) set(i, K.GROUND); } add(p.l, o); // leave room for an engineer
@@ -87,16 +88,16 @@
   function scene() {
     v.z = Math.min(9, Math.max(1, v.z)); const room = N / 2 * Math.min(1, (v.z - 1) / 1.2); for (const a of ['x', 'y']) v[a] = Math.min(N / 2 + room, Math.max(N / 2 - room, v[a]));
     const q = cv.getContext('2d'), k = cv.width / cv.clientWidth, s = scale() * k, S = s * G.preview.SQUASH, cols = hk.colors();
-    G.preview.draw(cv, pic, Object.assign({}, m, { starts: d.starts, derricks: d.derricks }), { z: v.z * 0.96, x: v.x, y: v.y }, { cols, unit: k * 1.1, labels: true, names: ['Base 1', 'Base 2'] });
+    G.preview.draw(cv, pic, Object.assign({}, m, { starts: d.starts, derricks: d.derricks }), { z: v.z * 0.96, x: v.x, y: v.y }, { cols, unit: k * 1.1, labels: true, names: d.starts.map((s, i) => 'Base ' + (i + 1)) });
     q.setTransform(s, S, -s, S, cv.width / 2 - (v.x - v.y) * s, cv.height / 2 - (v.x + v.y) * S); const line = w => { q.lineWidth = w * k / s; };
     if (v.z > 3.2) { q.strokeStyle = '#0000001f'; line(1); q.beginPath(); for (let i = 0; i <= N; i++) { q.moveTo(i, 0); q.lineTo(i, N); q.moveTo(0, i); q.lineTo(N, i); } q.stroke(); }
     q.strokeStyle = '#ffffff70'; line(1.5); for (const o of d.starts) { q.setLineDash([0.8, 0.6]); q.beginPath(); q.arc(o.x + 0.5, o.y + 0.5, C.APRON + 0.6, 0, 7); q.stroke(); } q.setLineDash([]);
     q.strokeStyle = '#ff5a40'; line(3); for (const [x, y] of lost) { q.beginPath(); q.arc(x, y, 2.4, 0, 7); q.stroke(); }
-    if (!hover || !on(hover) || pan || pinch) return; const both = f => { f(o => o); if (d.mirror) { q.globalAlpha = 0.45; f(o => ({ x: N - o.x, y: N - o.y })); q.globalAlpha = 1; } };
+    if (!hover || !on(hover) || pan || pinch) return; const n = C.folds(d), both = f => { let t = o => o; for (let i = 0; i < n; i++) { f(t, i * 2 * Math.PI / n); q.globalAlpha = 0.45; const u = t; t = n === 4 ? o => G.map.quarter.point(u(o)) : o => ({ x: N - o.x, y: N - o.y }); } q.globalAlpha = 1; };
     if (paint()) { const L = dabs(hover); both(t => { q.fillStyle = '#ffffff40'; q.strokeStyle = '#fff'; line(1.5); q.beginPath(); for (const i of L) { const c = t({ x: i % N + 0.5, y: (i / N | 0) + 0.5 }); q.rect(c.x - 0.5, c.y - 0.5, 1, 1); } q.fill(); const has = new Set(L); q.beginPath(); for (const i of L) for (const [e, a, b, c, f] of [[1, 1, 0, 1, 1], [-1, 0, 0, 0, 1], [N, 0, 1, 1, 1], [-N, 0, 0, 1, 0]]) if (!has.has(i + e)) { const x = i % N, y = i / N | 0, A = t({ x: x + a, y: y + b }), B = t({ x: x + c, y: y + f }); q.moveTo(A.x, A.y); q.lineTo(B.x, B.y); } q.stroke(); }); return; }
     const p = plan(hover), c = p.why ? '#ff5a40' : p.drop ? '#f2bd45' : '#a8ee6a'; q.strokeStyle = c; q.fillStyle = c + '55'; line(2.5);
-    if (tool === 'base') { q.beginPath(); q.arc(p.at.x + 0.5, p.at.y + 0.5, C.APRON + 0.6, 0, 7); q.fill(); q.stroke(); if (d.mirror) { q.globalAlpha = 0.45; q.beginPath(); q.arc(p.other.x + 0.5, p.other.y + 0.5, C.APRON + 0.6, 0, 7); q.fill(); q.stroke(); q.globalAlpha = 1; } }
-    else if (p.span) both(t => { const o = t(p.span); q.save(); q.translate(o.x, o.y); q.rotate(G.map.angle(p.span)); q.fillRect(-p.span.len / 2, -2.4, p.span.len, 4.8); q.strokeRect(-p.span.len / 2, -2.4, p.span.len, 4.8); q.restore(); });
+    if (tool === 'base') { p.to.forEach((s, i) => { if (i !== p.base && !d.mirror) return; q.globalAlpha = i === p.base ? 1 : 0.45; q.beginPath(); q.arc(s.x + 0.5, s.y + 0.5, C.APRON + 0.6, 0, 7); q.fill(); q.stroke(); }); q.globalAlpha = 1; }
+    else if (p.span) both((t, a) => { const o = t(p.span); q.save(); q.translate(o.x, o.y); q.rotate(G.map.angle(p.span) + a); q.fillRect(-p.span.len / 2, -2.4, p.span.len, 4.8); q.strokeRect(-p.span.len / 2, -2.4, p.span.len, 4.8); q.restore(); });
     else if (p.box) both(t => { const o = t({ x: p.box.x + 1, y: p.box.y + 1 }); q.fillRect(o.x - 1, o.y - 1, 2, 2); q.strokeRect(o.x - 1, o.y - 1, 2, 2); });
   }
 
@@ -138,7 +139,7 @@
   $('ed-tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; tool = b.dataset.k; say(PAINT.concat(PLACE).find(t => t[0] === tool)[3]); panel(); draw(); };
   $('ed-size').lastElementChild.innerHTML = SIZES.map((s, i) => `<button id="s-${i}" aria-label="Brush ${Math.round(s)} wide"><i style="width:${[4, 7, 11, 16, 22][i]}px;height:${[4, 7, 11, 16, 22][i]}px"></i></button>`).join(''); $('ed-size').querySelectorAll('button').forEach((b, i) => { b.onclick = () => { size = i; panel(); }; });
   $('ed-land').innerHTML = LANDS.map(l => `<button id="l-${l[0]}" data-k="${l[0]}">${l[1]}</button>`).join(''); $('ed-land').onclick = e => { const k = e.target.dataset.k; if (!k || k === d.theme) return; const b = snap(); d.theme = k; commit(b); };
-  $('ed-mirror').onclick = () => { const b = snap(); if (d.mirror) { d.mirror = false; commit(b); say('Each side can now be different'); } else { C.symmetric(d); commit(b); say('Copied the side with base 1 to the other side. Undo brings it back'); } };
+  $('ed-mirror').onclick = () => { const b = snap(); if (d.mirror) { d.mirror = false; commit(b); say('Each base can now have different ground'); } else { C.symmetric(d); commit(b); say(`Copied the ground round base 1 to the other ${d.starts.length > 2 ? 'bases' : 'side'}. Undo brings it back`); } };
   $('ed-undo').onclick = () => step(undo, redo); $('ed-redo').onclick = () => step(redo, undo); $('ed-fit').onclick = () => { v.z = 1; draw(); };
   $('ed-name').oninput = e => { d.name = e.target.value.replace(/\s+/g, ' ').trim().slice(0, 40) || 'Unnamed map'; untouched = false; clearTimeout(keep); keep = setTimeout(store, 300); }; $('ed-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('ed-done').onclick = () => { flush(); clearTimeout(late); const k = untouched ? null : id; if (untouched) LIB.drop(id); hide(); d = pic = pc = m = null; id = null; hk.changed(k); hk.leave(); };
@@ -163,8 +164,9 @@
   function fresh(d, empty) { d.name = 'My map ' + (LIB.all().length + 1); const doc = C.pack(d), k = LIB.add(doc); if (!k) { $('mm-err').textContent = 'This browser would not save a new map. Its storage may be full or switched off.'; return; } open(k, doc); untouched = !!empty; }
   $('btn-maps').onclick = home; $('mm-close').onclick = () => $('mymaps').close();
   $('mm-land').innerHTML = LANDS.map(l => `<button id="n-${l[0]}" data-k="${l[0]}">${l[1]}</button>`).join(''); const lands = () => $('mm-land').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.k === land); b.setAttribute('aria-pressed', b.dataset.k === land); }); $('mm-land').onclick = e => { if (e.target.dataset.k) { land = e.target.dataset.k; lands(); } }; lands();
-  $('mm-random').onclick = () => fresh(C.fromGen(RANDOM[land], 1 + Math.floor(Math.random() * 1e6)));
-  $('mm-blank').onclick = () => { const e = C.blank(land, 1 + Math.floor(Math.random() * 1e6)); for (const [x, y] of [[39, 109], [19, 84]]) for (const [i, j] of [[x, y], [N - 1 - x, N - 1 - y]]) C.disc({ x: i, y: j }, 4, c => { e.k[c] = K.ORE; }); fresh(e, true); }; // just enough ore to be playable
+  const many = () => $('mm-bases').querySelectorAll('button').forEach(b => { b.classList.toggle('on', +b.dataset.k === bases); b.setAttribute('aria-pressed', +b.dataset.k === bases); }); $('mm-bases').onclick = e => { if (e.target.dataset.k) { bases = +e.target.dataset.k; many(); } }; many();
+  $('mm-random').onclick = () => fresh(C.fromGen(RANDOM[land], 1 + Math.floor(Math.random() * 1e6), bases));
+  $('mm-blank').onclick = () => { const e = C.blank(land, 1 + Math.floor(Math.random() * 1e6), bases); for (const [x, y] of [[39, 109], [19, 84]]) C.disc({ x, y }, 4, c => { for (const j of C.copies(e, 'cell', c)) e.k[j] = K.ORE; }); fresh(e, true); }; // just enough ore to be playable
   $('mm-open').onsubmit = e => { e.preventDefault(); take($('mm-code').value); };
   async function take(text) {
     try { const doc = await LIB.decode(text); G.custom.load(doc); const k = LIB.add(doc); if (!k) throw new Error('This browser would not save the map. Its storage may be full or switched off.'); $('mm-code').value = ''; $('mymaps').close(); hk.changed(k); hk.picked(); }
