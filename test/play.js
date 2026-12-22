@@ -1,11 +1,12 @@
 // Drives the real page through real mouse and keyboard events, stepping the clock by hand (?still).
-const { chromium } = require(process.env.PW || '/opt/node-tools/node_modules/playwright');
+const { chromium } = require(process.env.PW || 'playwright');
+const TMP = require('path').join(require('os').tmpdir(), 'p-');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); let bad = 0;
   p.on('console', m => { if (/error/.test(m.type()) && !/ERR_|Failed to load/.test(m.text())) { bad++; console.log('[err]', m.text().slice(0, 500)); } }); p.on('pageerror', e => { bad++; console.log('PAGEERR', e.stack.slice(0, 500)); });
   const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); };
-  const D = f => p.evaluate(f); const shot = n => p.screenshot({ path: `/tmp/p-${n}.jpg`, type: 'jpeg', quality: 88 });
+  const D = f => p.evaluate(f); const shot = n => p.screenshot({ path: `${TMP}${n}.jpg`, type: 'jpeg', quality: 88 });
   // advance n ticks without drawing, then draw one frame
   const go = (n = 1) => p.evaluate(n => { const s = G.debug.sim; for (let i = 0; i < n; i++) { s.step(); if (n > 60 && i < n - 40) s.ev.length = 0; } window.T = (window.T || performance.now()) + 200; G.debug.frame(window.T); }, n);
   const at = (x, y) => p.evaluate(([x, y]) => { const v = G.debug.view, q = v.project(x, v.world.at(x, y) + 0.2, y); return [q.x, q.y]; }, [x, y]);

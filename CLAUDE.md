@@ -1,0 +1,27 @@
+# Iron Meridian: notes for Claude
+
+Browser RTS in the spirit of 1990s and 2000s base-building games. Original names and art only: nothing from Command & Conquer.
+Priorities, in order: good strategy, playable with friends in a browser, snappy without a graphics card. The gritty low-detail look is a decision, not a placeholder.
+
+## Layout
+Plain scripts on a global `G`, no build step. `index.html` loads them in order.
+- `js/data.js`: units, buildings, weapons, balance. Bump `VERSION` whenever a rule or number changes, or old saves replay wrongly.
+- `js/map.js`: seeded, point-symmetric map generator. The three maps are settings for it, so random maps and a map builder should build on this file.
+- `js/sim.js`: the whole battle at 20 ticks a second. `js/ai.js`: computer opponent, which gives the same commands as a player.
+- `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
+- `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
+- `js/audio.js`: synthesised sound. `js/ui.js`: page, input, menus, saves, main loop.
+- `desktop/`: Electron wrapper for a Windows program.
+
+## Rules
+- `sim.js`, `ai.js` and `map.js` must stay deterministic: no DOM, no `Math.random`, no clock, and nothing read from the view. Saves are a seed plus a command log, and online play is meant to be lockstep: machines swap commands and each runs the same Sim. `Sim.sum()` gives a checksum for spotting drift.
+- Never let graphics settings affect the simulation.
+- Drawing cost: scenery is drawn only near the camera (`World.cull`). `View.level(0..4)` steps detail down, automatically when frames are slow. Check triangle counts before adding detail.
+
+## Tests
+- `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
+- `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.
+- `node test/shoot.js out "boot('bridges',5200,-1,1280,720); shot(20,76,20)"`: stills. Look at them after any visual change.
+
+## Not checked yet
+Sound by ear, frame rate on real machines, the Windows program on Windows, and a full game played by a person.

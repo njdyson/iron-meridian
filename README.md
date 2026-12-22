@@ -1,9 +1,33 @@
 # Iron Meridian
-Browser real-time strategy game. Plain scripts, no build step: open `index.html`.
 
-- `js/data.js` balance numbers. Bump `VERSION` whenever a rule or number changes, or old saves will replay wrongly.
-- `js/map.js` map generator (point-symmetric). `js/sim.js` the whole battle, deterministic, no DOM. `js/ai.js` computer opponent, uses the same commands as the player.
-- `js/models.js` procedural models. `js/world.js` terrain, water, fog. `js/fx.js` particles. `js/view.js` draws a Sim. `js/audio.js` synthesised sound. `js/ui.js` page, input, main loop.
-- Saves are a seed plus a command log, replayed on load. Lockstep multiplayer would send the same commands.
+A real-time strategy game that runs in the browser: build a base, harvest ore, keep the power on and take the other side apart. Low-detail 3D on purpose, so it runs on machines without a graphics card.
 
-Tests: `node test/battle.js basin normal hard 4 30` (AI v AI; `V=1` detail, `R=1` replay check), `node test/play.js` (real page, real input), `node test/phone.js`, `node test/shoot.js` (stills).
+## Play it
+Open `index.html` in a browser. There is nothing to install or build.
+
+## Work on it
+```
+git clone https://github.com/njdyson/iron-meridian.git
+cd iron-meridian
+```
+Edit a file, refresh the browser. If you use Claude Code, run `claude` in this folder: `CLAUDE.md` tells it how the project works.
+
+Tests need [Node.js](https://nodejs.org) 22 or newer:
+```
+npm run setup:tests     # once: installs the test browser
+npm test                # an AI battle, a scripted play-through and a phone check
+npm run desktop         # optional: makes an unsigned Windows program in desktop/out
+```
+
+## What matters, in order
+1. A good strategy game.
+2. Playable with friends in a browser.
+3. Snappy on ordinary laptops.
+
+## Roadmap
+- **Now:** single player against the computer. Three maps, three difficulty levels, saves itself.
+- **Next:** play-testing and balance, then online play with friends.
+- **Later:** a map builder, and randomly generated maps.
+
+## Licences
+`vendor/three.min.js` is Three.js r160 (MIT). The fonts in `desktop/fonts` are Barlow Semi Condensed and Saira Stencil One (SIL Open Font License).
