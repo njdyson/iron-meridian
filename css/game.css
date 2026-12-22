@@ -27,7 +27,7 @@ canvas { display: block; }
 #side footer { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: none; } #side footer button { height: 40px; } #side footer .on { background: var(--gold); color: var(--ink); }
 
 #tip { position: fixed; width: 230px; padding: 10px 12px; background: var(--cream); color: #241f17; border-radius: 4px; box-shadow: 0 6px 20px #0008; pointer-events: none; font-size: 15px; z-index: 5; } #tip b { font-size: 18px; display: block; line-height: 1.2; } #tip span { display: block; font-weight: 600; } #tip p { margin: 4px 0 0; } #tip .need { color: #a02415; }
-#msgs { position: fixed; left: 14px; top: 12px; display: grid; gap: 3px; pointer-events: none; font-size: 17px; font-weight: 600; text-shadow: 0 0 3px #000, 0 1px 4px #000, 0 0 10px #0009; } #msgs div.bad { color: #ffb3a3; } #msgs div { transition: opacity .6s; }
+#msgs { position: fixed; left: 14px; top: 12px; max-width: calc(100vw - var(--side) - 28px); display: grid; gap: 3px; pointer-events: none; font-size: 17px; font-weight: 600; text-shadow: 0 0 3px #000, 0 1px 4px #000, 0 0 10px #0009; } #msgs div.bad { color: #ffb3a3; } #msgs div { transition: opacity .6s; }
 #info { position: fixed; left: 12px; bottom: 12px; max-width: calc(100vw - var(--side) - 30px); padding: 9px 12px; background: #26312fee; border-radius: 4px; box-shadow: 0 0 0 2px var(--edge); } #info h3 { margin: 0; font-size: 18px; font-weight: 700; } #info p { margin: 0 0 6px; font-size: 15px; color: #d7d3bf; } #info .row { display: flex; flex-wrap: wrap; gap: 6px; } #info button { height: 36px; padding: 0 12px; font-size: 15px; } #info button.on { background: var(--gold); color: var(--ink); }
 kbd { font: inherit; font-size: 13px; opacity: .7; margin-left: 4px; }
 

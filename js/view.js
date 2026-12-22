@@ -151,7 +151,7 @@
     ghosts() { // building about to be placed
       const { type, x, y, ok } = this.ghost, d = B[type], g = this.fx.gnd, w = this.world, h = w.raw(x + d.w / 2, y + d.h / 2);
       for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) g.put(x + i + 0.5, h + 0.14, y + j + 0.5, 1, 0, 6, ok ? 0.45 : 1, ok ? 1 : 0.2, ok ? 0.4 : 0.12, 0.85, 0.2);
-      if (ok) this.model(type, this.base(x + d.w / 2, h + 0.06, y + d.h / 2, 0), { ta: -0.7, team: this.color(this.viewer), hit: 0.12, seed: 0 });
+      if (ok) this.model(type, this.base(x + d.w / 2, h + 0.06, y + d.h / 2, 0), { ta: -0.7, team: this.color(this.viewer), hit: 0.05, seed: 0 });
       if (d.w1) { const R = G.data.W[d.w1].range; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283 + this.t * 0.1, X = x + 0.5 + Math.cos(a) * R, Z = y + 0.5 + Math.sin(a) * R; g.put(X, w.at(X, Z) + 0.1, Z, 0.3, 0, 0, 1, 1, 0.6, 0.9, 0.6); } }
     }
     muzzle(ev) {

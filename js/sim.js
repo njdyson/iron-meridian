@@ -53,6 +53,7 @@
         this.addBuilding('hq', i, s.x - 1, s.y - 1, true);
         [['tank', 3.5, -2], ['buggy', 3.5, 0], ['rifle', 3, 2], ['rifle', 3.6, 2.4], ['rifle', 3, 3]].forEach(([t, x, y]) =>
           this.addUnit(t, i, s.x + 0.5 + x * f, s.y + 0.5 + y * f, i ? Math.PI * 0.75 : -Math.PI * 0.25));
+        for (const [dx, dy] of disc(19)) { const x = s.x + dx, y = s.y + dy; if (x >= 0 && y >= 0 && x < N && y < N) p.expl[y * N + x] = 1; }
         if (p.ai) p.brain = new G.AI(this, p);
       });
       this.map.derricks.forEach(d => this.addBuilding('derrick', -1, d.x, d.y, true));
@@ -687,6 +688,9 @@
         }
       } else if (o.t === 'move' && !u.goal) this.order(u, { t: 'idle' });
       else if (o.t === 'amove' && !u.goal) this.order(u, { t: 'idle' });
+      if (!u.goal && !u.fly && !this.passAt(u.x, u.y)) { // a building went up on top of us
+        const c = this.nearest(u.x, u.y, 0); if (c >= 0) this.shift(u, Math.sign(c % N + 0.5 - u.x) * Math.min(D.speed * DT, Math.abs(c % N + 0.5 - u.x)), Math.sign(((c / N) | 0) + 0.5 - u.y) * Math.min(D.speed * DT, Math.abs(((c / N) | 0) + 0.5 - u.y)));
+      }
       this.drive(u);
       if (D.turret && !u.tgt) u.ta = turnTo(u.ta, u.a, D.turret * 0.6 * DT);
       if (!D.turret) u.ta = u.a;

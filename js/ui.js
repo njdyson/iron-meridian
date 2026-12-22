@@ -19,7 +19,7 @@
   function newSim(s) { return new G.Sim({ map: s.map, seed: s.seed, credits: G.data.START_CREDITS, players: s.players }); }
   function begin(s, log) {
     setup = s; const old = sim; sim = newSim(s); void old;
-    const go = () => { mode = 'play'; body.className = ''; paused = false; acc = 0; groups = {}; act = null; view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); drawTabs(); drawGrid(); info(); sidebar(); };
+    const go = () => { mode = 'play'; shownCash = me().credits; body.className = ''; paused = false; acc = 0; groups = {}; act = null; view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); drawTabs(); drawGrid(); info(); sidebar(); };
     if (!log) { store.del('save'); go(); say('Establishing battlefield control. Stand by.'); note(`${MAPS[s.map].name}. Build a power plant first, then a refinery.`); return; }
     $('load').hidden = false; mode = 'load'; let k = 0;
     const chunk = () => {
@@ -149,7 +149,7 @@
     const P = me(); $('static').hidden = P.radar; if (!P.radar) { $('static').textContent = sim.count(ME, 'radar') ? 'Radar offline, not enough power' : 'Build a radar station to see the map'; return; }
     const w = mini.width, h = mini.height; if (!mimg) { mimg = mx.createImageData(N, N); mbase = new Uint8ClampedArray(N * N * 4); }
     const key = setup.seed + ':' + sim.oreVer; if (key !== mkey) { mkey = key; paintMap(mbase, sim.map, sim.ore, G.THEMES[sim.map.theme]); }
-    const d = mimg.data; for (let i = 0; i < N * N; i++) { const k = P.vis[i] ? 1 : P.expl[i] ? 0.55 : 0, j = i * 4; d[j] = mbase[j] * k; d[j + 1] = mbase[j + 1] * k; d[j + 2] = mbase[j + 2] * k; d[j + 3] = 255; } mx.putImageData(mimg, 0, 0);
+    const d = mimg.data; for (let i = 0; i < N * N; i++) { const k = P.vis[i] ? 1 : P.expl[i] ? 0.55 : 0, j = i * 4; d[j] = k ? mbase[j] * k : 24; d[j + 1] = k ? mbase[j + 1] * k : 31; d[j + 2] = k ? mbase[j + 2] * k : 30; d[j + 3] = 255; } mx.putImageData(mimg, 0, 0);
     const col = p => p < 0 ? '#d8d2bd' : '#' + COLORS[sim.players[p].color].hex.toString(16).padStart(6, '0'), bright = p => p === ME ? '#fff' : col(p);
     for (const b of sim.blds) if (view.seen(b)) { mx.fillStyle = col(b.p); mx.fillRect(b.cx, b.cy, b.w, b.h); } for (const u of sim.units) if (view.seen(u)) { mx.fillStyle = bright(u.p); mx.fillRect(u.x - 0.8, u.y - 0.8, 1.7, 1.7); }
     const kx = w / (2 * N), ky = h / (2 * N); mc.setTransform(1, 0, 0, 1, 0, 0); mc.fillStyle = '#070a0a'; mc.fillRect(0, 0, w, h); mc.setTransform(kx, ky, -kx, ky, w / 2, 0); mc.imageSmoothingEnabled = true; mc.drawImage(mm, 0, 0);
@@ -163,7 +163,7 @@
   // ---------- selection panel ----------
   function info() {
     const el = $('info'), L = chosen(); if (!L.length) { el.hidden = true; return; } el.hidden = false; const mine = L[0].p === ME, us = L.filter(e => e.unit), c = {}; for (const e of L) c[e.type] = (c[e.type] || 0) + 1; const nm = k => (U[k] || B[k]).name;
-    const title = L.length === 1 ? nm(L[0].type) : `${L.length} units`; const kinds = L.length > 1 ? Object.keys(c).map(k => `${c[k]} ${nm(k).toLowerCase()}`).join(', ') : '';
+    const title = L.length === 1 ? nm(L[0].type) : `${L.length} units`; const kinds = L.length > 1 ? Object.keys(c).map(k => `${c[k]} ${c[k] > 1 ? plural(nm(k).toLowerCase()) : nm(k).toLowerCase()}`).join(', ') : '';
     el.innerHTML = '<h3></h3><p></p><div class="row"></div>'; el.children[0].textContent = title; el.children[1].textContent = kinds; const row = el.children[2]; const btn = (t, k, f, id) => { const b = document.createElement('button'); b.textContent = t; b.id = id; if (k) { const q = document.createElement('kbd'); q.textContent = k; b.append(q); } b.onclick = () => { f(); b.blur(); }; row.append(b); };
     if (!mine) return; if (us.length) { if (us.some(u => u.w)) btn('Attack-move', 'A', () => { act = { t: 'amove' }; }, 'c-am'); btn('Stop', 'S', stop, 'c-stop'); if (us.some(u => u.type === 'mcv')) btn('Unpack', 'D', deploy, 'c-dep'); if (touchy) btn('Deselect', '', () => { sel.clear(); info(); }, 'c-none'); }
     else { const b = L[0]; btn('Repair', '', () => cmd({ t: 'repair', id: b.id }), 'c-fix'); btn('Sell', '', () => cmd({ t: 'sell', id: b.id }), 'c-sell'); if (['barracks', 'factory', 'airpad'].includes(b.type)) btn('Make primary', '', () => { cmd({ t: 'primary', id: b.id }); note(`Primary ${B[b.type].name.toLowerCase()} set`); }, 'c-pri'); }
@@ -172,6 +172,7 @@
   function infoStats() {
     const L = chosen(); if (L.length !== sel.size) { for (const i of [...sel]) if (!sim.get(i)) sel.delete(i); info(); return; } if (L.length !== 1) return; const e = L[0], p = $('info').children[1]; if (!p) return; let t = `${Math.ceil(Math.max(0, e.hp))} / ${e.max} health`; if (e.rank) t += e.rank > 1 ? ', elite' : ', veteran'; if (e.type === 'harvester' && e.p === ME) t += `, carrying $${e.cargo}`; if (e.type === 'derrick') t += e.p < 0 ? '. Capture it with an engineer' : ', $10 a second'; if (!e.unit && e.p === ME && ['barracks', 'factory', 'airpad'].includes(e.type)) t += '. Right-click to set a rally point'; if (e.fix) t += ', repairing'; p.textContent = t;
   }
+  const plural = s => /man$/.test(s) ? s.slice(0, -2) + 'en' : s + 's';
   const stop = () => { const u = army(); if (u.length) { cmd({ t: 'stop', ids: u.map(e => e.id) }); G.audio.play('order', 0.6); } }, deploy = () => { const u = army().filter(e => e.type === 'mcv'); if (u.length) cmd({ t: 'deploy', ids: u.map(e => e.id) }); };
 
   // ---------- orders ----------
@@ -286,9 +287,10 @@
     let x = 0, y = 0; if (keys.arrowleft) x--; if (keys.arrowright) x++; if (keys.arrowup) y--; if (keys.arrowdown) y++;
     if (opt.edge && mouse.in && !touchy && !mouse.mini && !(mouse.drag && mouse.drag.b === 1)) { const m = 8; if (mouse.x <= m) x--; if (mouse.x >= innerWidth - m) x++; if (mouse.y <= m) y--; if (mouse.y >= innerHeight - m) y++; } if (x || y) { const s = view.dist * 0.85 * dt; view.pan(x * s, y * s * 1.25); }
   }
+  const STILL = /[?&]still/.test(location.search); // tests step the clock themselves
   let slow = 0, frames = 0, uiT = 0;
   function frame(now) {
-    requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000); prev = now; if (mode === 'load' || !sim) return; let al = 1;
+    if (!STILL) requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000); prev = now; if (mode === 'load' || !sim) return; let al = 1;
     if (mode === 'menu') {
       if (demoWarm > 0) { const t = performance.now(); while (demoWarm > 0 && performance.now() - t < 10) { sim.step(); sim.ev.length = 0; demoWarm--; } if (!demoWarm) { view.world.syncOre(); } }
       else { acc += raw; let n = 0; while (acc >= 1 / TPS && n++ < 4) { sim.step(); acc -= 1 / TPS; events(); } if (n >= 4) acc = 0; al = Math.min(1, acc * TPS); if (sim.over) demo(); }
@@ -305,5 +307,5 @@
 
   G.debug = { get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
   menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); demo();
-  if (!/[?&]still/.test(location.search)) requestAnimationFrame(frame);
+  if (!STILL) requestAnimationFrame(frame);
 })(globalThis.G = globalThis.G || {});
