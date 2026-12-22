@@ -5,10 +5,12 @@
   "description": "A browser real-time strategy game",
   "scripts": {
     "setup:tests": "npm install && npx playwright install chromium",
-    "test": "npm run test:battle && npm run test:play && npm run test:phone && npm run test:maps",
-    "test:battle": "node test/battle.js basin normal hard 4 20 && node test/bridge.js && node test/demo.js",
+    "test": "npm run test:battle && npm run test:play && npm run test:phone && npm run test:maps && npm run test:online",
+    "test:battle": "node test/num.js && node test/battle.js basin normal hard 4 20 && node test/bridge.js && node test/demo.js",
     "test:play": "node test/play.js",
     "test:phone": "node test/phone.js",
+    "test:online": "node test/relay.js && node test/online.js play && node test/online.js drop && node test/online.js update && node test/online.js stale",
+    "online": "node server/relay.js 8090 --site",
     "test:maps": "node test/custom.js && node test/editor.js",
     "desktop": "node desktop/build.js"
   },

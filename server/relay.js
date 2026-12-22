@@ -5,7 +5,7 @@
 const http = require('http'), crypto = require('crypto'), path = require('path');
 const PORT = +(process.argv[2] || process.env.PORT || 8090), SITE = process.argv.includes('--site');
 const TURN = 100, LAG = 40, MIN = 60000, GIVEUP = +(process.env.GIVEUP || 30000);              // one turn in ms; turns a player may fall behind before the battle waits; how long someone must be gone before the other may claim the win
-const MAX = { rooms: 200, perIp: 12, body: 96 * 1024, setup: 64 * 1024, cmds: 60, cmd: 8 * 1024, log: 12 * 1024 * 1024, posts: 40 };
+const MAX = { rooms: 200, perIp: 12, body: 96 * 1024, setup: 64 * 1024, cmds: 60, cmd: 8 * 1024, log: 8 * 1024 * 1024, total: 100 * 1024 * 1024, posts: 40 };
 const rooms = new Map(), LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const secret = () => crypto.randomBytes(18).toString('base64url'), now = () => Date.now();
 const code = () => { for (;;) { let s = ''; for (const b of crypto.randomBytes(6)) s += LETTERS[b % LETTERS.length]; if (!rooms.has(s)) return s; } };
@@ -18,7 +18,8 @@ const state = r => ({ t: 'room', phase: r.phase, draft: r.draft, seats: r.seats.
 const tell = r => { r.used = now(); all(r, state(r)); };
 
 function open(body, ip) {
-  if (rooms.size >= MAX.rooms || [...rooms.values()].filter(r => r.ip === ip).length >= MAX.perIp) throw new No('busy', 503);
+  let sum = 0; for (const r of rooms.values()) sum += r.size;
+  if (sum > MAX.total || rooms.size >= MAX.rooms || [...rooms.values()].filter(r => r.ip === ip).length >= MAX.perIp) throw new No('busy', 503);
   const r = { id: code(), ip, rules: text(body.rules, 80), seats: [seat(small(body.me)), null], phase: 'lobby', draft: null, setup: null, turn: 0, next: [], log: [], size: 0, hold: null, pause: null, sums: new Map(), used: now(), over: 0 };
   rooms.set(r.id, r); return { room: r.id, key: r.seats[0].key, side: 0 };
 }

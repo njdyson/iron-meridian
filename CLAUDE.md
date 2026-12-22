@@ -15,10 +15,14 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
 - `js/preview.js`: map pictures for the title screen. The map shown is the one you play: `ui.js` picks the seed when the picture is made (`roll`).
 - `js/audio.js`: synthesised sound. `js/ui.js`: page, input, menus, saves, main loop.
+- `js/num.js`: sine, cosine and arctangent that are identical in every browser. `js/net.js`: online play, keeps two machines in step. `js/online.js`: invite link, lobby, waiting messages.
+- `server/relay.js`: the small server two players meet through. It knows nothing about the game, so rule changes never need it updated. It is **not** deployed with the site: changing it means updating it on the server by hand.
 - `desktop/`: Electron wrapper for a Windows program.
 
 ## Rules
-- `sim.js`, `ai.js`, `map.js` and `custom.js` must stay deterministic: no DOM, no `Math.random`, no clock, and nothing read from the view. Saves are a seed plus a command log, and online play is meant to be lockstep: machines swap commands and each runs the same Sim. `Sim.sum()` gives a checksum for spotting drift.
+- `sim.js`, `ai.js`, `map.js` and `custom.js` must stay deterministic: no DOM, no `Math.random`, no clock, and nothing read from the view. Saves are a seed plus a command log, and online play is lockstep: machines swap commands and each runs the same Sim. `Sim.sum()` gives a checksum for spotting drift.
+- In `data`, `num`, `map`, `custom`, `sim` and `ai` use `G.num.sin`, `cos` and `atan2`, never `Math.sin`, `Math.pow`, `**` and the like: browsers may round those differently and two players' battles would drift apart. `test/num.js` checks this. A new file the Sim depends on must be added to the list there and to the one in `js/net.js` (the fingerprint that stops friends with different rules from playing each other).
+- Online, every order goes out through `cmd()` in `ui.js` and comes back in a numbered turn. Never change the Sim from the page in any other way, never assume the human is player 0 (use `ME`), and check anything the other player sends (`clean` in `js/net.js`).
 - Never let graphics settings affect the simulation.
 - Drawing cost: scenery is drawn only near the camera (`World.cull`) and the ground in 64 squares. The ground covers most pixels, so its colour is mixed once at load into one picture (`World.bake`) and only read back each frame: add ground detail to the bake, not to the per-frame shader. Materials are Phong and Lambert, not Standard, for the same reason.
 - `View.level(0..5)` steps detail down when frames are slow and back up when they are smooth. Lower sharpness last: small units blur first.
@@ -26,12 +30,14 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Vehicles are drab with the player's colour on top surfaces, so sides can be told apart from above.
 
 ## Tests
+- `node test/num.js`: the simulation uses only maths that is the same everywhere.
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
 - `node test/demo.js`: title screen battles. After bumping `VERSION`, run `node test/demo.js make` to rebuild `js/demo.js`.
 - `node test/crowd.js [map] [seed]`: how much fighting units overlap. Badly overlapped should stay near or under 1%.
 - `node test/bridge.js [seed]`: units stay between the railings (`Sim.deck`).
 - `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.
 - `node test/custom.js [dir]`: map docs, damaged docs, and battles across bridges in each direction. `node test/editor.js`: the editor with a real mouse. Run both after touching maps, bridges or the title screen.
+- `npm run online`, then open http://localhost:8090 in two windows, to try online play by hand. `node test/relay.js`: the relay alone. `node test/online.js play|drop|update|stale`: two real browsers against each other, one on a slow line.
 - `node test/shoot.js out "boot('bridges',5200,-1,1280,720); shot(20,76,20)"`: stills. Look at them after any visual change.
 
 ## Not checked yet

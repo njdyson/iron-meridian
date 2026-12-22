@@ -4,8 +4,8 @@
   const keep = (k, v) => { try { if (v) sessionStorage.setItem('im.' + k, JSON.stringify(v)); else sessionStorage.removeItem('im.' + k); } catch (e) { /* private mode */ } }, kept = k => { try { return JSON.parse(sessionStorage.getItem('im.' + k)); } catch (e) { return null; } };
   const last = { get() { try { const s = JSON.parse(localStorage.getItem('im.seat')); return s && Date.now() - s.at < 3 * 3600e3 ? s : null; } catch (e) { return null; } }, set(s) { try { if (s) localStorage.setItem('im.seat', JSON.stringify(Object.assign({ at: Date.now() }, s))); else localStorage.removeItem('im.seat'); } catch (e) { /* private mode */ } } };
   let net = null, room = null, setup = null, draft = null, hold = null, lost = 0, timer = 0, making = false;
-  const who = i => (setup && setup.players[i] ? setup.players[i].name : room && room.seats[i] && name(room.seats[i].me)) || 'your friend';
-  const name = me => typeof me.name === 'string' && me.name.trim() ? me.name.trim().slice(0, 16) : 'Commander', col = me => Number.isInteger(me.color) && COLORS[me.color] ? me.color : 0;
+  const who = i => (setup && setup.players[i] ? setup.players[i].name : room && room.seats[i] && name(room.seats[i].me, i)) || 'your friend';
+  const name = (me, i) => typeof me.name === 'string' && me.name.trim() ? me.name.trim().slice(0, 16) : i ? 'Challenger' : 'Commander', col = me => Number.isInteger(me.color) && COLORS[me.color] ? me.color : 0;
   const me = () => ({ name: opt.name || '', color: opt.color }), say = t => { $('l-say').textContent = t; };
   const colours = seats => { const a = seats.map(s => s ? col(s.me) : 0); if (seats[1] && a[1] === a[0]) a[1] = COLORS.findIndex((c, i) => i !== a[0]); return a; };
 
@@ -41,23 +41,23 @@
     else if (m.t === 'no') fail(m.why === 'rules' ? (stale(net.room), 'rules') : m.why);
   }
   // The other machine wrote this, so take only what makes sense.
-  function check(s) { try { if (!s || s.players.length !== 2 || !Number.isInteger(s.seed) || !s.map) return null; G.map.gen(s.map, s.seed); return Object.assign({}, s, { players: s.players.map(p => Object.assign({}, p, { name: name(p), color: col(p), ai: null })) }); } catch (e) { console.error(e); return null; } }
+  function check(s) { try { if (!s || s.players.length !== 2 || !Number.isInteger(s.seed) || !s.map) return null; G.map.gen(s.map, s.seed); return Object.assign({}, s, { players: s.players.map((p, i) => Object.assign({}, p, { name: name(p, i), color: col(p), ai: null })) }); } catch (e) { console.error(e); return null; } }
 
   function draw() {
     if (!$('lobby').open) return; const seats = room ? room.seats : [null, null], host = net && net.side === 0, both = seats[0] && seats[1], cs = colours(seats), live = !!(net && room);
     $('l-link').hidden = !host || !!both; $('l-seats').hidden = $('l-maps').hidden = !live; $('l-named').hidden = $('l-cols').hidden = !live; $('l-go').hidden = !host;
     if (net) $('l-url').value = location.href.split('#')[0] + '#join=' + net.room; if (!live) return;
-    $('l-seats').innerHTML = seats.map(() => '<div><i></i><b></b><span></span></div>').join(''); seats.forEach((s, i) => { const [a, b, c] = $('l-seats').children[i].children; a.style.background = s ? hex(cs[i]) : '#0004'; b.textContent = s ? name(s.me) + (i === net.side ? ' (you)' : '') : 'Empty seat'; c.textContent = !s ? 'Waiting' : !s.on ? 'Not connected' : s.here ? 'Ready' : 'Looking at the results'; });
-    $('l-cols').innerHTML = COLORS.map((c, i) => `<button class="${i === opt.color ? 'on' : ''}" aria-pressed="${i === opt.color}" title="${c.name}" aria-label="${c.name}" style="background:${hex(i)}"></button>`).join(''); [...$('l-cols').children].forEach((b, i) => b.onclick = () => { opt.color = i; P.keep(); net.say({ t: 'me', me: me() }); draw(); });
+    $('l-seats').innerHTML = seats.map(() => '<div><i></i><b></b><span></span></div>').join(''); seats.forEach((s, i) => { const [a, b, c] = $('l-seats').children[i].children; a.style.background = s ? hex(cs[i]) : '#0004'; b.textContent = s ? name(s.me, i) + (i === net.side ? ' (you)' : '') : 'Empty seat'; c.textContent = !s ? 'Waiting' : !s.on ? 'Not connected' : s.here ? 'Ready' : 'Looking at the results'; });
+    $('l-cols').innerHTML = COLORS.map((c, i) => `<button class="${i === cs[net.side] ? 'on' : ''}" aria-pressed="${i === cs[net.side]}" title="${c.name}" aria-label="${c.name}" style="background:${hex(i)}"></button>`).join(''); [...$('l-cols').children].forEach((b, i) => b.onclick = () => { opt.color = i; P.keep(); net.say({ t: 'me', me: me() }); draw(); });
     const d = host ? draft : room.draft, key = JSON.stringify([d, host, cs]); if (d && d.map && $('l-maps').dataset.key !== key) { // the host picks from their maps, the friend sees the one picked
       $('l-maps').dataset.key = key; const list = host ? P.maps().map(id => id === d.id ? d : P.mapOf(id)) : [d]; $('l-maps').innerHTML = list.map(m => `<button class="${m === d ? 'on' : ''}" ${host ? '' : 'disabled'}><canvas></canvas><span></span></button>`).join('');
       [...$('l-maps').children].forEach((b, i) => { const m = list[i]; try { b.lastChild.textContent = String(G.map.nameOf(m.map)).slice(0, 40); P.preview(b.firstChild, m.map, m.seed, cs); } catch (e) { b.lastChild.textContent = 'Unknown map'; } b.onclick = () => { draft = m; keep('draft', draft); opt.map = m.id; P.keep(); net.say({ t: 'draft', draft }); draw(); }; });
     }
     const go = both && seats.every(s => s.on && s.here); $('l-go').disabled = !go;
-    if (lost) say('Connection lost. Reconnecting.'); else if (host) say(!both ? 'Send this link to a friend. The battle can start when they open it. Keep this page open.' : go ? `${name(seats[1].me)} is here. Start when you are both ready.` : `Waiting for ${name(seats[1].me)}.`); else say(go ? `Waiting for ${name(seats[0].me)} to start the battle.` : `Waiting for ${name(seats[0].me)}.`);
+    if (lost) say('Connection lost. Reconnecting.'); else if (host) say(!both ? 'Send this link to a friend. The battle can start when they open it. Keep this page open.' : go ? `${name(seats[1].me, 1)} is here. Start when you are both ready.` : `Waiting for ${name(seats[1].me, 1)}.`); else say(go ? `Waiting for ${name(seats[0].me, 0)} to start the battle.` : `Waiting for ${name(seats[0].me, 0)}.`);
   }
   function start() {
-    const cs = colours(room.seats); net.say({ t: 'start', setup: Object.assign({ credits: START_CREDITS }, draft, { players: room.seats.map((s, i) => Object.assign({}, s.me, { name: name(s.me), color: cs[i], ai: null })) }) });
+    const cs = colours(room.seats); net.say({ t: 'start', setup: Object.assign({ credits: START_CREDITS }, draft, { players: room.seats.map((s, i) => Object.assign({}, s.me, { name: name(s.me, i), color: cs[i], ai: null })) }) });
     draft = Object.assign({}, draft, { seed: 1 + Math.floor(Math.random() * 1e6) }); keep('draft', draft); // the next battle gets fresh ground
     net.say({ t: 'draft', draft });
   }
