@@ -209,9 +209,10 @@
       geo.setAttribute('iTeam', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3).fill(1), 3)); geo.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
       m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.root.add(m); if (!all) this.props.push({ m, list, M }); return m;
     }
-    cull(x, z, r, force) {
-      if (!force && Math.abs(x - this.px) + Math.abs(z - this.pz) < 2 && Math.abs(r - this.pr) < 1) return; this.px = x; this.pz = z; this.pr = r; const R = r * 2 + 6;
-      for (const p of this.props) { if (p.extra && this.plain) { p.m.visible = false; continue; } let n = 0; const a = p.m.instanceMatrix.array; p.list.forEach((l, i) => { if (Math.abs(l[0] - x) + Math.abs(l[2] - z) < R) { a.set(p.M.subarray(i * 16, i * 16 + 16), n++ * 16); } }); p.m.count = n; p.m.visible = n > 0; p.m.instanceMatrix.needsUpdate = true; }
+    cull(x, z, b) { // b: what the screen covers, see View.sees(). The margin holds tall things, their shadows, and the distance moved before the next update.
+      const r = b[1] - b[0] + b[3] - b[2]; if (Math.abs(x - this.px) + Math.abs(z - this.pz) < 2 && Math.abs(r - this.pr) < 2) return; this.px = x; this.pz = z; this.pr = r;
+      const M = 9, u0 = x - z + b[0] - M, u1 = x - z + b[1] + M, v0 = x + z + b[2] - M, v1 = x + z + b[3] + M;
+      for (const p of this.props) { if (p.extra && this.plain) { p.m.visible = false; continue; } let n = 0; const a = p.m.instanceMatrix.array, L = p.list; for (let i = 0; i < L.length; i++) { const l = L[i], u = l[0] - l[2], v = l[0] + l[2]; if (u > u0 && u < u1 && v > v0 && v < v1) { const f = i * 16, t = n++ * 16; for (let k = 0; k < 16; k++) a[t + k] = p.M[f + k]; } } p.m.count = n; p.m.visible = n > 0; p.m.instanceMatrix.needsUpdate = true; }
     }
     scenery(th) {
       const m = this.map, r = G.map.rng(m.seed + 5), M = G.models, tree = [[], [], []], rock = [], th_ = m.theme;
