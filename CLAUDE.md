@@ -8,6 +8,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/data.js`: units, buildings, weapons, balance. Bump `VERSION` whenever a rule or number changes, or old saves replay wrongly.
 - `js/map.js`: seeded, point-symmetric map generator. The three maps are settings for it, so random maps and a map builder should build on this file.
 - `js/sim.js`: the whole battle at 20 ticks a second. `js/ai.js`: computer opponent, which gives the same commands as a player.
+- `js/snap.js`: freezes and thaws a Sim as JSON. `js/demo.js` (generated): a mid-battle moment per map for the title screen.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
 - `js/audio.js`: synthesised sound. `js/ui.js`: page, input, menus, saves, main loop.
@@ -20,6 +21,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 
 ## Tests
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
+- `node test/demo.js`: title screen battles. After bumping `VERSION`, run `node test/demo.js make` to rebuild `js/demo.js`.
 - `node test/bridge.js [seed]`: units stay between the railings (`Sim.deck`).
 - `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.
 - `node test/shoot.js out "boot('bridges',5200,-1,1280,720); shot(20,76,20)"`: stills. Look at them after any visual change.

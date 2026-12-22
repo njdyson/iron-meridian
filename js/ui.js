@@ -3,10 +3,10 @@
   const { U, B, W, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS } = G.map, { hyp } = G.simUtil;
   const $ = id => document.getElementById(id), body = document.body, ME = 0;
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('im.' + k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('im.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del(k) { try { localStorage.removeItem('im.' + k); } catch (e) { /* ignore */ } } };
-  let slow = 0, frames = 0, gfxWas = '';
+  let slow = 0, frames = 0, gfxWas = '', dspot = null;
   const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, gfx: 'auto', fps: false, map: 'bridges', diff: 'easy', color: 1 }, store.get('opt', {}));
   const view = new G.View($('view')), over = $('over'), oc = over.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
-  let sim = null, mode = 'menu', acc = 0, prev = performance.now(), paused = false, tab = 'bld', art = {}, act = null, setup = null, lastSave = 0, groups = {}, hover = null, alertAt = null, demoWarm = 0;
+  let sim = null, mode = 'menu', acc = 0, prev = performance.now(), paused = false, tab = 'bld', art = {}, act = null, setup = null, lastSave = 0, groups = {}, hover = null, alertAt = null;
   const sel = view.sel, mouse = { x: -1, y: -1, in: false, drag: null }, keys = {};
   const TABS = [
     ['bld', 'Buildings (Q)', 'M3 21V9l6-4v4l6-4v4l6-4v16H3zm4-3h3v-4H7v4zm6 0h3v-4h-3v4z'], ['def', 'Defences (W)', 'M12 2l8 3v6c0 5-3.4 9.300-8 11-4.600-1.700-8-6-8-11V5l8-3z'],
@@ -30,9 +30,10 @@
     }; chunk();
   }
   function save() { if (mode !== 'play' || sim.over) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log }); }
-  function demo() { // two computers fight behind the title screen
+  function demo() { // two computers fight behind the title screen, starting from a saved moment in full swing
     mode = 'menu'; body.className = 'menu'; sel.clear(); act = null; const ids = Object.keys(MAPS), map = opt.map || ids[0];
-    sim = newSim({ map, seed: 5, players: [{ name: 'A', color: 0, ai: 'hard' }, { name: 'B', color: 1, ai: 'hard' }] }); demoWarm = 5200; view.load(sim, -1); view.dist = view.tdist = 25; layout(); resumeCard();
+    const f = G.demos && G.demos[map] ? JSON.parse(G.demos[map]) : null, ok = f && f.v === VERSION; // a moment saved under older rules is not used
+    sim = ok ? G.snap.thaw(f) : newSim({ map, seed: 5, players: [{ name: 'A', color: 0, ai: 'hard' }, { name: 'B', color: 1, ai: 'hard' }] }); acc = 0; view.load(sim, -1); dspot = ok ? f.at : { x: 48, y: 48 }; view.look(dspot.x, dspot.y); view.dist = view.tdist = 25; layout(); resumeCard();
   }
   function resumeCard() { const s = store.get('save'); const ok = s && s.v === VERSION && s.tick > 200; $('resume').hidden = !ok; if (ok) $('resume').querySelector('small').textContent = `${MAPS[s.setup.map].name}, ${DIFF[s.setup.players[1].ai].name.toLowerCase()}, ${clock(s.tick)} in`; }
   const clock = t => `${Math.floor(t / TPS / 60)}:${String(Math.floor(t / TPS) % 60).padStart(2, '0')}`;
@@ -284,7 +285,7 @@
   function layout() { const w = innerWidth, h = innerHeight; view.resize(w, h, true); cv.style.width = w + 'px'; cv.style.height = h + 'px'; const r = Math.min(2, devicePixelRatio || 1); over.width = w * r; over.height = h * r; over.style.width = w + 'px'; over.style.height = h + 'px'; const mw = Math.max(100, side() - 22); mini.width = mw * r; mini.height = Math.round(mw * 0.74) * r; mini.style.height = Math.round(mw * 0.74) + 'px'; // keep the point of interest in the part of the canvas you can see
     const off = mode === 'menu' ? (w > 900 ? -230 : 0) : side() / 2; view.cam.setViewOffset(w, h, off, 0, w, h); }
   addEventListener('resize', layout);
-  let dspot = null; function demoSpot(e) { if (!dspot || Math.random() < 0.02) dspot = { x: (e.x + e.tx) / 2, y: (e.y + e.ty) / 2 }; }
+  function demoSpot(e) { if (!dspot || Math.random() < 0.02) dspot = { x: (e.x + e.tx) / 2, y: (e.y + e.ty) / 2 }; }
   function scroll(dt) {
     let x = 0, y = 0; if (keys.arrowleft) x--; if (keys.arrowright) x++; if (keys.arrowup) y--; if (keys.arrowdown) y++;
     if (opt.edge && mouse.in && !touchy && !mouse.mini && !(mouse.drag && mouse.drag.b === 1)) { const m = 8; if (mouse.x <= m) x--; if (mouse.x >= innerWidth - m) x++; if (mouse.y <= m) y--; if (mouse.y >= innerHeight - m) y++; } if (x || y) { const s = view.dist * 0.85 * dt; view.pan(x * s, y * s * 1.25); }
@@ -294,8 +295,7 @@
   function frame(now) {
     if (!STILL) requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000); prev = now; if (mode === 'load' || !sim) return; let al = 1;
     if (mode === 'menu') {
-      if (demoWarm > 0) { const t = performance.now(); while (demoWarm > 0 && performance.now() - t < 10) { sim.step(); sim.ev.length = 0; demoWarm--; } if (!demoWarm) { view.world.syncOre(); } }
-      else { acc += raw; let n = 0; while (acc >= 1 / TPS && n++ < 4) { sim.step(); acc -= 1 / TPS; events(); } if (n >= 4) acc = 0; al = Math.min(1, acc * TPS); if (sim.over) demo(); }
+      acc += raw; let n = 0; while (acc >= 1 / TPS && n++ < 4) { sim.step(); acc -= 1 / TPS; events(); } if (n >= 4) acc = 0; al = Math.min(1, acc * TPS); if (sim.over) demo();
       const t = dspot || { x: 48, y: 48 }; view.x += (t.x - view.x) * Math.min(1, raw * 0.35); view.z += (t.y - view.z) * Math.min(1, raw * 0.35);
     } else {
       if (!paused) { acc += raw * opt.speed; let n = 0; while (acc >= 1 / TPS && n++ < 8) { sim.step(); acc -= 1 / TPS; events(); if (mode !== 'play' && mode !== 'done') break; } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play') scroll(raw); }
@@ -304,7 +304,7 @@
     view.draw(al, paused ? 0 : raw);
     if (mode !== 'menu') { overlay(); if ((uiT += raw) > 0.1) { uiT = 0; sidebar(); cursor(); } if (now - lastSave > 10000) { lastSave = now; save(); } }
     // drop resolution if the machine is struggling
-    if (raw < 0.2) { slow = slow * 0.95 + raw * 0.05; if (++frames > 90 && slow > 0.024 && opt.gfx === 'auto' && view.lv < 4 && !demoWarm) { view.level(view.lv + 1); frames = 0; slow = 0.016; layout(); } if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'lowest'][view.lv] : ''); }
+    if (raw < 0.2) { slow = slow * 0.95 + raw * 0.05; if (++frames > 90 && slow > 0.024 && opt.gfx === 'auto' && view.lv < 4) { view.level(view.lv + 1); frames = 0; slow = 0.016; layout(); } if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'lowest'][view.lv] : ''); }
   }
 
   G.debug = { get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
