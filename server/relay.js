@@ -85,7 +85,7 @@ function check(r, p, at, sum) { // both machines report a fingerprint of the bat
 
 // Does the clock have to wait? For a pause, for someone who dropped out, or for a machine that can't keep up.
 function pace(r) {
-  let h = null; r.seats.forEach((s, i) => { if (h || s.left) return; if (!s.out) h = { t: 'hold', why: 'gone', who: i, since: s.off }; else if (r.turn - s.done > (r.hold && r.hold.why === 'slow' ? 8 : LAG)) h = { t: 'hold', why: 'slow', who: i }; });
+  let h = null; r.seats.forEach((s, i) => { if (h || s.left) return; if (!s.out) h = { t: 'hold', why: 'gone', who: i, since: s.off }; else if (r.turn - s.done > (r.hold && r.hold.why === 'slow' && r.hold.who === i ? 8 : LAG)) h = { t: 'hold', why: 'slow', who: i }; });
   if (!h) h = r.pause; const was = r.hold; if ((was && was.why + was.who) === (h && h.why + h.who)) return; r.hold = h; if (!h) r.clock = now(); all(r, h || { t: 'go' });
 }
 function tick() {

@@ -1,10 +1,10 @@
 // The page: title screen, sidebar, mouse/keyboard/touch, and the main loop.
 (function (G) {
-  const { U, B, W, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS, nameOf } = G.map, LIB = G.library, { hyp } = G.simUtil;
+  const { U, B, W, X, FAC, POWERS, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS, nameOf } = G.map, LIB = G.library, { hyp } = G.simUtil;
   const $ = id => document.getElementById(id), body = document.body; let ME = 0, net = null; // which player this page is, and the link to the other machine in an online battle
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('im.' + k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('im.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del(k) { try { localStorage.removeItem('im.' + k); } catch (e) { /* ignore */ } } };
   let slow = 0, frames = 0, gfxWas = '', rose = false, wait = 900, dspot = null;
-  const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, gfx: 'auto', fps: false, map: 'bridges', diff: 'easy', color: 1 }, store.get('opt', {}));
+  const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, gfx: 'auto', fps: false, map: 'bridges', diff: 'easy', color: 1, fac: 'league', foe: 'any' }, store.get('opt', {}));
   const view = new G.View($('view')), over = $('over'), oc = over.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
   let sim = null, mode = 'menu', acc = 0, prev = performance.now(), paused = false, tab = 'bld', art = {}, act = null, setup = null, lastSave = 0, groups = {}, hover = null, alertAt = null;
   const sel = view.sel, mouse = { x: -1, y: -1, in: false, drag: null }, keys = {};
@@ -12,7 +12,10 @@
     ['bld', 'Buildings (Q)', 'M3 21V9l6-4v4l6-4v4l6-4v16H3zm4-3h3v-4H7v4zm6 0h3v-4h-3v4z'], ['def', 'Defences (W)', 'M12 2l8 3v6c0 5-3.4 9.300-8 11-4.600-1.700-8-6-8-11V5l8-3z'],
     ['inf', 'Infantry (E)', 'M12 2a4 4 0 014 4H8a4 4 0 014-4zM9 7h6a3 3 0 01-6 0zM6 12h12l1 5h-3v5H8v-5H5l1-5z'], ['veh', 'Vehicles and aircraft (T)', 'M9 7h7l1 3h2a3 3 0 013 3v1H2v-1a3 3 0 013-3h2l2-3zM16 8h7v1.500h-6.500zM4 15h16a2.500 2.500 0 010 5H4a2.500 2.500 0 010-5z'],
   ];
-  const itemsOf = t => t === 'inf' || t === 'veh' ? Object.keys(U).filter(k => U[k].q === t || (t === 'veh' && U[k].q === 'air')) : Object.keys(B).filter(k => B[k].q === t);
+  const def = k => U[k] || B[k] || X[k], ours = k => !def(k).fac || def(k).fac === me().fac;
+  const itemsOf = t => (t === 'inf' || t === 'veh' ? Object.keys(U).filter(k => U[k].q === t || (t === 'veh' && U[k].q === 'air')) : Object.keys(B).filter(k => B[k].q === t).concat(t === 'bld' && sim.has(ME, 'armoury') ? Object.keys(X).filter(k => !me().tech[k]) : [])).filter(ours);
+  const PIC = { guns: 'M8 40V18q0-10 6-14q6 4 6 14v22zM26 40V18q0-10 6-14q6 4 6 14v22zM44 40V18q0-10 6-14q6 4 6 14v22z', plate: 'M32 3l22 7v14c0 9-9 15-22 20C19 39 10 33 10 24V10z', drive: 'M28 3h8l1.500 6 5 2 5.500-3 5.500 5.500-3 5.500 2 5 6 1.500v8l-6 1.500-2 5 3 5.500-5.500 5.500-5.500-3-5 2-1.500 6h-8l-1.500-6-5-2-5.500 3-5.500-5.500 3-5.500-2-5-6-1.500v-8l6-1.500 2-5-3-5.500 5.500-5.500 5.500 3 5-2zM32 20a9 9 0 100 18 9 9 0 000-18z' };
+  const icons = () => { for (const k in PIC) art[k] = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -6 92 62"><path d="${PIC[k]}" fill="#f2bd45" fill-rule="evenodd" stroke="#241f17" stroke-width="2"/></svg>`); };
   const me = () => sim.players[ME], cmd = c => net ? net.cmd(c) : sim.issue(ME, c), chosen = () => [...sel].map(i => sim.get(i)).filter(e => e && !e.dead);
   const army = () => chosen().filter(e => e.unit && e.p === ME);
 
@@ -20,9 +23,8 @@
   function newSim(s) { return new G.Sim({ map: s.map, seed: s.seed, credits: G.data.START_CREDITS, players: s.players }); }
   function begin(s, log, link) { // link: an online battle, and which side we are
     net = link || null; ME = net ? net.side : 0; setup = s; const old = sim; sim = newSim(s); void old;
-    const go = () => { mode = 'play'; shownCash = me().credits; body.className = ''; paused = false; acc = 0; groups = {}; act = null; view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); drawTabs(); drawGrid(); info(); sidebar(); };
-    if (net) { go(); say('Establishing battlefield control. Stand by.'); note(`You against ${s.players[1 - ME].name}. Build a power plant first, then a refinery.`); return; }
-    if (!log) { if (!s.test) store.del('save'); go(); say('Establishing battlefield control. Stand by.'); note(`${nameOf(s.map)}. Build a power plant first, then a refinery.`); return; }
+    const go = () => { mode = 'play'; shownCash = me().credits; body.className = ''; paused = false; acc = 0; groups = {}; act = null; view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); icons(); drawTabs(); drawGrid(); info(); sidebar(); };
+    if (!log) { if (!s.test && !net) store.del('save'); go(); say('Establishing battlefield control. Stand by.'); note(`${nameOf(s.map)}. You lead the ${FAC[me().fac].name} against the ${FAC[sim.players[1 - ME].fac].name}${net ? ', led by ' + sim.players[1 - ME].name : ''}.`); note('Build a power plant first, then a refinery.'); return; }
     $('load').hidden = false; mode = 'load'; let k = 0;
     const chunk = () => {
       const t0 = performance.now();
@@ -62,14 +64,17 @@
   function menu() {
     listMaps();
     $('diffs').innerHTML = Object.keys(DIFF).map(k => `<button id="diff-${k}" data-k="${k}">${DIFF[k].name}</button>`).join(''); $('diffs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.diff = b.dataset.k; pick(); });
+    $('facs').innerHTML = Object.keys(FAC).map(k => `<button id="fac-${k}" data-k="${k}">${FAC[k].name}</button>`).join(''); $('facs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.fac = b.dataset.k; pick(); });
+    $('foes').innerHTML = `<option value="any">any side</option>` + Object.keys(FAC).map(k => `<option value="${k}">${FAC[k].name}</option>`).join(''); $('foes').value = opt.foe; $('foes').onchange = e => { opt.foe = e.target.value; pick(); };
     $('cols').innerHTML = COLORS.map((c, i) => `<button id="col-${i}" data-k="${i}" aria-label="${c.name}" title="${c.name}" style="background:#${c.hex.toString(16).padStart(6, '0')}"></button>`).join(''); $('cols').querySelectorAll('button').forEach(b => b.onclick = () => { opt.color = +b.dataset.k; pick(); });
-    $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+    $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['F', 'Support power'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
     pick();
   }
-  function pick() { for (const [id, v] of [['maps', opt.map], ['diffs', opt.diff], ['cols', '' + opt.color]]) $(id).querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === v); b.setAttribute('aria-pressed', b.dataset.k === v); }); $('blurb').textContent = blurb(opt.map); mapIds().forEach(thumb); $('btn-go').disabled = $('mv-go').disabled = maps[opt.map].stop.length > 0; store.set('opt', opt); }
+  function pick() { for (const [id, v] of [['maps', opt.map], ['diffs', opt.diff], ['facs', opt.fac], ['cols', '' + opt.color]]) $(id).querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === v); b.setAttribute('aria-pressed', b.dataset.k === v); }); $('side-tip').textContent = sideTip(opt.fac); $('blurb').textContent = blurb(opt.map); mapIds().forEach(thumb); $('btn-go').disabled = $('mv-go').disabled = maps[opt.map].stop.length > 0; store.set('opt', opt); }
+  const sideTip = f => `${FAC[f].tip} Only they have the ${[...Object.keys(U), ...Object.keys(B)].filter(k => def(k).fac === f).map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1')}. Support power: ${POWERS[FAC[f].support].name.toLowerCase()}.`;
   function start(test) { // test: the id of a map being tried out from the editor. It leaves the saved battle alone and returns to the editor.
     const id = test ? 'my:' + test : opt.map, seed = test || !MAPS[id] ? 1 + Math.floor(Math.random() * 1e6) : maps[id].m.seed; if (MAPS[id]) { roll(id); thumb(id); }
-    const s = { map: docOf(id) || id, seed, players: [{ name: 'You', color: opt.color, ai: null }, { name: DIFF[opt.diff].name + ' computer', color: foe(), ai: opt.diff }] }; if (test) s.test = test; begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
+    const s = { map: docOf(id) || id, seed, players: [{ name: 'You', color: opt.color, ai: null, fac: opt.fac }, { name: DIFF[opt.diff].name + ' computer', color: foe(), ai: opt.diff, fac: FAC[opt.foe] ? opt.foe : Object.keys(FAC)[Math.random() * 3 | 0] }] }; if (test) s.test = test; begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
   }
   function leave() { const t = setup && setup.test; if (t) G.editor.resume(t); else demo(); }
 
@@ -115,7 +120,7 @@
   const LINES = { inf: [['Yes sir.', 'Ready.', 'Infantry here.', 'Awaiting orders.'], ['Moving out.', 'On the double.', 'Yes sir.'], ['Open fire!', 'Engaging.', 'Take them down!']], veh: [['Vehicle reporting.', 'Engines hot.', 'Go ahead.'], ['Rolling.', 'On our way.', 'Moving.'], ['Target acquired.', 'Firing solution ready.', 'Guns up!']], air: [['Gunship on station.', 'Listening.'], ['Changing course.', 'Copy that.'], ['Going in hot.', 'Rockets armed.']] };
   function chat(kind) { const us = army(); if (!us.length) return; const u = us[0], c = u.type === 'engineer' && kind === 0 ? ['Engineer here.', 'Tools ready.'] : LINES[u.fly ? 'air' : u.armor === 'inf' ? 'inf' : 'veh'][kind]; if (Math.random() < 0.75) say(c[Math.random() * c.length | 0], { low: 1, unit: 1 + Object.keys(U).indexOf(u.type), pitch: u.armor === 'inf' ? 1.05 : 0.7, rate: 1.2 }); }
 
-  const SND = { rifle: ['rifle', 0.4], mg: ['mg', 0.45], bunker: ['mg', 0.5], cannon: ['cannon', 0.55], twin: ['big', 0.6], turret: ['cannon', 0.65], howitzer: ['big', 0.9], rocket: ['rocket', 0.5], pods: ['rocket', 0.5], sam: ['rocket', 0.6], flak: ['flak', 0.45], arc: ['arc', 0.8] };
+  const SND = { rifle: ['rifle', 0.4], mg: ['mg', 0.45], bunker: ['mg', 0.5], cannon: ['cannon', 0.55], twin: ['big', 0.6], turret: ['cannon', 0.65], howitzer: ['big', 0.9], rocket: ['rocket', 0.5], pods: ['rocket', 0.5], sam: ['rocket', 0.6], flak: ['flak', 0.45], arc: ['arc', 0.8], coil: ['arc', 0.55], lance: ['beam', 0.7], jam: ['jam', 0.5], snipe: ['snipe', 0.6], flame: ['flame', 0.4], hail: ['rocket', 0.5], skim: ['cannon', 0.5], battery: ['rocket', 0.6], bastion: ['big', 0.9] };
   function hear(e) { // loudness falls off away from the middle of the screen
     if (e.x === undefined) return [1, 0]; if (mode === 'play' && !me().vis[(e.y | 0) * N + (e.x | 0)]) return [0, 0]; const dx = e.x - view.x, dy = e.y - view.z, d = hyp(dx, dy), v = Math.max(0, 1 - d / (view.dist * 1.1)) * Math.min(1, 27 / view.dist + 0.2); return [v, (dx - dy) / view.dist * 0.9];
   }
@@ -125,20 +130,23 @@
       const [v, pan] = hear(e), mine = e.p === ME, A = G.audio;
       switch (e.t) {
         case 'fire': { const s = SND[e.k]; if (s) A.play(s[0], s[1] * v, pan); break; }
-        case 'hit': A.play(e.k === 'howitzer' ? 'boom' : 'hit', (e.k === 'howitzer' ? 0.7 : 0.4) * v, pan); break;
+        case 'hit': { const b = ['howitzer', 'barrage', 'bomb', 'bastion'].includes(e.k); A.play(b ? 'boom' : 'hit', (b ? 0.7 : 0.4) * v, pan); } break;
         case 'die': A.play(U[e.type].armor === 'inf' ? 'die' : 'boom', 0.8 * v, pan); if (mine && e.type === 'harvester') { note('Harvester lost', 1); say('Harvester lost.'); } break;
         case 'bdie': A.play('bigboom', Math.max(0.3, v), pan); if (mine) { note(`${B[e.type].name} destroyed`, 1); if (every('bdie', 4000)) say('Structure lost.'); } else if (e.p >= 0) note(`Enemy ${B[e.type].name.toLowerCase()} destroyed`); break;
         case 'ready': if (mine) { A.play('ready', 0.7); say('Construction complete.'); note(`${B[e.type].name} ready to place`); } break;
         case 'built': if (mine) drawGrid(); break;
         case 'unit': if (mine) { A.play('ready', 0.4); if (every('unit', 5000)) say('Unit ready.', { low: 1 }); } break;
         case 'place': if (mine && !e.instant) A.play('place', 0.9); break;
-        case 'deny': if (mine) { A.play('deny', 0.7); note(e.why === 'deploy' ? 'Not enough room to unpack here' : 'Cannot build there', 1); } break;
+        case 'deny': if (mine) { A.play('deny', 0.7); note(e.why === 'deploy' ? 'Not enough room to unpack here' : e.why === 'power' ? 'Pick a place you can see' : 'Cannot build there', 1); } break;
         case 'low': if (mine) { note('Low power. Build a power plant.', 1); if (every('low', 15000)) say('Low power.'); } break;
         case 'attacked': if (mine) { const base = !e.unit || e.type === 'harvester'; if (base) { alertAt = { x: e.x, y: e.y, t: performance.now() }; if (every('att', 22000)) { A.play('alert', 0.6); const h = e.type === 'harvester'; note(h ? 'Harvester under attack (Space to look)' : 'Our base is under attack (Space to look)', 1); say(h ? 'Harvester under attack.' : 'Our base is under attack.'); } } } break;
         case 'capture': if (mine) { note(`${B[e.type].name} captured`); say('Building captured.'); drawGrid(); } else if (e.old === ME) { note(`Enemy captured our ${B[e.type].name.toLowerCase()}`, 1); say('Building lost to the enemy.'); } break;
         case 'fixed': if (mine) { A.play('ready', 0.6); note('Repairs complete'); } break;
         case 'rank': if (mine) { A.play('ready', 0.6); if (every('rank', 8000)) say('Unit promoted.'); } break;
         case 'sell': if (mine) A.play('sell', 0.8); break;
+        case 'tech': if (mine) { A.play('ready', 0.7); note(`${X[e.type].name} researched. ${X[e.type].tip}`); say('Research complete.'); drawGrid(); } break;
+        case 'powerready': if (mine) { const n = POWERS[FAC[me().fac].support].name; note(`${n} ready (F)`); say(`${n} ready.`); } break;
+        case 'power': A.play(e.k === 'pulse' ? 'jam' : e.k === 'barrage' ? 'launch' : 'place', mine ? 0.9 : Math.max(0.3, v), pan); if (mine) say({ barrage: 'Barrage on the way.', paras: 'Paratroops dropping.', pulse: 'Pulse released.' }[e.k]); else if (v > 0 || (e.k === 'barrage' && sim.blds.some(b => b.p === ME && hyp(b.x - e.x, b.y - e.y) < 6))) { alertAt = { x: e.x, y: e.y, t: performance.now() }; note({ barrage: 'Enemy barrage incoming (Space to look)', paras: 'Enemy paratroops (Space to look)', pulse: 'Enemy pulse. Machines frozen.' }[e.k], 1); A.play('alert', 0.6); } break;
         case 'launch': A.play('launch', 1); if (mine) say('Missile launched.', { top: 1 }); else { alertAt = { x: e.tx, y: e.ty, t: performance.now() }; A.play('alert', 0.8); note('Enemy missile launched', 1); say('Warning. Enemy missile launched.', { top: 1 }); } break;
         case 'nuke': A.play('nuke', Math.max(0.55, v), pan); break;
         case 'superready': if (mine) { note('Missile ready'); say('Missile ready.'); } else { note('Enemy missile is ready', 1); say('Warning. Enemy missile ready.'); } break;
@@ -158,7 +166,7 @@
   // ---------- sidebar ----------
   function drawTabs() { $('tabs').innerHTML = TABS.map(t => `<button id="tab-${t[0]}" role="tab" title="${t[1]}" aria-label="${t[1]}"><svg viewBox="0 0 24 24"><path d="${t[2]}"/></svg></button>`).join(''); TABS.forEach(t => $('tab-' + t[0]).onclick = () => { tab = t[0]; G.audio.play('click', 0.5); drawGrid(); }); }
   function drawGrid() {
-    const g = $('grid'); g.innerHTML = itemsOf(tab).map(k => `<button class="item" id="it-${k}" data-k="${k}"><img src="${art[k] || ''}" alt=""><span class="clk"></span><span class="n"></span><em></em><b>${(U[k] || B[k]).name}</b><span class="x" hidden title="Cancel">×</span></button>`).join('');
+    const g = $('grid'); g.innerHTML = itemsOf(tab).map(k => `<button class="item" id="it-${k}" data-k="${k}"><img src="${art[k] || ''}" alt=""><span class="clk"></span><span class="n"></span><em></em><b>${def(k).name}</b><span class="x" hidden title="Cancel">×</span></button>`).join('');
     TABS.forEach(t => $('tab-' + t[0]).classList.toggle('on', t[0] === tab));
     g.querySelectorAll('.item').forEach(b => {
       const k = b.dataset.k; b.onclick = e => { if (e.target.className === 'x') cancelItem(k); else clickItem(k, e.shiftKey ? 5 : 1); b.blur(); }; b.oncontextmenu = e => { e.preventDefault(); cancelItem(k); };
@@ -166,11 +174,11 @@
     }); items();
   }
   function tip(k, el) {
-    const d = U[k] || B[k], t = $('tip'), need = d.req.filter(r => !sim.has(ME, r)).map(r => B[r].name.toLowerCase()); t.textContent = ''; const add = (tag, tx, c) => { const n = document.createElement(tag); n.textContent = tx; if (c) n.className = c; t.append(n); };
+    const d = def(k), t = $('tip'), need = d.req.filter(r => !sim.has(ME, r)).map(r => B[r].name.toLowerCase()); t.textContent = ''; const add = (tag, tx, c) => { const n = document.createElement(tag); n.textContent = tx; if (c) n.className = c; t.append(n); };
     add('b', d.name); add('span', `$${d.cost}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); add('p', d.tip); if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
   }
   function clickItem(k, n) {
-    const d = U[k] || B[k], P = me(); G.audio.init();
+    const d = def(k), P = me(); G.audio.init(); if (X[k]) { if (P.q.up) { G.audio.play('deny', 0.6); note(`Still researching ${X[P.q.up.type].name.toLowerCase()}`, 1); return; } cmd({ t: 'build', type: k }); G.audio.play('click'); say('Researching.', { low: 1 }); return; }
     if (B[k]) { const q = P.q[d.q]; if (q && q.type === k) { if (q.ready) { act = { t: 'place', type: k }; G.audio.play('click'); } return; } if (q) { G.audio.play('deny', 0.6); note(`Still busy with ${B[q.type].name.toLowerCase()}`, 1); return; } }
     if (!sim.allowed(ME, k)) { G.audio.play('deny', 0.6); const need = d.req.filter(r => !sim.has(ME, r)).map(r => B[r].name.toLowerCase()); if (need.length) note(`${d.name} needs ${need.join(' and ')}`, 1); return; }
     G.audio.play('click'); for (let i = 0; i < (U[k] ? n : 1); i++) cmd({ t: 'build', type: k }); if (every('bld', 1500)) say(B[k] ? 'Building.' : 'Training.', { low: 1 });
@@ -179,8 +187,8 @@
   function items() {
     if (mode !== 'play') return; const P = me();
     for (const el of $('grid').children) {
-      const k = el.dataset.k, d = U[k] || B[k], q = P.q[d.q]; let it = null, n = 0; if (B[k]) { if (q && q.type === k) it = q; } else { n = q.filter(i => i.type === k).length; if (q[0] && q[0].type === k) it = q[0]; }
-      const ok = sim.allowed(ME, k), other = B[k] && q && q.type !== k; el.classList.toggle('no', !it && !n && (!ok || !!other)); el.classList.toggle('busy', !!it); el.classList.toggle('ready', !!(it && it.ready));
+      const k = el.dataset.k, d = def(k), q = P.q[d.q]; let it = null, n = 0; if (!U[k]) { if (q && q.type === k) it = q; } else { n = q.filter(i => i.type === k).length; if (q[0] && q[0].type === k) it = q[0]; }
+      const ok = sim.allowed(ME, k), other = !U[k] && q && q.type !== k; el.classList.toggle('no', !it && !n && (!ok || !!other)); el.classList.toggle('busy', !!it); el.classList.toggle('ready', !!(it && it.ready));
       const [, clk, nn, em, , x] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : ''; x.hidden = !it && !n;
       if (it && it.wait && every('funds', 25000)) { say('Insufficient funds.'); note('Insufficient funds', 1); }
     }
@@ -192,9 +200,12 @@
     const w = $('pow'), r = P.supply ? P.drain / P.supply : P.drain ? 2 : 0; w.className = r > 1 ? 'low' : r > 0.85 ? 'mid' : ''; w.firstChild.style.width = Math.min(1, r) * 100 + '%'; w.lastChild.textContent = `Power ${P.drain} of ${P.supply}` + (r > 1 ? ', low' : '');
     items(); $('btn-fix').classList.toggle('on', !!act && act.t === 'repair'); $('btn-sell').classList.toggle('on', !!act && act.t === 'sell');
     const s = $('super'), has = sim.has(ME, 'silo'); s.hidden = !has; if (has) { const full = SUPER_TIME * TPS, go = P.sup >= full; s.className = go ? 'go' : ''; s.textContent = go ? (act && act.t === 'super' ? 'Pick a target' : 'Launch missile') : P.low ? 'Missile paused, low power' : `Missile in ${clock(full - P.sup)}`; }
+    const sp = $('support'), pd = POWERS[FAC[P.fac].support], full = pd.time * TPS, rad = sim.has(ME, 'radar'); sp.hidden = !rad; if (rad) { const go = P.radar && P.pw >= full, on = act && act.t === 'power', tx = go ? (on ? 'Pick a target' : pd.name + ' ready') : P.radar ? `${pd.name} in ${clock(full - P.pw)}` : `${pd.name} paused, low power`; sp.className = go ? 'go' : ''; sp.title = pd.tip; if (sp.textContent !== tx) sp.textContent = tx; }
     minimap(); if (sel.size) infoStats();
   }
   $('super').onclick = () => { if (me().sup >= SUPER_TIME * TPS) { act = act && act.t === 'super' ? null : { t: 'super' }; G.audio.play('click'); } };
+  function aimSupport() { const P = me(); if (P.radar && P.pw >= POWERS[FAC[P.fac].support].time * TPS) { act = act && act.t === 'power' ? null : { t: 'power' }; G.audio.play('click'); } }
+  $('support').onclick = aimSupport;
   $('btn-fix').onclick = () => toggle('repair'); $('btn-sell').onclick = () => toggle('sell'); function toggle(t) { act = act && act.t === t ? null : { t }; G.audio.play('click', 0.6); }
 
   const mm = document.createElement('canvas'); mm.width = mm.height = N; const mx = mm.getContext('2d'); let mimg = null, mbase = null, mkey = '';
@@ -210,7 +221,7 @@
     if (alertAt) { const t = (performance.now() - alertAt.t) / 1000; if (t < 5) { mc.strokeStyle = '#ff5a40'; mc.lineWidth = 2; mc.beginPath(); mc.arc(alertAt.x, alertAt.y, 3 + (t * 14) % 14, 0, 7); mc.stroke(); } }
   }
   const miniAt = e => { const r = mini.getBoundingClientRect(), a = (e.clientX - r.left - r.width / 2) / (r.width / (2 * N)), b = (e.clientY - r.top) / (r.height / (2 * N)); return { x: Math.min(N - 1, Math.max(1, (a + b) / 2)), y: Math.min(N - 1, Math.max(1, (b - a) / 2)) }; };
-  mini.addEventListener('pointerdown', e => { if (!me().radar) return; const p = miniAt(e); if (act && act.t === 'super') { fireSuper(p); return; } if (e.button === 2) { const u = army(); if (u.length) order(p, null); return; } mini.setPointerCapture(e.pointerId); view.look(p.x, p.y); mouse.mini = true; });
+  mini.addEventListener('pointerdown', e => { if (!me().radar) return; const p = miniAt(e); if (act && act.t === 'super') { fireSuper(p); return; } if (act && act.t === 'power') { fireSupport(p); return; } if (e.button === 2) { const u = army(); if (u.length) order(p, null); return; } mini.setPointerCapture(e.pointerId); view.look(p.x, p.y); mouse.mini = true; });
   mini.addEventListener('pointermove', e => { if (mouse.mini) { const p = miniAt(e); view.look(p.x, p.y); } }); mini.addEventListener('pointerup', () => { mouse.mini = false; });
 
   // ---------- selection panel ----------
@@ -223,7 +234,7 @@
     infoStats();
   }
   function infoStats() {
-    const L = chosen(); if (L.length !== sel.size) { for (const i of [...sel]) if (!sim.get(i)) sel.delete(i); info(); return; } if (L.length !== 1) return; const e = L[0], p = $('info').children[1]; if (!p) return; let t = `${Math.ceil(Math.max(0, e.hp))} / ${e.max} health`; if (e.rank) t += e.rank > 1 ? ', elite' : ', veteran'; if (e.type === 'harvester' && e.p === ME) t += `, carrying $${e.cargo}`; if (e.type === 'derrick') t += e.p < 0 ? '. Capture it with an engineer' : ', $10 a second'; if (!e.unit && e.p === ME && ['barracks', 'factory', 'airpad'].includes(e.type)) t += '. Right-click to set a rally point'; if (e.fix) t += ', repairing'; p.textContent = t;
+    const L = chosen(); if (L.length !== sel.size) { for (const i of [...sel]) if (!sim.get(i)) sel.delete(i); info(); return; } if (L.length !== 1) return; const e = L[0], p = $('info').children[1]; if (!p) return; let t = `${Math.ceil(Math.max(0, e.hp))} / ${e.max} health`; if (e.rank) t += e.rank > 1 ? ', elite' : ', veteran'; if (e.type === 'harvester' && e.p === ME) t += `, carrying $${e.cargo}`; if (e.ammo !== undefined && U[e.type] && U[e.type].ammo && e.p === ME) t += e.rearm ? ', rearming' : `, ${e.ammo} bombs left`; if (e.stun > sim.tick) t += ', frozen'; if (e.type === 'derrick') t += e.p < 0 ? '. Capture it with an engineer' : ', $10 a second'; if (!e.unit && e.p === ME && ['barracks', 'factory', 'airpad'].includes(e.type)) t += '. Right-click to set a rally point'; if (e.fix) t += ', repairing'; p.textContent = t;
   }
   const plural = s => /man$/.test(s) ? s.slice(0, -2) + 'en' : s + 's';
   const stop = () => { const u = army(); if (u.length) { cmd({ t: 'stop', ids: u.map(e => e.id) }); G.audio.play('order', 0.6); } }, deploy = () => { const u = army().filter(e => e.type === 'mcv'); if (u.length) cmd({ t: 'deploy', ids: u.map(e => e.id) }); };
@@ -245,6 +256,7 @@
     G.audio.play('order', 0.7); chat(kind);
   }
   function fireSuper(g) { cmd({ t: 'super', x: g.x, y: g.y }); act = null; view.aim = null; }
+  function fireSupport(g) { if (!sim.canSupport(me(), g.x, g.y)) { G.audio.play('deny', 0.6); if (every('cant', 1200)) note(me().fac === 'coast' ? 'Unexplored ground' : 'Pick a place you can see now', 1); return; } cmd({ t: 'power', x: g.x, y: g.y }); act = null; view.aim = null; }
   function spot(type, g) { const d = B[type]; return { x: Math.round(g.x - d.w / 2), y: Math.round(g.y - d.h / 2) }; }
   function choose(list, add) { if (!add) sel.clear(); for (const e of list) sel.add(e.id); info(); if (list.length && list[0].p === ME && list[0].unit) { G.audio.play('click', 0.35); chat(0); } }
 
@@ -252,7 +264,7 @@
     const g = view.ground(px, py), e = view.pick(px, py); if (!g) return;
     if (act) {
       if (act.t === 'place') { const s = spot(act.type, g); if (sim.canPlace(ME, act.type, s.x, s.y)) { cmd({ t: 'place', type: act.type, x: s.x, y: s.y }); act = null; } else { G.audio.play('deny', 0.6); if (every('cant', 1200)) note(me().expl[(g.y | 0) * N + (g.x | 0)] ? 'Cannot build there. Stay on clear ground near your base.' : 'Unexplored ground', 1); } return; }
-      if (act.t === 'super') { fireSuper(g); return; } if (act.t === 'amove') { act = null; order(g, null, 'amove'); return; }
+      if (act.t === 'super') { fireSuper(g); return; } if (act.t === 'power') { fireSupport(g); return; } if (act.t === 'amove') { act = null; order(g, null, 'amove'); return; }
       if (e && !e.unit && e.p === ME) { cmd({ t: act.t, id: e.id }); if (act.t === 'repair') G.audio.play('click'); } return;
     }
     if (opt.classic && !add && army().length && !(e && e.p === ME && meaning(e) === 'move')) { order(g, e); return; }
@@ -264,7 +276,7 @@
     if (army().length) { order(g, e); return; } const b = chosen()[0]; if (b && !b.unit && b.p === ME && ['barracks', 'factory', 'airpad'].includes(b.type)) { cmd({ t: 'rally', ids: [b.id], x: g.x, y: g.y }); view.order(g.x, g.y); G.audio.play('order', 0.6); }
   }
   const onScreen = u => { const p = view.project(u.x, 0.3, u.y); return p.x > 0 && p.y > 0 && p.x < view.w - side() && p.y < view.h; };
-  function boxSelect(a, b, add) { const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y); let L = sim.units.filter(u => { if (u.p !== ME || u.dead) return false; const p = view.project(u.x, view.world.at(u.x, u.y) + view.alt(u) + 0.25, u.y); return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }); if (L.some(u => u.w)) L = L.filter(u => u.w); if (add) for (const o of chosen()) if (!o.unit || o.p !== ME) sel.delete(o.id); choose(L, add); }
+  function boxSelect(a, b, add) { const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y); let L = sim.units.filter(u => { if (u.p !== ME || u.dead) return false; const p = view.project(u.x, view.floor(u, u.x, u.y) + view.alt(u) + 0.25, u.y); return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }); if (L.some(u => u.w)) L = L.filter(u => u.w); if (add) for (const o of chosen()) if (!o.unit || o.p !== ME) sel.delete(o.id); choose(L, add); }
 
   // ---------- mouse and touch ----------
   const cv = $('view'); let lastTap = 0, touchy = false; const touches = new Map(); let pinch = 0;
@@ -300,7 +312,7 @@
     if (k === 'escape') { e.preventDefault(); if ($('pause').open) unpause(); else if (act) act = null; else if (sel.size) { sel.clear(); info(); } else pause(); return; } if ($('pause').open || e.repeat) return;
     const d = /^Digit([1-9])$/.exec(code); if (d) { const n = d[1]; if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { groups[n] = army().map(u => u.id); note(`Group ${n} set`); e.preventDefault(); } else if (groups[n]) { const L = groups[n].map(i => sim.get(i)).filter(Boolean); if (!L.length) return; const same = L.every(u => sel.has(u.id)) && sel.size === L.length; choose(L); if (same) view.look(L.reduce((a, u) => a + u.x, 0) / L.length, L.reduce((a, u) => a + u.y, 0) / L.length); } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const f = { a: () => { if (army().some(u => u.w)) act = { t: 'amove' }; }, s: stop, d: deploy, r: () => toggle('repair'), x: () => toggle('sell'), q: () => { tab = 'bld'; drawGrid(); }, w: () => { tab = 'def'; drawGrid(); }, e: () => { tab = 'inf'; drawGrid(); }, t: () => { tab = 'veh'; drawGrid(); }, h: () => { const b = sim.blds.find(q => q.p === ME && q.type === 'hq') || sim.blds.find(q => q.p === ME); if (b) view.look(b.x, b.y); }, ' ': () => { if (alertAt) view.look(alertAt.x, alertAt.y); }, p: pause }[k]; if (f) { f(); e.preventDefault(); }
+    const f = { a: () => { if (army().some(u => u.w)) act = { t: 'amove' }; }, s: stop, d: deploy, f: aimSupport, r: () => toggle('repair'), x: () => toggle('sell'), q: () => { tab = 'bld'; drawGrid(); }, w: () => { tab = 'def'; drawGrid(); }, e: () => { tab = 'inf'; drawGrid(); }, t: () => { tab = 'veh'; drawGrid(); }, h: () => { const b = sim.blds.find(q => q.p === ME && q.type === 'hq') || sim.blds.find(q => q.p === ME); if (b) view.look(b.x, b.y); }, ' ': () => { if (alertAt) view.look(alertAt.x, alertAt.y); }, p: pause }[k]; if (f) { f(); e.preventDefault(); }
   });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
@@ -321,7 +333,7 @@
   function overlay() {
     const k = over.width / view.w; oc.setTransform(k, 0, 0, k, 0, 0); oc.clearRect(0, 0, view.w, view.h); const s = view.h / (2 * Math.tan(view.cam.fov * Math.PI / 360)) / view.dist, w = view.world, P = me();
     const bar = (x, y, wd, f, c, h = 5) => { oc.fillStyle = '#0b100fd0'; oc.fillRect(x - wd / 2 - 1, y - 1, wd + 2, h + 2); oc.fillStyle = c; oc.fillRect(x - wd / 2, y, Math.max(0, wd * f), h); }, hc = f => f > 0.6 ? '#8fdc4f' : f > 0.3 ? '#f2bd45' : '#ee4b32';
-    for (const e of sim.units) { if (e.dead) continue; const on = sel.has(e.id), rank = e.rank && e.p === ME; if (!on && hover !== e.id && !rank) continue; if (!view.seen(e)) continue; const p = view.project(e.x, w.at(e.x, e.y) + view.alt(e) + view.models[e.type].top, e.y); if (p.x < -40 || p.x > view.w + 40) continue; const wd = Math.max(18, e.r * 2 * s); if (on || hover === e.id) { bar(p.x, p.y - 6, wd, e.hp / e.max, hc(e.hp / e.max)); if (e.type === 'harvester' && e.p === ME) bar(p.x, p.y + 1, wd, e.cargo / G.data.LOAD, '#f2bd45', 3); } if (rank) { oc.strokeStyle = '#ffd95a'; oc.lineWidth = 2; for (let i = 0; i < e.rank; i++) { oc.beginPath(); oc.moveTo(p.x + wd / 2 - 1, p.y + 9 - i * 5); oc.lineTo(p.x + wd / 2 + 4, p.y + 5 - i * 5); oc.lineTo(p.x + wd / 2 + 9, p.y + 9 - i * 5); oc.stroke(); } } }
+    for (const e of sim.units) { if (e.dead) continue; const on = sel.has(e.id), rank = e.rank && e.p === ME; if (!on && hover !== e.id && !rank) continue; if (!view.seen(e)) continue; const p = view.project(e.x, view.floor(e, e.x, e.y) + view.alt(e) + view.models[e.type].top, e.y); if (p.x < -40 || p.x > view.w + 40) continue; const wd = Math.max(18, e.r * 2 * s); if (on || hover === e.id) { bar(p.x, p.y - 6, wd, e.hp / e.max, hc(e.hp / e.max)); if (e.type === 'harvester' && e.p === ME) bar(p.x, p.y + 1, wd, e.cargo / G.data.LOAD, '#f2bd45', 3); } if (rank) { oc.strokeStyle = '#ffd95a'; oc.lineWidth = 2; for (let i = 0; i < e.rank; i++) { oc.beginPath(); oc.moveTo(p.x + wd / 2 - 1, p.y + 9 - i * 5); oc.lineTo(p.x + wd / 2 + 4, p.y + 5 - i * 5); oc.lineTo(p.x + wd / 2 + 9, p.y + 9 - i * 5); oc.stroke(); } } }
     for (const b of sim.blds) { const on = sel.has(b.id) || hover === b.id || (act && (act.t === 'repair' || act.t === 'sell') && b.p === ME); if (!on && !b.fix || !view.seen(b)) continue; const p = view.project(b.x, view.models[b.type].top + 0.25, b.y), wd = b.w * s * 0.9; bar(p.x, p.y - 8, wd, b.hp / b.max, hc(b.hp / b.max), 6); if (b.fix && b.p === ME) { oc.fillStyle = '#bfe0ff'; oc.font = '600 14px "Barlow Semi Condensed",sans-serif'; oc.textAlign = 'center'; oc.fillText('Repairing', p.x, p.y - 13); } if (b.prime && sel.has(b.id)) { oc.fillStyle = '#fff'; oc.font = '600 14px "Barlow Semi Condensed",sans-serif'; oc.textAlign = 'center'; oc.fillText('Primary', p.x, p.y - 13); } }
     const d = mouse.drag; if (d && d.b === 0 && (!act || act.t === 'box') && hyp(mouse.x - d.x, mouse.y - d.y) > 6) { oc.fillStyle = '#ffffff1c'; oc.strokeStyle = '#fff'; oc.lineWidth = 1.5; oc.fillRect(d.x, d.y, mouse.x - d.x, mouse.y - d.y); oc.strokeRect(d.x, d.y, mouse.x - d.x, mouse.y - d.y); } void P;
   }
@@ -330,7 +342,7 @@
   const CUR = { attack: cur(two('M16 3v8M16 21v8M3 16h8M21 16h8M16 7a9 9 0 100 18 9 9 0 000-18', '#ff5a40'), 16, 16, 'crosshair'), move: cur(two('M9 6l7 6 7-6M9 26l7-6 7 6', '#a8ee6a'), 16, 16, 'pointer'), enter: cur(two('M16 4v15M10 13l6 6 6-6M5 20v7h22v-7', '#f8cd5a'), 16, 19, 'pointer'), pick: 'pointer', no: 'not-allowed', sell: cur(two('M20 9c-2-3-9-3-9 1s10 3 10 8-8 5-11 1M16 4v24', '#f8cd5a'), 16, 16, 'pointer'), repair: cur(two('M6 26l11-11M15 9a6 6 0 018-4l-4 4 1 4 4 1 4-4a6 6 0 01-8 8', '#9fd0ff'), 6, 26, 'pointer') };
   function cursor() {
     if (!live() || touchy) return; let c = 'default'; const e = view.pick(mouse.x, mouse.y); hover = e ? e.id : null;
-    if (act) { c = act.t === 'place' ? 'default' : act.t === 'super' || act.t === 'amove' ? CUR.attack : e && !e.unit && e.p === ME ? CUR[act.t] : CUR.no; } else { const m = meaning(e); if (e && e.p === ME && (!m || m === 'move')) c = CUR.pick; else if (m) c = m === 'attack' ? CUR.attack : m === 'move' ? CUR.move : CUR.enter; else if (e) c = CUR.pick; } if (cv.style.cursor !== c) cv.style.cursor = c;
+    if (act) { c = act.t === 'place' ? 'default' : act.t === 'super' || act.t === 'amove' || act.t === 'power' ? CUR.attack : e && !e.unit && e.p === ME ? CUR[act.t] : CUR.no; } else { const m = meaning(e); if (e && e.p === ME && (!m || m === 'move')) c = CUR.pick; else if (m) c = m === 'attack' ? CUR.attack : m === 'move' ? CUR.move : CUR.enter; else if (e) c = CUR.pick; } if (cv.style.cursor !== c) cv.style.cursor = c;
   }
 
   // ---------- frame ----------
@@ -358,7 +370,7 @@
         if (net.lead(sim) > 60) catchUp(30); $('load').hidden = net.lead(sim) <= 60; if (!$('load').hidden) { acc = 0; $('load').querySelector('i').style.width = sim.tick / (net.have * G.net.TURN) * 100 + '%'; return; }
         acc += raw * net.pace(sim); let n = 0; while (acc >= 1 / TPS && n++ < 8) { if (!net.step(sim)) { acc = 1 / TPS; break; } acc -= 1 / TPS; events(); } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play') scroll(raw);
       } else if (!paused) { acc += raw * opt.speed; let n = 0; while (acc >= 1 / TPS && n++ < 8) { sim.step(); acc -= 1 / TPS; events(); if (mode !== 'play' && mode !== 'done') break; } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play') scroll(raw); }
-      view.ghost = null; view.aim = null; if (act && mode === 'play') { const g = mouse.x < innerWidth - side() || touchy ? view.ground(mouse.x, mouse.y) : null; if (g && act.t === 'place') { if (!me().q[B[act.type].q] || me().q[B[act.type].q].type !== act.type) act = null; else { const s = spot(act.type, g); view.ghost = { type: act.type, x: s.x, y: s.y, ok: sim.canPlace(ME, act.type, s.x, s.y) }; } } if (g && act && act.t === 'super') view.aim = g; }
+      view.ghost = null; view.aim = null; if (act && mode === 'play') { const g = mouse.x < innerWidth - side() || touchy ? view.ground(mouse.x, mouse.y) : null; if (g && act.t === 'place') { if (!me().q[B[act.type].q] || me().q[B[act.type].q].type !== act.type) act = null; else { const s = spot(act.type, g); view.ghost = { type: act.type, x: s.x, y: s.y, ok: sim.canPlace(ME, act.type, s.x, s.y) }; } } if (g && act && act.t === 'super') view.aim = g; if (g && act && act.t === 'power') view.aim = { x: g.x, y: g.y, r: POWERS[FAC[me().fac].support].r || 2 }; }
     }
     view.draw(al, paused ? 0 : raw);
     if (mode !== 'menu') { overlay(); if ((uiT += raw) > 0.1) { uiT = 0; sidebar(); cursor(); } if (now - lastSave > 10000) { lastSave = now; save(); } }
@@ -374,7 +386,7 @@
   }
 
   // what js/online.js needs from the page
-  G.page = { opt, keep, note, preview: lobbyMap, maps: () => mapIds().filter(k => !maps[k].stop.length), mapOf: id => ({ id, map: docOf(id) || id, seed: maps[id].m.seed }), get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu: demo, hidden() { if (document.hidden && net && mode === 'play') catchUp(80); } };
+  G.page = { opt, keep, note, preview: lobbyMap, maps: () => mapIds().filter(k => !maps[k].stop.length), mapOf: id => ({ id, map: docOf(id) || id, seed: maps[id].m.seed }), get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { demo(); pick(); }, hidden() { if (document.hidden && net && mode === 'play') catchUp(80); } };
   G.debug = { get net() { return net; }, get me() { return ME; }, get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
   G.editor.init({
     view, start, colors: () => [hex(opt.color), hex(foe())],

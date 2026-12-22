@@ -1,6 +1,6 @@
 // A battle frozen as JSON and thawed again. The title screen starts from these, so it opens in the middle of a fight.
 (function (G) {
-  const FRESH = new Set(['o', 'map', 'ents', 'fields', 'block', 'gem', 'oreMax', 'oreCells', 'head', 'next', 'ev', 'log', 'pending', 'players']); // rebuilt by the constructor, or empty
+  const FRESH = new Set(['o', 'map', 'ents', 'fields', 'block', 'blockH', 'ring', 'gem', 'oreMax', 'oreCells', 'head', 'next', 'ev', 'log', 'pending', 'players']); // rebuilt by the constructor, or empty
   const TYPED = { Uint8Array, Uint16Array, Int32Array };
   const pack = (v, dp) => {
     if (v === undefined) return { $: 'u' }; if (typeof v === 'number') return Number.isFinite(v) ? (dp === undefined || Number.isInteger(v) ? v : +v.toFixed(dp)) : { $: v > 0 ? 'inf' : 'nan' };

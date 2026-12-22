@@ -1,7 +1,7 @@
-// Computer against computer, no graphics. node test/battle.js [map] [ai0] [ai1] [seed] [minutes]
+// Computer against computer, no graphics. node test/battle.js [map] [ai0] [ai1] [seed] [minutes]. An ai can name its side: hard:volta
 const G = require('./load.js');
 const [map = 'bridges', a = 'normal', b = 'normal', seed = 1, mins = 30] = process.argv.slice(2);
-const mk = () => new G.Sim({ map, seed: +seed, credits: 7500, players: [{ name: 'A', color: 0, ai: a }, { name: 'B', color: 1, ai: b }] });
+const mk = () => new G.Sim({ map, seed: +seed, credits: 7500, players: [{ name: 'A', color: 0, ai: a.split(':')[0], fac: a.split(':')[1] }, { name: 'B', color: 1, ai: b.split(':')[0], fac: b.split(':')[1] }] });
 const s = mk(), t0 = Date.now(); let worst = 0;
 for (let i = 0; i < mins * 1200 && !s.over; i++) {
   const t = Date.now(); s.step(); worst = Math.max(worst, Date.now() - t); s.ev.length = 0;

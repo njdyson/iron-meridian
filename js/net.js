@@ -24,13 +24,13 @@
       if (typeof v === 'number') { if (!Number.isFinite(v) || Math.abs(v) > 1e9) return null; o[k] = v; } else if (typeof v === 'string') { if (v.length > 40 || (k !== 't' && own(Object.prototype, v))) return null; o[k] = v; } else if (typeof v === 'boolean') o[k] = v;
       else if (Array.isArray(v)) { if (v.length > 1000 || !v.every(Number.isInteger)) return null; o[k] = v.slice(); } else if (v !== null && v !== undefined) return null;
     }
-    const need = { move: 'ixy', amove: 'ixy', attack: 'in', stop: 'i', harvest: 'ic', dock: 'in', enter: 'in', deploy: 'i', rally: 'ixy', place: 'xyb', sell: 'n', repair: 'n', primary: 'n', super: 'xy', build: 't', cancel: 't' }[c.t] || '';
+    const need = { move: 'ixy', amove: 'ixy', attack: 'in', stop: 'i', harvest: 'ic', dock: 'in', enter: 'in', deploy: 'i', rally: 'ixy', place: 'xyb', sell: 'n', repair: 'n', primary: 'n', super: 'xy', power: 'xy', build: 't', cancel: 't' }[c.t] || '';
     for (const q of need) if (!{ i: () => Array.isArray(o.ids), x: () => typeof o.x === 'number', y: () => typeof o.y === 'number', n: () => Number.isInteger(o.id), c: () => o.cell === undefined || Number.isInteger(o.cell), t: () => typeof o.type === 'string', b: () => own(B, o.type) && Number.isInteger(o.x) && Number.isInteger(o.y) }[q]()) return null;
     return o;
   }
 
   class Net { // one seat in one room. on(message) hears about everything except turns
-    constructor(seat, on) { Object.assign(this, seat); this.on = on; this.seq = 0; this.box = []; this.busy = false; this.dead = false; this.linked = false; this.heard = 0; this.reset(); this.run(); }
+    constructor(seat, on) { Object.assign(this, seat); this.on = on; this.seq = 0; this.box = []; this.busy = false; this.dead = false; this.linked = false; this.ready = false; this.heard = 0; this.reset(); this.run(); }
     reset() { this.have = 0; this.turns = new Map(); this.told = 0; this.hold = null; this.n = 0; this.over = false; this.lagging = false; }
     static async make(what, me, room) { const r = await rules, s = await (await post(what, { rules: r, me, room })).json(); return Object.assign(s, { rules: r }); }
     async run() {
@@ -46,7 +46,7 @@
     }
     take(m) {
       if (Array.isArray(m)) { if (m[0] > this.have) { this.have = m[0]; if (m[1]) this.turns.set(m[0], m[1]); } this.on({ t: 'turn' }); return; }
-      if (m.t === 'hello') { this.seq = Math.max(this.seq, m.seq); this.side = m.side; this.on({ t: 'link', on: true }); this.flush(); }
+      if (m.t === 'hello') { this.seq = Math.max(this.seq, m.seq); this.side = m.side; this.ready = true; this.on({ t: 'link', on: true }); this.flush(); }
       else if (m.t === 'start') { if (m.n === this.n) return; this.reset(); this.n = m.n; this.on(m); }
       else if (m.t === 'hold') { this.hold = m; this.on(m); } else if (m.t === 'go') { this.hold = null; this.on(m); }
       else { if (m.t === 'closed' || m.t === 'moved') this.dead = true; this.on(m); }
@@ -54,7 +54,8 @@
     say(m) { this.box.push(m); this.flush(); }
     cmd(c) { const l = this.box[this.box.length - 1]; if (l && l.t === 'cmds' && l.c.length < 50) l.c.push(c); else this.box.push({ t: 'cmds', c: [c] }); this.flush(); }
     async flush() { // one parcel at a time, so commands can't overtake each other
-      if (this.busy || !this.box.length) return; this.busy = true; let tries = 0;
+      if (this.busy || !this.ready || !this.box.length) return; // before the relay's hello we don't know which number comes next
+      this.busy = true; let tries = 0;
       await null; // let commands given in the same moment travel together
       while (this.box.length && tries < 12) {
         const m = this.box.splice(0, 40), seq = ++this.seq;
@@ -66,7 +67,8 @@
     // How fast to play: a little quicker with turns piling up, a little slower when they run short, so there is always one in hand.
     pace(sim) { const l = this.lead(sim); return l > 40 ? 8 : Math.min(2, Math.max(0.8, 1 + (l - 3) * 0.06)); }
     step(sim) { // runs one tick if it may, and says whether it did
-      if (this.lead(sim) <= 0) return false; const at = sim.tick / TURN;
+      if (this.lead(sim) <= 0) { if (this.hold && this.told < this.have) { this.told = this.have; this.say({ t: 'done', n: this.n, turn: this.have }); } return false; } // the battle may be waiting to hear that we caught up
+      const at = sim.tick / TURN;
       if (Number.isInteger(at)) { const c = this.turns.get(at + 1); if (c) { for (const [p, x] of c) { const k = clean(x); if (k) sim.issue(p, k); } this.turns.delete(at + 1); } }
       sim.step(); sim.log.length = 0; const n = sim.tick / TURN;
       if (Number.isInteger(n)) {

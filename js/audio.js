@@ -19,6 +19,10 @@
     rocket: (d, t) => { hiss(d, t, 0.5, 900, 3200, 0.35, 'bandpass', 1.2); hiss(d, t, 0.12, 2500, 400, 0.4); },
     flak: (d, t) => { hiss(d, t, 0.08, 2600, 500, 0.4); tone(d, t, 0.07, 300, 100, 0.25, 'square'); },
     arc: (d, t) => { for (let i = 0; i < 6; i++) hiss(d, t + i * 0.035 + Math.random() * 0.02, 0.05, 6500, 2200, 0.5, 'highpass'); tone(d, t, 0.32, 90, 60, 0.35, 'sawtooth'); tone(d, t, 0.2, 1900, 300, 0.12, 'sawtooth'); },
+    beam: (d, t) => { tone(d, t, 0.45, 1500, 240, 0.3, 'sawtooth'); tone(d, t, 0.4, 760, 120, 0.4); hiss(d, t, 0.25, 6000, 1200, 0.3, 'highpass'); },
+    jam: (d, t) => { tone(d, t, 0.5, 240, 1900, 0.16, 'square'); tone(d, t + 0.05, 0.5, 1700, 110, 0.2, 'sawtooth'); },
+    snipe: (d, t) => { hiss(d, t, 0.05, 7000, 2500, 0.8); hiss(d, t + 0.02, 0.5, 2600, 160, 0.5); tone(d, t, 0.12, 320, 60, 0.6); },
+    flame: (d, t) => { hiss(d, t, 0.3, 700, 420, 0.6, 'bandpass', 0.6); hiss(d, t, 0.3, 2400, 900, 0.2); },
     hit: (d, t) => { hiss(d, t, 0.22, 1500, 150, 0.5); tone(d, t, 0.16, 120, 45, 0.4); },
     boom: (d, t) => { hiss(d, t, 0.9, 1300, 60, 1); tone(d, t, 0.6, 95, 26, 1.1); },
     bigboom: (d, t) => { hiss(d, t, 1.9, 1100, 40, 1.2); tone(d, t, 1.2, 75, 20, 1.3); hiss(d, t + 0.25, 1.1, 800, 50, 0.7); },
@@ -33,7 +37,7 @@
     sell: (d, t) => { for (let i = 0; i < 4; i++) tone(d, t + i * 0.05, 0.08, 1500 + i * 260, 1500 + i * 260, 0.1, 'triangle'); hiss(d, t, 0.4, 700, 200, 0.35); },
     launch: (d, t) => { hiss(d, t, 3, 200, 1300, 1); tone(d, t, 3, 45, 90, 0.8, 'sawtooth'); },
   };
-  const GAP = { rifle: 45, mg: 50, flak: 55, bunker: 50, hit: 50, die: 80 };
+  const GAP = { rifle: 45, mg: 50, flak: 55, bunker: 50, hit: 50, die: 80, flame: 140 };
   function play(k, v = 1, pan = 0) {
     if (!ac || ac.state !== 'running' || !S[k] || v < 0.03 || set.sound <= 0) return; const n = performance.now(); if (n - (last[k] || 0) < (GAP[k] || 30)) return; last[k] = n; S[k](chain(v, pan), ac.currentTime + 0.005);
   }

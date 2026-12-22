@@ -1,12 +1,13 @@
 // The online screens: invite link, lobby, waiting messages, rejoining. The battle itself is kept in step by js/net.js.
 (function (G) {
-  const { COLORS, START_CREDITS } = G.data, P = G.page, { opt } = P, $ = id => document.getElementById(id), hex = c => '#' + COLORS[c].hex.toString(16).padStart(6, '0');
+  const { COLORS, FAC } = G.data, P = G.page, { opt } = P, $ = id => document.getElementById(id), hex = c => '#' + COLORS[c].hex.toString(16).padStart(6, '0');
   const keep = (k, v) => { try { if (v) sessionStorage.setItem('im.' + k, JSON.stringify(v)); else sessionStorage.removeItem('im.' + k); } catch (e) { /* private mode */ } }, kept = k => { try { return JSON.parse(sessionStorage.getItem('im.' + k)); } catch (e) { return null; } };
   const last = { get() { try { const s = JSON.parse(localStorage.getItem('im.seat')); return s && Date.now() - s.at < 3 * 3600e3 ? s : null; } catch (e) { return null; } }, set(s) { try { if (s) localStorage.setItem('im.seat', JSON.stringify(Object.assign({ at: Date.now() }, s))); else localStorage.removeItem('im.seat'); } catch (e) { /* private mode */ } } };
   let net = null, room = null, setup = null, draft = null, hold = null, lost = 0, timer = 0, making = false;
   const who = i => (setup && setup.players[i] ? setup.players[i].name : room && room.seats[i] && name(room.seats[i].me, i)) || 'your friend';
   const name = (me, i) => typeof me.name === 'string' && me.name.trim() ? me.name.trim().slice(0, 16) : i ? 'Challenger' : 'Commander', col = me => Number.isInteger(me.color) && COLORS[me.color] ? me.color : 0;
-  const me = () => ({ name: opt.name || '', color: opt.color }), say = t => { $('l-say').textContent = t; };
+  const me = () => ({ name: opt.name || '', color: opt.color, fac: opt.fac }), say = t => { $('l-say').textContent = t; };
+  const fac = me => typeof me.fac === 'string' && Object.prototype.hasOwnProperty.call(FAC, me.fac) ? me.fac : Object.keys(FAC)[0];
   const colours = seats => { const a = seats.map(s => s ? col(s.me) : 0); if (seats[1] && a[1] === a[0]) a[1] = COLORS.findIndex((c, i) => i !== a[0]); return a; };
 
   const TROUBLE = { gone: 'That battle has ended, or the link is wrong. Ask your friend for a new one.', full: 'Two players are already in that battle.', down: 'The online server is not answering. Try again in a minute.', busy: 'The online server is full. Try again in a minute.', updated: 'The game was updated while you were away, so this battle can\'t be picked up again.', bad: 'The online server did not understand this page. Reload and try again.', rules: 'You and your friend have different versions of the game. Both reload the page, then open the link again.' };
@@ -41,13 +42,14 @@
     else if (m.t === 'no') fail(m.why === 'rules' ? (stale(net.room), 'rules') : m.why);
   }
   // The other machine wrote this, so take only what makes sense.
-  function check(s) { try { if (!s || s.players.length !== 2 || !Number.isInteger(s.seed) || !s.map) return null; G.map.gen(s.map, s.seed); return Object.assign({}, s, { players: s.players.map((p, i) => Object.assign({}, p, { name: name(p, i), color: col(p), ai: null })) }); } catch (e) { console.error(e); return null; } }
+  function check(s) { try { if (!s || s.players.length !== 2 || !Number.isInteger(s.seed) || !s.map) return null; G.map.gen(s.map, s.seed); return { map: s.map, seed: s.seed, players: s.players.map((p, i) => ({ name: name(p, i), color: col(p), ai: null, fac: fac(p) })) }; } catch (e) { console.error(e); return null; } }
 
   function draw() {
     if (!$('lobby').open) return; const seats = room ? room.seats : [null, null], host = net && net.side === 0, both = seats[0] && seats[1], cs = colours(seats), live = !!(net && room);
-    $('l-link').hidden = !host || !!both; $('l-seats').hidden = $('l-maps').hidden = !live; $('l-named').hidden = $('l-cols').hidden = !live; $('l-go').hidden = !host;
+    $('l-link').hidden = !host || !!both; $('l-seats').hidden = $('l-maps').hidden = !live; $('l-named').hidden = $('l-cols').hidden = $('l-facs').hidden = !live; $('l-go').hidden = !host;
     if (net) $('l-url').value = location.href.split('#')[0] + '#join=' + net.room; if (!live) return;
-    $('l-seats').innerHTML = seats.map(() => '<div><i></i><b></b><span></span></div>').join(''); seats.forEach((s, i) => { const [a, b, c] = $('l-seats').children[i].children; a.style.background = s ? hex(cs[i]) : '#0004'; b.textContent = s ? name(s.me, i) + (i === net.side ? ' (you)' : '') : 'Empty seat'; c.textContent = !s ? 'Waiting' : !s.on ? 'Not connected' : s.here ? 'Ready' : 'Looking at the results'; });
+    $('l-seats').innerHTML = seats.map(() => '<div><i></i><b></b><span></span></div>').join(''); seats.forEach((s, i) => { const [a, b, c] = $('l-seats').children[i].children; a.style.background = s ? hex(cs[i]) : '#0004'; b.textContent = s ? name(s.me, i) + (i === net.side ? ' (you)' : '') : 'Empty seat'; c.textContent = !s ? 'Waiting' : FAC[fac(s.me)].name + ', ' + (!s.on ? 'not connected' : s.here ? 'ready' : 'looking at the results'); });
+    $('l-facs').innerHTML = Object.keys(FAC).map(k => `<button class="${k === opt.fac ? 'on' : ''}" aria-pressed="${k === opt.fac}" data-k="${k}"></button>`).join(''); for (const b of $('l-facs').children) { b.textContent = FAC[b.dataset.k].name; b.title = FAC[b.dataset.k].tip; b.onclick = () => { opt.fac = b.dataset.k; P.keep(); net.say({ t: 'me', me: me() }); draw(); }; }
     $('l-cols').innerHTML = COLORS.map((c, i) => `<button class="${i === cs[net.side] ? 'on' : ''}" aria-pressed="${i === cs[net.side]}" title="${c.name}" aria-label="${c.name}" style="background:${hex(i)}"></button>`).join(''); [...$('l-cols').children].forEach((b, i) => b.onclick = () => { opt.color = i; P.keep(); net.say({ t: 'me', me: me() }); draw(); });
     const d = host ? draft : room.draft, key = JSON.stringify([d, host, cs]); if (d && d.map && $('l-maps').dataset.key !== key) { // the host picks from their maps, the friend sees the one picked
       $('l-maps').dataset.key = key; const list = host ? P.maps().map(id => id === d.id ? d : P.mapOf(id)) : [d]; $('l-maps').innerHTML = list.map(m => `<button class="${m === d ? 'on' : ''}" ${host ? '' : 'disabled'}><canvas></canvas><span></span></button>`).join('');
@@ -57,7 +59,7 @@
     if (lost) say('Connection lost. Reconnecting.'); else if (host) say(!both ? 'Send this link to a friend. The battle can start when they open it. Keep this page open.' : go ? `${name(seats[1].me, 1)} is here. Start when you are both ready.` : `Waiting for ${name(seats[1].me, 1)}.`); else say(go ? `Waiting for ${name(seats[0].me, 0)} to start the battle.` : `Waiting for ${name(seats[0].me, 0)}.`);
   }
   function start() {
-    const cs = colours(room.seats); net.say({ t: 'start', setup: Object.assign({ credits: START_CREDITS }, draft, { players: room.seats.map((s, i) => Object.assign({}, s.me, { name: name(s.me, i), color: cs[i], ai: null })) }) });
+    const cs = colours(room.seats); net.say({ t: 'start', setup: { map: draft.map, seed: draft.seed, players: room.seats.map((s, i) => ({ name: name(s.me, i), color: cs[i], ai: null, fac: fac(s.me) })) } });
     draft = Object.assign({}, draft, { seed: 1 + Math.floor(Math.random() * 1e6) }); keep('draft', draft); // the next battle gets fresh ground
     net.say({ t: 'draft', draft });
   }
