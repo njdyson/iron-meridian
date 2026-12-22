@@ -11,6 +11,13 @@
   const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   const turnTo = (a, b, m) => { const d = wrap(b - a); return Math.abs(d) <= m ? b : wrap(a + (d > 0 ? m : -m)); };
 
+  // Which base each player gets. Anything missing, impossible or taken goes to the next free one.
+  function places(players, n) {
+    if (players.length > n) throw new Error(`This map has ${n} bases, too few for ${players.length} players`);
+    const used = new Set(), seat = players.map(p => { const s = p.start; if (!Number.isInteger(s) || s < 0 || s >= n || used.has(s)) return -1; used.add(s); return s; });
+    return seat.map((s, i) => { if (s >= 0) return s; s = i; while (used.has(s)) s = (s + 1) % n; used.add(s); return s; });
+  }
+
   const discs = {}; // cell offsets inside a sight radius
   function disc(r) {
     if (discs[r]) return discs[r];
@@ -21,8 +28,8 @@
 
   class Sim {
     constructor(o) {
-      this.o = o; // {map, seed, players:[{name,color,ai,fac}], credits}
-      this.map = G.map.gen(o.map, o.seed);
+      this.o = o; // {map, seed, players:[{name,color,ai,fac,team,start}], credits}. Same team: allies. No team: alone. start: which base, if not the one with the player's own number
+      this.map = G.map.gen(o.map, o.seed, o.players.length); const seats = places(o.players, this.map.starts.length);
       this.rs = (o.seed * 7919 + 17) | 0;
       this.tick = 0; this.nid = 1;
       this.ents = new Map(); this.units = []; this.blds = []; this.shots = [];
@@ -41,8 +48,9 @@
       this.head = new Int32Array(NN); this.next = [];
       this.over = null;
       this.players = o.players.map((p, i) => {
-        const d = p.ai ? DIFF[p.ai] : null;
+        const d = p.ai ? DIFF[p.ai] : null; let mates = 1 << i; if (p.team) o.players.forEach((q, j) => { if (q.team === p.team) mates |= 1 << j; });
         return {
+          mates, start: seats[i], // mates: one bit for each player on this side, this one included
           id: i, name: p.name, color: p.color, ai: p.ai || null, fac: FAC[p.fac] ? p.fac : 'league', alive: true,
           tech: {}, pw: 0, mill: false, dmg: 1, arm: 1, spd: FAC[FAC[p.fac] ? p.fac : 'league'].speed,
           credits: o.credits, supply: 0, drain: 0, low: false, radar: false,
@@ -53,10 +61,11 @@
         };
       });
       this.players.forEach((p, i) => {
-        const s = this.map.starts[i], f = i ? -1 : 1;
+        // The first units stand in front of the base, on the side facing the middle: a = quarter turns from the bottom left corner
+        const s = this.map.starts[p.start], a = s.x < N / 2 ? (s.y < N / 2 ? 1 : 0) : s.y < N / 2 ? 2 : 3, [c, d] = [[1, 0], [0, 1], [-1, 0], [0, -1]][a];
         this.addBuilding('hq', i, s.x - 1, s.y - 1, true);
         [['tank', 3.5, -2], ['buggy', 3.5, 0], ['rifle', 3, 2], ['rifle', 3.6, 2.4], ['rifle', 3, 3]].forEach(([t, x, y]) =>
-          this.addUnit(t, i, s.x + 0.5 + x * f, s.y + 0.5 + y * f, i ? Math.PI * 0.75 : -Math.PI * 0.25));
+          this.addUnit(t, i, s.x + 0.5 + x * c - y * d, s.y + 0.5 + x * d + y * c, wrap(Math.PI * (a / 2 - 0.25))));
         for (const [dx, dy] of disc(19)) { const x = s.x + dx, y = s.y + dy; if (x >= 0 && y >= 0 && x < N && y < N) p.expl[y * N + x] = 1; }
         if (p.ai) p.brain = new G.AI(this, p);
       });
@@ -71,6 +80,9 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     }
     get(id) { return this.ents.get(id); }
+    // Are two players on the same side? A player is their own ally. Neutral things (-1) are nobody's ally and nobody's enemy.
+    ally(a, b) { return b >= 0 && (this.players[a].mates >> b & 1) === 1; }
+    foe(a, b) { return b >= 0 && (this.players[a].mates >> b & 1) === 0; }
     emit(t, o) { o.t = t; this.ev.push(o); }
 
     // ---------- commands ----------
@@ -107,7 +119,7 @@
           break;
         }
         case 'attack': {
-          const t = this.get(c.id); if (!t || t.dead || t.p === p) break;
+          const t = this.get(c.id); if (!t || t.dead || this.ally(p, t.p)) break;
           for (const u of mine(c.ids)) if (u.unit) {
             if (u.w && this.canHit(W[u.w], t)) this.order(u, { t: 'attack', id: t.id });
             else if (u.w || u.type !== 'harvester') this.order(u, { t: 'move', x: t.x, y: t.y });
@@ -413,7 +425,7 @@
             const b = L[j]; if (b.dead || b.ghost || b.out || !a.fly !== !b.fly) continue;
             let dx = b.x - a.x, dy = b.y - a.y; const touch = a.r + b.r, r = touch + (a.armor === 'inf' && b.armor === 'inf' ? 0.2 : 0.15), d2 = dx * dx + dy * dy; // keep some ground between neighbours, so a crowd still reads as separate units
             if (d2 >= r * r) continue;
-            if (a.p !== b.p && d2 < touch * touch) {
+            if (a.p !== b.p && d2 < touch * touch && this.foe(a.p, b.p)) {
               if (a.crush && b.armor === 'inf' && a.sp > 0.02) { this.squash(b, a); continue; }
               if (b.crush && a.armor === 'inf' && b.sp > 0.02) { this.squash(a, b); break; }
             }
@@ -446,7 +458,7 @@
       const d = B[type];
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
-        up: instant ? 1 : 0, wp: d.w1 || null, ta: p === 1 ? Math.PI * 0.75 : -Math.PI / 4, pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0,
+        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0,
       };
       b.pt = b.ta;
       this.blds.push(b); this.ents.set(b.id, b);
@@ -558,18 +570,18 @@
     }
     reach(w, t) { return t.fly && w.airRange ? w.airRange : w.range; }
     scan(e, w, extra, blds) {
-      let best = null, bs = INF; const p = e.p;
+      let best = null, bs = INF; const p = e.p, mates = this.players[p].mates;
       const R = Math.max(w.range, w.airRange || 0) + extra;
       const x0 = Math.max(0, (e.x - R) | 0), x1 = Math.min(N - 1, (e.x + R) | 0), y0 = Math.max(0, (e.y - R) | 0), y1 = Math.min(N - 1, (e.y + R) | 0);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let j = this.head[y * N + x]; j >= 0; j = this.next[j]) {
-        const t = this.units[j]; if (!t || t.p === p || t.dead || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
+        const t = this.units[j]; if (!t || mates >> t.p & 1 || t.dead || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
         const d = this.gap(e, t); if (d > this.reach(w, t) + extra || d < (w.min || 0) || !this.sees(p, t)) continue;
         const s = d + (t.w ? 0 : 3) - WARHEAD[w.head][t.armor] * 3 + t.hp / t.max;
         if (s < bs) { bs = s; best = t; }
       }
       if (w.airOnly) return best;
       for (const t of this.blds) {
-        if (t.p === p || t.p < 0 || t.dead) continue;
+        if (t.p < 0 || mates >> t.p & 1 || t.dead) continue;
         if (!t.wp && !blds || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
         if (Math.abs(t.x - e.x) > R + 3 || Math.abs(t.y - e.y) > R + 3) continue;
         const d = this.gap(e, t); if (d > w.range + extra || d < (w.min || 0) || !(t.seen >> p & 1)) continue;
@@ -579,7 +591,7 @@
       return best;
     }
     valid(e, w, id) {
-      const t = this.get(id); if (!t || t.dead || t.p === e.p || !this.canHit(w, t)) return null;
+      const t = this.get(id); if (!t || t.dead || this.ally(e.p, t.p) || !this.canHit(w, t)) return null;
       return (t.unit ? this.sees(e.p, t) : t.seen >> e.p & 1) ? t : null;
     }
     fire(e, w, t) {
@@ -603,14 +615,14 @@
     canSupport(P, x, y) { const k = FAC[P.fac].support, i = (y | 0) * N + (x | 0); return P.radar && P.pw >= POWERS[k].time * TPS && x >= 0 && y >= 0 && x < N && y < N && !!(k === 'paras' ? P.expl : P.vis)[i]; }
     support(P, x, y) {
       const k = FAC[P.fac].support, d = POWERS[k]; if (!this.canSupport(P, x, y)) { this.emit('deny', { p: P.id, why: 'power' }); return; }
-      const s = this.map.starts[P.id], l = hyp(s.x - x, s.y - y) || 1, hq = this.blds.find(b => b.p === P.id && b.type === 'hq') || { x: s.x, y: s.y };
+      const s = this.map.starts[P.start], l = hyp(s.x - x, s.y - y) || 1, hq = this.blds.find(b => b.p === P.id && b.type === 'hq') || { x: s.x, y: s.y };
       if (k === 'paras') {
         const reg = this.regionOf(hq), spots = []; for (let i = 0; i < d.drop.length; i++) { const a = i * 2.4, r = i ? 0.7 * Math.sqrt(i) + 0.4 : 0, c = this.nearest(x + G.num.cos(a) * r, y + G.num.sin(a) * r, reg); if (c < 0) return; spots.push(c); }
         spots.forEach((c, i) => { const u = this.addUnit(d.drop[i], P.id, c % N + 0.5 + (i % 2 ? 0.2 : -0.2), (c / N | 0) + 0.5, i); u.land = this.tick + 50 + i * 3; });
       } else if (k === 'barrage') {
         const sx = Math.min(N - 1, Math.max(1, x + (s.x - x) / l * 18)), sy = Math.min(N - 1, Math.max(1, y + (s.y - y) / l * 18));
         for (let i = 0; i < d.shells; i++) { const a = this.rnd() * 6.283, r = Math.sqrt(this.rnd()) * d.r; this.jobs.push({ at: this.tick + 20 + i * 4, p: P.id, sx, sy, x: x + G.num.cos(a) * r, y: y + G.num.sin(a) * r }); }
-      } else for (const e of this.units.concat(this.blds)) if (e.p >= 0 && e.p !== P.id && !e.dead && this.gap({ x, y }, e) < d.r) this.freeze(e, d.stun);
+      } else for (const e of this.units.concat(this.blds)) if (this.foe(P.id, e.p) && !e.dead && this.gap({ x, y }, e) < d.r) this.freeze(e, d.stun);
       P.pw = 0; this.emit('power', { p: P.id, k, x, y, r: d.r || 2 });
     }
     later() {
@@ -622,7 +634,7 @@
     mend(u, h) {
       const R = h.r | 0;
       for (let y = Math.max(0, (u.y | 0) - R - 1); y <= Math.min(N - 1, (u.y | 0) + R + 1); y++) for (let x = Math.max(0, (u.x | 0) - R - 1); x <= Math.min(N - 1, (u.x | 0) + R + 1); x++) for (let j = this.head[y * N + x]; j >= 0; j = this.next[j]) {
-        const t = this.units[j]; if (!t || t === u || t.dead || t.p !== u.p || t.fly) continue;
+        const t = this.units[j]; if (!t || t === u || t.dead || !this.ally(u.p, t.p) || t.fly) continue;
         const d = hyp(t.x - u.x, t.y - u.y); if (d > h.r) continue;
         if (t.w && t.shot && this.tick - t.shot < 40) u.hold = this.tick + 15; // stay with friends who are fighting
         if ((t.armor === 'inf' ? 1 : 0) !== h.inf || t.hp >= t.max || this.tick - t.mend < 10) continue;
@@ -649,7 +661,7 @@
         if (s.w.splash) {
           for (const e of this.units.concat(this.blds)) {
             if (e.dead || e.fly) continue; const d = this.gap({ x: s.tx, y: s.ty }, e);
-            if (d < s.w.splash) this.hurt(e, s.dmg * (1 - 0.6 * d / s.w.splash) * (e.p === s.p ? 0.4 : 1), s.w.head, by);
+            if (d < s.w.splash) this.hurt(e, s.dmg * (1 - 0.6 * d / s.w.splash) * (this.ally(s.p, e.p) ? 0.4 : 1), s.w.head, by);
           }
         } else if (t && !t.dead) this.hurt(t, s.dmg, s.w.head, by);
       }
@@ -660,7 +672,7 @@
       const m = head === 'none' ? 1 : WARHEAD[head][t.armor];
       t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1);
       const bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
-      if (t.p >= 0 && bp !== t.p) {
+      if (t.p >= 0 && !this.ally(t.p, bp)) {
         if (this.tick - t.hit > 40) this.emit('attacked', { p: t.p, x: t.x, y: t.y, id: t.id, unit: t.unit, type: t.type });
         t.hit = this.tick; t.foe = by && by.x !== undefined ? by.id : 0;
         const br = this.players[t.p].brain; if (br && by && by.x !== undefined) br.alarm(t, by);
@@ -672,7 +684,7 @@
       if (t.dead) return; t.dead = 1;
       const d = U[t.type] || B[t.type], bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
       if (t.p >= 0) this.players[t.p].stat.lost++;
-      if (bp >= 0 && bp !== t.p) {
+      if (bp >= 0 && !this.ally(bp, t.p)) {
         this.players[bp].stat[t.unit ? 'killed' : 'razed']++;
         if (by.unit && !by.dead) {
           by.xp += d.cost; const need = U[by.type].cost * 2.5, r = by.xp >= need * 2.4 ? 2 : by.xp >= need ? 1 : 0;
@@ -741,7 +753,7 @@
         const look = (this.tick + u.id) % 8 === 0;
         if (o.t === 'attack') {
           const t = this.get(o.id);
-          if (!t || t.dead || t.p === u.p) this.order(u, { t: 'idle' });
+          if (!t || t.dead || this.ally(u.p, t.p)) this.order(u, { t: 'idle' });
           else { u.tgt = t.id; this.engage(u, w, t, true); }
         } else {
           let t = u.tgt ? this.valid(u, w, u.tgt) : null;
@@ -783,8 +795,8 @@
     }
     enter(u, b) {
       u.dead = 1; u.gone = 1;
-      if (b.p === u.p) { b.hp = b.max; this.power(); this.emit('fixed', { p: u.p, x: b.x, y: b.y }); return; }
-      const old = b.p; b.p = u.p; b.rally = null; b.prime = false; b.fix = false; b.tgt = 0; b.seen |= 1 << u.p;
+      if (this.ally(u.p, b.p)) { b.hp = b.max; b.fix = false; this.power(); this.emit('fixed', { p: u.p, x: b.x, y: b.y }); return; }
+      const old = b.p; b.p = u.p; b.rally = null; b.prime = false; b.fix = false; b.tgt = 0; b.seen |= this.players[u.p].mates;
       if (b.type === 'derrick') this.players[u.p].credits += 500;
       this.power(); this.emit('capture', { p: u.p, old, type: b.type, x: b.x, y: b.y });
     }
@@ -875,15 +887,16 @@
       if (d) this.blds = this.blds.filter(b => !b.dead);
     }
     sight() {
-      for (const P of this.players) {
+      for (const P of this.players) { // allies see what each other sees: worked out once for the first of them, then copied
+        const lead = this.players.find(q => P.mates >> q.id & 1); if (lead !== P) { P.vis.set(lead.vis); P.expl.set(lead.expl); continue; }
         P.vis.fill(0);
         const stamp = (e, r) => {
           const cx = e.x | 0, cy = e.y | 0;
           for (const [dx, dy] of disc(r)) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < N && y < N) { const i = y * N + x; P.vis[i] = 1; P.expl[i] = 1; } }
         };
-        for (const u of this.units) if (u.p === P.id) stamp(u, U[u.type].sight);
-        for (const b of this.blds) if (b.p === P.id) stamp(b, B[b.type].sight + (b.w > 1 ? 1 : 0));
-        for (const b of this.blds) if (!(b.seen >> P.id & 1)) { for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (P.vis[(b.cy + y) * N + b.cx + x]) b.seen |= 1 << P.id; }
+        for (const u of this.units) if (P.mates >> u.p & 1) stamp(u, U[u.type].sight);
+        for (const b of this.blds) if (b.p >= 0 && P.mates >> b.p & 1) stamp(b, B[b.type].sight + (b.w > 1 ? 1 : 0));
+        for (const b of this.blds) if (!(b.seen >> P.id & 1)) { for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (P.vis[(b.cy + y) * N + b.cx + x]) b.seen |= P.mates; }
       }
     }
     growOre() { for (const i of this.oreCells) if (!this.occ[i] && this.ore[i] < this.oreMax[i]) this.ore[i] = Math.min(this.oreMax[i], this.ore[i] + 14); this.oreVer++; }
@@ -891,10 +904,10 @@
       if (this.over) return;
       for (const P of this.players) if (P.alive) {
         const ok = this.blds.some(b => b.p === P.id && b.type !== 'derrick') || this.units.some(u => u.p === P.id && u.type === 'mcv');
-        if (!ok) { P.alive = false; for (const u of this.units) if (u.p === P.id) { u.hp = 0; this.kill(u, null); } this.emit('defeat', { p: P.id }); }
+        if (!ok) { P.alive = false; for (const u of this.units) if (u.p === P.id) { u.hp = 0; this.kill(u, null); } for (const b of this.blds) if (b.p === P.id && !b.dead) { b.p = -1; b.tgt = 0; b.fix = false; } this.emit('defeat', { p: P.id }); } // their derricks are up for grabs again
       }
-      const left = this.players.filter(p => p.alive);
-      if (left.length <= 1) { this.over = { winner: left.length ? left[0].id : -1, tick: this.tick }; this.emit('over', this.over); }
+      const left = this.players.filter(p => p.alive); // over once everyone left is on one side. winner: one of them
+      if (left.every(p => this.ally(p.id, left[0].id))) { this.over = { winner: left.length ? left[0].id : -1, tick: this.tick }; this.emit('over', this.over); }
     }
     // cheap fingerprint, for checking that two runs stayed identical
     sum() {
