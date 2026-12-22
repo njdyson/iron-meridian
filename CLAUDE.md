@@ -17,11 +17,15 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 ## Rules
 - `sim.js`, `ai.js` and `map.js` must stay deterministic: no DOM, no `Math.random`, no clock, and nothing read from the view. Saves are a seed plus a command log, and online play is meant to be lockstep: machines swap commands and each runs the same Sim. `Sim.sum()` gives a checksum for spotting drift.
 - Never let graphics settings affect the simulation.
-- Drawing cost: scenery is drawn only near the camera (`World.cull`). `View.level(0..4)` steps detail down, automatically when frames are slow. Check triangle counts before adding detail.
+- Drawing cost: scenery is drawn only near the camera (`World.cull`) and the ground in 36 squares. The ground covers most pixels, so its colour is mixed once at load into one picture (`World.bake`) and only read back each frame: add ground detail to the bake, not to the per-frame shader. Materials are Phong and Lambert, not Standard, for the same reason.
+- `View.level(0..5)` steps detail down when frames are slow and back up when they are smooth. Lower sharpness last: small units blur first.
+- Soldiers are posed in `View.model` (legs, aim, kneel). Wrecks and fallen soldiers (`View.remains`) are pictures only and must never reach the simulation.
+- Vehicles are drab with the player's colour on top surfaces, so sides can be told apart from above.
 
 ## Tests
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
 - `node test/demo.js`: title screen battles. After bumping `VERSION`, run `node test/demo.js make` to rebuild `js/demo.js`.
+- `node test/crowd.js [map] [seed]`: how much fighting units overlap. Badly overlapped should stay near or under 1%.
 - `node test/bridge.js [seed]`: units stay between the railings (`Sim.deck`).
 - `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.
 - `node test/shoot.js out "boot('bridges',5200,-1,1280,720); shot(20,76,20)"`: stills. Look at them after any visual change.

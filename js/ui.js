@@ -3,7 +3,7 @@
   const { U, B, W, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS } = G.map, { hyp } = G.simUtil;
   const $ = id => document.getElementById(id), body = document.body, ME = 0;
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('im.' + k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('im.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del(k) { try { localStorage.removeItem('im.' + k); } catch (e) { /* ignore */ } } };
-  let slow = 0, frames = 0, gfxWas = '', dspot = null;
+  let slow = 0, frames = 0, gfxWas = '', rose = false, wait = 900, dspot = null;
   const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, gfx: 'auto', fps: false, map: 'bridges', diff: 'easy', color: 1 }, store.get('opt', {}));
   const view = new G.View($('view')), over = $('over'), oc = over.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
   let sim = null, mode = 'menu', acc = 0, prev = performance.now(), paused = false, tab = 'bld', art = {}, act = null, setup = null, lastSave = 0, groups = {}, hover = null, alertAt = null;
@@ -260,7 +260,7 @@
     const rows = [['Game speed', 'speed', [[0.7, 'Slow'], [1, 'Normal'], [1.5, 'Fast']]], ['Orders', 'classic', [[false, 'Right-click'], [true, 'Classic left-click']]], ['Graphics', 'gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]], ['Frame rate', 'fps', [[false, 'Hide'], [true, 'Show']]], ['Edge scrolling', 'edge', [[true, 'On'], [false, 'Off']]], ['Voices', 'voice', [[true, 'On'], [false, 'Off']]]];
     $('opts').innerHTML = rows.map((r, i) => `<div><span>${r[0]}</span><div class="seg">${r[2].map((o, j) => `<button id="o-${i}-${j}" class="${opt[r[1]] === o[0] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>`).join('') + ['sound', 'music'].map(k => `<div><label for="o-${k}">${k === 'sound' ? 'Sound' : 'Music'}</label><input id="o-${k}" type="range" min="0" max="1" step="0.05" value="${opt[k]}"></div>`).join('');
     rows.forEach((r, i) => r[2].forEach((o, j) => $(`o-${i}-${j}`).onclick = () => { opt[r[1]] = o[0]; keep(); options(); })); for (const k of ['sound', 'music']) $('o-' + k).oninput = e => { opt[k] = +e.target.value; G.audio.init(); keep(); };
-  } function gfx() { view.level(opt.gfx === 'low' ? 4 : 0); frames = 0; slow = 0; layout(); $('fps').hidden = !opt.fps; }
+  } function gfx() { view.level(opt.gfx === 'low' ? 4 : 0); frames = 0; slow = 0; rose = false; wait = 900; layout(); $('fps').hidden = !opt.fps; }
   function keep() { store.set('opt', opt); if (gfxWas !== opt.gfx + opt.fps) { gfxWas = opt.gfx + opt.fps; gfx(); } G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else prev = performance.now(); });
 
@@ -303,8 +303,15 @@
     }
     view.draw(al, paused ? 0 : raw);
     if (mode !== 'menu') { overlay(); if ((uiT += raw) > 0.1) { uiT = 0; sidebar(); cursor(); } if (now - lastSave > 10000) { lastSave = now; save(); } }
-    // drop resolution if the machine is struggling
-    if (raw < 0.2) { slow = slow * 0.95 + raw * 0.05; if (++frames > 90 && slow > 0.024 && opt.gfx === 'auto' && view.lv < 4) { view.level(view.lv + 1); frames = 0; slow = 0.016; layout(); } if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'lowest'][view.lv] : ''); }
+    // Give the machine less to draw if it is struggling, and try more again once it has been smooth for a while.
+    if (raw < 0.2) {
+      slow = slow * 0.95 + raw * 0.05; frames++; const lv = view.lv || 0, set = n => { view.level(n); frames = 0; slow = 0.016; layout(); };
+      if (opt.gfx === 'auto') {
+        if (frames > 90 && slow > 0.024 && lv < 5) { if (rose && frames < 600) wait = Math.min(wait * 3, 40000); rose = false; set(lv + 1); } // the step up was too much: wait longer before the next try
+        else if (lv && frames > wait && slow < 0.0185) { rose = true; set(lv - 1); }
+      }
+      if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps, drawn at ' + Math.round(100 * view.ratio / Math.min(2, devicePixelRatio || 1)) + '%' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'very low', 'lowest'][view.lv] : '');
+    }
   }
 
   G.debug = { get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };

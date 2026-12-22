@@ -7,34 +7,29 @@
   class View {
     constructor(canvas) {
       const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-      r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.32; r.setClearColor(0x000000);
+      r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.32; r.setClearColor(0x000000);
+      canvas.addEventListener('webglcontextrestored', () => { if (this.world) this.world.bake(); }); // the painted ground lives only on the graphics chip
       this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 1, 220);
       this.x = 17; this.z = 78; this.dist = 27; this.tdist = 27; this.yaw = Math.PI / 4; this.pitch = 0.86;
       this.mat = G.solid(); this.models = {}; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
-      this.env(); this.fx = new G.FX(this.scene);
+      this.fx = new G.FX(this.scene);
       for (const k in G.models.make) { this.models[k] = G.models.make[k](); }
       this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.chunkG = this.chunk();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
-    chunk() { const g = new THREE.BoxGeometry(1, 0.6, 1.4).toNonIndexed(), n = g.attributes.position.count, c = new Float32Array(n * 3).fill(0.75), m = new Float32Array(n * 2); for (let i = 0; i < n; i++) m[i * 2] = 0.8; g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aMask', new THREE.BufferAttribute(m, 2)); return g; }
-    env() { // soft sky light for reflections
-      const s = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 16), p = g.attributes.position, c = new Float32Array(p.count * 3), a = new THREE.Color(0x9cc4e6), b = new THREE.Color(0xf6e8cc), d = new THREE.Color(0x5b5038), q = new THREE.Color();
-      for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 10; if (y > 0) q.copy(b).lerp(a, Math.min(1, y * 2.2)); else q.copy(b).lerp(d, Math.min(1, -y * 5)); c.set([q.r, q.g, q.b], i * 3); }
-      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-      const sun = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8, 6) })); sun.position.set(-3, 7, 4); s.add(sun);
-      const pm = new THREE.PMREMGenerator(this.r); this.scene.environment = pm.fromScene(s, 0.03).texture; pm.dispose();
-    }
-    // 0 is the full picture. Each step up gives slower machines less to draw: fewer pixels, then smaller shadows and no grass, then no shadows.
+    chunk() { const g = new THREE.BoxGeometry(1, 0.6, 1.4).toNonIndexed(), n = g.attributes.position.count, c = new Float32Array(n * 3).fill(0.4), m = new Float32Array(n * 3); for (let i = 0; i < n; i++) { m[i * 3] = 0.8; m[i * 3 + 2] = 1; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aMask', new THREE.BufferAttribute(m, 3)); return g; }
+    // 0 is the full picture. Each step up gives slower machines less to draw. Sharpness goes last, because small units blur first.
+    // 1: smaller shadow map, no grass. 2: shadows redrawn every other frame. 3 to 5: fewer pixels. 4 and 5: no shadows.
     level(n) {
-      if (n === this.lv) return; this.lv = n; this.px = 0; this.quality = n < 2 ? 2048 : 1024; const w = this.world; this.fit(); if (!w) return;
-      const s = w.sun; s.castShadow = n < 4; if (s.shadow.mapSize.x !== this.quality) { s.shadow.mapSize.set(this.quality, this.quality); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } } w.plain = n > 2; w.px = 1e9;
+      if (n === this.lv) return; this.lv = n; this.quality = n < 1 ? 2048 : 1024; const w = this.world; this.fit(); if (!w) return;
+      const s = w.sun; s.castShadow = n < 4; if (s.shadow.mapSize.x !== this.quality) { s.shadow.mapSize.set(this.quality, this.quality); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } } w.plain = n > 0; w.px = 1e9;
     }
-    fit() { const k = [1, 0.85, 0.72, 0.62, 0.55][this.lv || 0]; this.ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2.6e6 / Math.max(1, (this.W || 1) * (this.H || 1)))) * k; } // never more than about 2.6 million pixels
+    fit() { const k = [1, 1, 0.94, 0.82, 0.7, 0.55][this.lv || 0]; this.ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(4.6e6 / Math.max(1, (this.W || 1) * (this.H || 1)))) * k; } // never more than about 4.6 million pixels
     resize(w, h, auto) { if (auto) { this.W = w; this.H = h; this.fit(); } if (w === this.w && h === this.h && this.pr === this.ratio) return; this.w = w; this.h = h; this.pr = this.ratio; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     load(sim, viewer) {
-      if (this.world) this.world.dispose(); this.sim = sim; this.viewer = viewer; this.fx.clear(); this.anim.clear(); this.sel.clear(); this.ghost = null;
-      this.world = new G.World(this.scene, sim, this.quality); this.fx.world = this.world; const lv = this.lv || 0; this.lv = -1; this.level(lv);
+      if (this.world) this.world.dispose(); this.sim = sim; this.viewer = viewer; this.fx.clear(); this.anim.clear(); this.fallen = []; this.sel.clear(); this.ghost = null;
+      this.world = new G.World(this.scene, sim, this.quality, this.r); this.fx.world = this.world; const lv = this.lv || 0; this.lv = -1; this.level(lv);
       const s = sim.map.starts[viewer >= 0 ? viewer : 0]; this.look(s.x, s.y); this.world.syncFog(viewer >= 0 ? sim.players[viewer] : null, 99);
     }
     color(p) { return p < 0 ? NEUTRAL : this.cols[this.sim.players[p].color]; }
@@ -90,8 +85,13 @@
         let x = p.x || 0, y = p.y || 0, z = p.z || 0; o.rotation.set(0, 0, p.rz || 0); o.scale.setScalar(1);
         if (p.turret) { const a = -(s.ta || 0), rc = p.recoil ? (s.recoil || 0) * p.recoil : 0, ox = x - rc; if (p.recoil !== undefined) { x = Math.cos(a) * ox; z = -Math.sin(a) * ox; } o.rotation.y = a; }
         else if (p.recoil) { x -= Math.cos(p.rz) * s.recoil * p.recoil; y -= Math.sin(p.rz) * s.recoil * p.recoil; }
-        if (p.swing) o.rotation.z = Math.sin(s.walk || 0) * 0.75 * p.swing * (s.move || 0);
-        if (p.bob) y += Math.abs(Math.cos(s.walk || 0)) * 0.03 * (s.move || 0);
+        if (p.leg) { // swing from the hip, bend at the knee, or go down on one knee to fire
+          const w = s.walk || 0, mv = s.move || 0, kn = s.kneel || 0, k = p.leg, th = (Math.sin(w) * k * 0.8 * mv + (0.05 + 0.13 * k) * (1 - mv)) * (1 - kn) + (k > 0 ? 1.4 : -0.1) * kn, be = (Math.max(0, Math.cos(w) * k) * 1.25 * mv + 0.12) * (1 - kn) + (k > 0 ? 1.4 : 1.4) * kn;
+          y = 0.36 - kn * 0.17 + Math.abs(Math.cos(w)) * 0.03 * mv; if (p.seg) { x += Math.sin(th) * 0.17; y -= Math.cos(th) * 0.17; } o.rotation.z = p.seg ? th - be : th;
+        } else if (p.up || p.arms) {
+          const mv = s.move || 0, aim = s.aim || 0, lean = 0.2 * mv + 0.07 * aim - (s.recoil || 0) * 0.12; y += Math.abs(Math.cos(s.walk || 0)) * 0.03 * mv - (s.kneel || 0) * 0.17; o.rotation.z = -lean;
+          if (p.arms) { x += Math.sin(lean) * 0.2 - (s.recoil || 0) * 0.03; o.rotation.set(0, p.carry[1] * (1 - aim), p.carry[0] * (1 - aim) + Math.sin((s.walk || 0) * 2) * 0.05 * mv); } else o.rotation.y = Math.sin(s.walk || 0) * 0.12 * mv;
+        }
         if (p.spin) o.rotation.y = s.off ? 0.6 : t * p.spin + (s.seed || 0); if (p.roll) o.rotation.z = -(p.roll > 1 ? t * p.roll : s.walk || 0);
         if (p.sway) o.rotation.y = Math.sin(t * 0.35 + (s.seed || 0)) * 0.9 - 0.5; if (p.nod) o.rotation.z = Math.sin(t * 1.7 + (s.seed || 0)) * 0.2;
         if (p.flag) o.rotation.y = Math.sin(t * 2.3) * 0.25 + 0.5; if (p.tilt) { o.rotation.x = Math.sin(t * 0.9) * 0.4; o.rotation.z = Math.cos(t * 0.7) * 0.4; }
@@ -100,15 +100,16 @@
         o.position.set(x, y, z); o.updateMatrix(); this.M2.multiplyMatrices(base, o.matrix); this.push(p.g, this.M2, s.team, s.hit, s.dmg);
       }
     }
-    base(x, y, z, a, tilt) { // stand on the slope
-      const o = this.o; o.scale.setScalar(1); o.position.set(x, y, z); o.rotation.set(0, -a, 0); o.updateMatrix(); this.M.copy(o.matrix);
+    base(x, y, z, a, tilt, k = 1) { // stand on the slope
+      const o = this.o; o.scale.setScalar(k); o.position.set(x, y, z); o.rotation.set(0, -a, 0); o.updateMatrix(); this.M.copy(o.matrix);
       if (tilt) { const h = 0.4, w = this.world, nx = w.at(x - h, z) - w.at(x + h, z), nz = w.at(x, z - h) - w.at(x, z + h); if (Math.abs(nx) + Math.abs(nz) > 0.01) { const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), new V3(nx, 2 * h, nz).normalize()), y2 = new THREE.Quaternion().setFromEuler(o.rotation); o.quaternion.copy(q.multiply(y2)); o.updateMatrix(); this.M.copy(o.matrix); o.rotation.set(0, 0, 0); } }
       return this.M;
     }
 
     draw(al, dt) {
       const s = this.sim, w = this.world, fx = this.fx; this.t += dt; G.shared.uTime.value = this.t;
-      this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); this.place(); const F = this.focus;
+      // Soldiers are drawn a little larger from far away, so they stay readable.
+      this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); this.place(); this.big = 1.04 + 0.2 * Math.min(1, Math.max(0, (this.dist - 22) / 24)); const F = this.focus;
       w.syncFog(this.viewer >= 0 ? s.players[this.viewer] : null, dt); w.syncOre();
       const near = (x, z, k) => Math.abs(x - F.x) + Math.abs(z - F.z) < F.r * 2 + k, lerp = (a, b) => a + (b - a) * al;
       const live = new Set();
@@ -128,8 +129,9 @@
         const an = this.state(u.id, live), a = u.pa + wrap(u.a - u.pa) * al, ta = u.pt + wrap(u.ta - u.pt) * al, alt = this.alt(u), y = w.at(x, z) + alt + (u.fly ? Math.sin(this.t * 1.8 + u.id) * 0.07 : 0);
         const mv = Math.min(1, u.sp / 0.05), d = hyp(x - (an.x === undefined ? x : an.x), z - (an.z === undefined ? z : an.z)); an.x = x; an.z = z; if (d < 1) an.walk += d * (u.armor === 'inf' ? 9 : 5); an.mv += (mv - an.mv) * Math.min(1, dt * 12);
         if (u.hs === 'dig') { an.walk += dt * 9; if (Math.random() < dt * 14) fx.add({ x: x + Math.cos(a) * 0.8, y: y + 0.15, z: z + Math.sin(a) * 0.8, vx: (Math.random() - 0.5) * 1.2, vy: 1.6, vz: (Math.random() - 0.5) * 1.2, k: 0, c: [1, 0.75, 0.25], s0: 0.13, s1: 0.05, life: 0.45, al: 0.9, g: 6 }); }
-        const bs = this.base(x, y, z, a, !u.fly && u.armor !== 'inf'); if (u.fly) { const lean = Math.min(1, u.sp / 0.2) * 0.2; an.lean = (an.lean || 0) + (lean - (an.lean || 0)) * Math.min(1, dt * 4); bs.multiply(this.M2.makeRotationZ(-an.lean)); }
-        this.model(u.type, bs, { ta: ta - a, team: this.color(u.p), recoil: Math.max(0, 1 - (s.tick + al - (u.shot || -99)) / 7), walk: an.walk, move: an.mv, load: u.cargo / G.data.LOAD, seed: u.id, hit: Math.max(0, 0.3 - (s.tick + al - u.hit) * 0.07), dmg: u.armor !== 'inf' && u.hp < u.max * 0.6 ? 0.6 - u.hp / u.max * 0.6 : 0 });
+        const inf = u.armor === 'inf', since = s.tick + al - (u.shot || -99), md = this.models[u.type]; if (inf) { const k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = (an.kn || 0) + ((md.kneel && since < 50 && u.sp < 0.01 ? 1 : 0) - (an.kn || 0)) * k; }
+        const bs = this.base(x, y, z, a, !u.fly && !inf, inf ? this.big : 1); if (u.fly) { const lean = Math.min(1, u.sp / 0.2) * 0.2; an.lean = (an.lean || 0) + (lean - (an.lean || 0)) * Math.min(1, dt * 4); bs.multiply(this.M2.makeRotationZ(-an.lean)); }
+        this.model(u.type, bs, { ta: ta - a, team: this.color(u.p), recoil: Math.max(0, 1 - (s.tick + al - (u.shot || -99)) / 7), walk: an.walk, move: an.mv, aim: an.aim, kneel: an.kn, load: u.cargo / G.data.LOAD, seed: u.id, hit: Math.max(0, 0.3 - (s.tick + al - u.hit) * 0.07) * (inf ? 0.4 : 0.55), dmg: u.armor !== 'inf' && u.hp < u.max * 0.6 ? 0.6 - u.hp / u.max * 0.6 : 0 });
         an.a += dt; an.b += d;
         if (!u.fly && u.armor !== 'inf') {
           if (an.b > 0.42) { an.b = 0; if (w.map.type[(z | 0) * N + (x | 0)] === 0) { fx.mark(x - Math.cos(a) * 0.3, w.raw(x, z) + 0.02, z - Math.sin(a) * 0.3, (u.r + 0.12) * 1.3, 5, 0.42, 14, a + Math.PI / 2); if (Math.random() < 0.6) fx.add({ x: x - Math.cos(a) * 0.5, y: y + 0.08, z: z - Math.sin(a) * 0.5, vx: 0, vy: 0.25, vz: 0, k: 1, c: this.dust || (this.dust = [0.6, 0.52, 0.4]), s0: 0.25, s1: 0.75, life: 0.8, al: 0.28, vr: 0.4 }); } }
@@ -138,9 +140,22 @@
       }
       if (this.t - (this.lastGc || 0) > 5) { this.lastGc = this.t; for (const k of this.anim.keys()) if (!s.ents.has(k)) this.anim.delete(k); }
       for (const q of s.shots) this.shot(q, al, dt);
-      const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
+      this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts();
-      this.commit(); fx.flush(); this.r.render(this.scene, this.cam);
+      this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd && this.world.sun.shadow.map); this.r.render(this.scene, this.cam);
+    }
+    // Fallen soldiers and burnt-out vehicles stay for a while, then sink. They are only pictures: the battle knows nothing of them.
+    remains(dt, near) {
+      let w = 0; const L = this.fallen, black = this.soot || (this.soot = new THREE.Color(0.16, 0.14, 0.13)), M2 = this.M3 || (this.M3 = new THREE.Matrix4());
+      for (const f of L) {
+        f.t += dt; if (!f.inf && f.t > 0.7 && f.t < f.life - 1.5 && this.sim.units.some(u => !u.dead && !u.fly && Math.abs(u.x - f.x) + Math.abs(u.y - f.z) < 0.9)) f.t = f.life - 1.5; // driven over: it goes under at once, so wrecks never hide the living
+        const life = f.life; if (f.t >= life) continue; L[w++] = f; if (!near(f.x, f.z, 2)) continue;
+        const sink = Math.max(0, f.t - life + (f.inf ? 2.5 : 1.5)) / (f.inf ? 2.5 : 1.5), y = this.world.at(f.x, f.z) - sink * sink * (f.inf ? 0.25 : 0.8);
+        if (f.inf) { const q = f.flat ? 1 : Math.min(1, f.t / 0.45), k = q * q; const m = this.base(f.x, y + 0.07 * k, f.z, f.a, false, this.big); m.multiply(M2.makeRotationZ(f.side * 1.5 * k)); this.model(f.type, m, { team: f.team, walk: f.seed, move: 0.55 * k, aim: 1 - k * 0.6, dmg: 0.25 }); continue; }
+        this.model(f.type, this.base(f.x, y - 0.12, f.z, f.a, true, 0.88), { ta: f.ta, team: black, seed: 0, recoil: 0.4, dmg: 1, off: 1 });
+        f.s += dt; if (f.t < 7 && f.s > 0.13) { f.s = 0; this.fx.smoke(f.x, y + 0.4, f.z, 1, 0.34, 1.7, 0.08, 1); if (f.t < 4) this.fx.fire(f.x + Math.sin(f.t * 9) * 0.2, y + 0.3, f.z, 1, 0.26, 0.45); }
+      }
+      L.length = w;
     }
     state(id, live) { live.add(id); let a = this.anim.get(id); if (!a) this.anim.set(id, a = { walk: 0, mv: 0, a: 0, b: 0, m: 0 }); return a; }
 
@@ -162,6 +177,7 @@
     }
     muzzle(ev) {
       const e = this.sim.get(ev.id), m = this.models[e ? e.type : 'tank'], z = m.muz ? m.muz[(this.mz = (this.mz || 0) + 1) % m.muz.length] : [0.35, 0.42, 0.08], c = Math.cos(ev.a), s = Math.sin(ev.a);
+      if (e && e.armor === 'inf') { const k = this.big || 1, kn = this.anim.get(e.id); return [ev.x + (c * z[0] - s * z[2]) * k, this.world.at(ev.x, ev.y) + (z[1] - (kn && kn.kn || 0) * 0.17) * k, ev.y + (s * z[0] + c * z[2]) * k]; }
       const h = this.world.at(ev.x, ev.y) + (e && e.fly ? this.alt(e) : 0), ox = e && e.type === 'flak' ? -0.24 : 0; return [ev.x + c * (z[0] + ox) - s * z[2], h + z[1], ev.y + s * (z[0] + ox) + c * z[2]];
     }
     shot(q, al, dt) {
@@ -201,8 +217,9 @@
         }
         case 'die': {
           const d = U[e.type], team = this.color(e.p);
-          if (d.armor === 'inf') { fx.smoke(e.x, y + 0.1, e.y, 2, 0.24, 0.6, 0.4, 0.15); fx.mark(e.x, y + 0.02, e.y, 0.6, 4, 0.5, 18, undefined, [1, 0.3, 0.2]); fx.debris(e.x, y + 0.2, e.y, 2, 1.1, team); }
+          if (d.armor === 'inf') { fx.smoke(e.x, y + 0.1, e.y, 2, 0.24, 0.6, 0.4, 0.15); fx.mark(e.x, y + 0.02, e.y, 0.6, 4, 0.5, 18, undefined, [1, 0.3, 0.2]); }
           else fx.blast(e.x, y + (e.fly ? 2 : 0.1), e.y, d.r > 0.5 ? 1.3 : 1, team);
+          if (!e.fly && w.map.type[(e.y | 0) * N + (e.x | 0)] !== G.map.T.WATER) { if (this.fallen.length > 50) this.fallen.shift(); this.fallen.push({ type: e.type, x: e.x, z: e.y, a: e.a, inf: d.armor === 'inf', flat: e.flat, team, life: d.armor === 'inf' ? 6 : w.at(e.x, e.y) !== w.raw(e.x, e.y) ? 3.5 : 6, side: Math.random() < 0.7 ? 1 : -1, seed: Math.random() * 6, ta: (Math.random() - 0.5) * 2.4, t: 0, s: 0 }); }
           break;
         }
         case 'bdie': { const team = this.color(e.p), n = e.w * e.h; fx.blast(e.x, y + 0.3, e.y, 1 + n * 0.13, team); for (let i = 0; i < n; i++) { const X = e.x + (Math.random() - 0.5) * e.w, Z = e.y + (Math.random() - 0.5) * e.h; setTimeout(() => { if (this.world === w) { fx.blast(X, w.raw(X, Z) + 0.15, Z, 0.7 + Math.random() * 0.5, team); } }, 60 + i * 80 + Math.random() * 90); } for (let i = 0; i < n * 2; i++) fx.smoke(e.x + (Math.random() - 0.5) * e.w, y + 0.2, e.y + (Math.random() - 0.5) * e.h, 1, 1.1, 3.2, 0.28, 0.5); fx.mark(e.x, y + 0.03, e.y, Math.max(e.w, e.h) * 1.7, 4, 1, 120); break; }
@@ -223,14 +240,14 @@
 
     // ---------- sidebar pictures, drawn from the real models ----------
     cameos(color, w, h) {
-      const out = {}, S = new THREE.Scene(), old = { fog: G.shared.uFogOn.value }; S.environment = this.scene.environment; G.shared.uFogOn.value = 0; if (!G.shared.uDet.value) return out;
-      const sun = new THREE.DirectionalLight(0xfff0d2, 3.4); sun.position.set(-2, 5, 5); S.add(sun, new THREE.HemisphereLight(0xcfe2f0, 0x6b5f48, 1.3));
+      const out = {}, S = new THREE.Scene(), old = { fog: G.shared.uFogOn.value }; G.shared.uFogOn.value = 0; if (!G.shared.uDet.value) return out;
+      const sun = new THREE.DirectionalLight(0xfff0d2, 3.4); sun.position.set(-2, 5, 5); S.add(sun, new THREE.HemisphereLight(0xcfe2f0, 0x6b5f48, 2));
       const cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 50), ratio = this.r.getPixelRatio(), size = new THREE.Vector2(); this.r.getSize(size); this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor(0, 0);
       const team = this.cols[color], c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
       const keep = this.push, hidden = this.world; this.t = 0.4;
       for (const k in this.models) {
         const list = []; this.push = (g, M, tm) => { const G2 = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color', 'aMask']) G2.setAttribute(a, g.attributes[a]); G2.setAttribute('iTeam', new THREE.InstancedBufferAttribute(new Float32Array([tm.r, tm.g, tm.b]), 3)); G2.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(2), 2)); const m = new THREE.InstancedMesh(G2, this.mat, 1); m.setMatrixAt(0, M); m.frustumCulled = false; S.add(m); list.push(m); };
-        const u = U[k], a = u ? 0.35 : 0; this.model(k, new THREE.Matrix4().makeRotationY(u ? -0.15 : 0), { ta: a ? -0.5 : 0.4, team, walk: 0.8, move: u && u.armor === 'inf' ? 0.5 : 0, load: 1, seed: 1, missile: 1, recoil: 0 });
+        const u = U[k], a = u ? 0.35 : 0; this.model(k, new THREE.Matrix4().makeRotationY(u ? -0.15 : 0), { ta: a ? -0.5 : 0.4, team, walk: 0.8, move: 0, aim: 1, load: 1, seed: 1, missile: 1, recoil: 0 });
         const box = new THREE.Box3(); for (const m of list) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox.clone(), M = new THREE.Matrix4(); m.getMatrixAt(0, M); box.union(b.applyMatrix4(M)); }
         box.min.y = Math.max(box.min.y, 0); const ce = box.getCenter(new V3()), r = box.getSize(new V3()).length() / 2, d = r / Math.tan(12 * Math.PI / 180) * (u ? 0.92 : 0.86);
         cam.position.set(ce.x + d * 0.6, ce.y + d * 0.5, ce.z + d * 0.62); cam.lookAt(ce); this.r.clear(); this.r.render(S, cam); x.clearRect(0, 0, w, h); x.drawImage(this.r.domElement, 0, 0, w, h); out[k] = c.toDataURL('image/png'); for (const m of list) { S.remove(m); m.geometry.dispose(); }

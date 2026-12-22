@@ -161,7 +161,7 @@
       if (c < 0) return;
       const slots = [], seen = new Set([c]), qu = [c];
       const inf = gr.filter(u => u.armor === 'inf'), veh = gr.filter(u => u.armor !== 'inf');
-      const need = veh.length + Math.ceil(inf.length / 3);
+      const need = veh.length * 2 + Math.ceil(inf.length / 2) + 1, odd = (c % N + (c / N | 0)) & 1; // vehicles take every other square, like a chessboard, and infantry stand two to a square around them
       for (let h = 0; h < qu.length && slots.length < need; h++) {
         const i = qu[h], cx = i % N, cy = (i / N) | 0;
         slots.push(i);
@@ -171,7 +171,8 @@
         }
       }
       const fx = (c % N) + 0.5, fy = ((c / N) | 0) + 0.5;
-      const take = (list, per) => {
+      const vs = slots.filter(i => ((i % N + (i / N | 0)) & 1) === odd).slice(0, veh.length); if (vs.length) { const last = slots.indexOf(vs[vs.length - 1]); slots.splice(0, last + 1); }
+      const take = (list, per, slots) => {
         const left = list.slice();
         while (left.length) {
           const s = slots.length ? slots.shift() : c, sx = (s % N) + 0.5, sy = ((s / N) | 0) + 0.5;
@@ -179,12 +180,12 @@
             let bi = 0, bd = INF;
             for (let i = 0; i < left.length; i++) { const d = hyp(left[i].x - sx, left[i].y - sy); if (d < bd) { bd = d; bi = i; } }
             const u = left.splice(bi, 1)[0];
-            const ox = per > 1 ? [-0.25, 0.25, 0][k] : 0, oy = per > 1 ? [-0.2, -0.2, 0.25][k] : 0;
+            const ox = per > 1 ? [-0.25, 0.25][k] : 0, oy = ox;
             this.order(u, { t, x: sx + ox, y: sy + oy, fx, fy });
           }
         }
       };
-      take(veh, 1); take(inf, 3);
+      take(veh, 1, vs); take(inf, 2, slots);
     }
 
     // ---------- terrain and paths ----------
@@ -367,11 +368,14 @@
     }
     shift(u, dx, dy) {
       if (u.fly) { u.x = Math.min(N - 0.5, Math.max(0.5, u.x + dx)); u.y = Math.min(N - 0.5, Math.max(0.5, u.y + dy)); return; }
-      const free = u.out || !this.passAt(u.x, u.y);
+      const free = u.out || !this.passAt(u.x, u.y), px = u.x, py = u.y;
       const m = 0.2, ok = (x, y) => x > 0.3 && y > 0.3 && x < N - 0.3 && y < N - 0.3 && (free || this.passAt(x, y));
       if (ok(u.x + dx + Math.sign(dx) * m, u.y) && ok(u.x + dx, u.y)) u.x += dx;
       if (ok(u.x, u.y + dy + Math.sign(dy) * m) && ok(u.x, u.y + dy)) u.y += dy;
-      this.deck(u, u.r, 0.4);
+      this.deck(u, u.r, 0.4); if (this.beside(u.x, u.y, u.r) && !this.beside(px, py, u.r)) { u.x = px; u.y = py; } // a crowd can't shove anyone in from the side of a bridge
+    }
+    beside(x, y, r) {
+      for (const b of this.map.bridges) { const dx = x - b.x, dy = y - b.y; if (Math.abs(dx - dy) * Math.SQRT1_2 < b.len / 2 - 1.2) { const c = Math.abs(dx + dy) * Math.SQRT1_2; if (c > b.w / 2 - 0.17 - r && c < b.w / 2 + 1.2) return true; } } return false;
     }
 
     hash() {
@@ -383,19 +387,19 @@
       const L = this.units;
       for (let i = 0; i < L.length; i++) {
         const a = L[i]; if (a.dead || a.ghost || a.out) continue;
-        const cx = a.x | 0, cy = a.y | 0;
-        for (let y = Math.max(0, cy - 1); y <= Math.min(N - 1, cy + 1); y++) for (let x = Math.max(0, cx - 1); x <= Math.min(N - 1, cx + 1); x++) {
+        const cx = a.x | 0, cy = a.y | 0, k = a.armor === 'inf' ? 1 : 2; // two vehicles can touch from two cells apart
+        for (let y = Math.max(0, cy - k); y <= Math.min(N - 1, cy + k); y++) for (let x = Math.max(0, cx - k); x <= Math.min(N - 1, cx + k); x++) {
           for (let j = this.head[y * N + x]; j >= 0; j = this.next[j]) {
             if (j <= i) continue;
             const b = L[j]; if (b.dead || b.ghost || b.out || !a.fly !== !b.fly) continue;
-            let dx = b.x - a.x, dy = b.y - a.y; const r = a.r + b.r, d2 = dx * dx + dy * dy;
+            let dx = b.x - a.x, dy = b.y - a.y; const touch = a.r + b.r, r = touch + (a.armor === 'inf' && b.armor === 'inf' ? 0.2 : 0.15), d2 = dx * dx + dy * dy; // keep some ground between neighbours, so a crowd still reads as separate units
             if (d2 >= r * r) continue;
-            if (a.p !== b.p) {
+            if (a.p !== b.p && d2 < touch * touch) {
               if (a.crush && b.armor === 'inf' && a.sp > 0.02) { this.squash(b, a); continue; }
               if (b.crush && a.armor === 'inf' && b.sp > 0.02) { this.squash(a, b); break; }
             }
             let d = Math.sqrt(d2); if (d < 0.001) { dx = 0.01 * ((a.id % 3) - 1) + 0.005; dy = 0.01; d = hyp(dx, dy); }
-            const push = Math.min(0.09, (r - d) * 0.45);
+            const push = Math.min(0.12, (r - d) * 0.5);
             let wa = 0.5; if (a.goal && !b.goal) wa = 0.25; else if (b.goal && !a.goal) wa = 0.75;
             if (a.armor === 'inf' && b.armor !== 'inf') wa = 0.95; else if (b.armor === 'inf' && a.armor !== 'inf') wa = 0.05;
             // slide past each other rather than meeting head-on
