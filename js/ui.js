@@ -293,7 +293,7 @@
     if (!live()) return; const unit = () => view.dist * 2 * Math.tan(view.cam.fov * Math.PI / 360) / view.h;
     if (e.pointerType === 'touch') {
       const t = touches.get(e.pointerId); if (!t) return; const dx = e.clientX - t.x, dy = e.clientY - t.y; t.x = e.clientX; t.y = e.clientY; mouse.x = t.x; mouse.y = t.y; if (hyp(t.x - t.sx, t.y - t.sy) > 9) t.moved = true;
-      if (touches.size === 2) { const [a, b] = [...touches.values()], d = hyp(a.x - b.x, a.y - b.y); if (pinch) view.tdist = Math.min(46, Math.max(13, view.tdist * pinch / d)); pinch = d; a.moved = b.moved = true; return; }
+      if (touches.size === 2) { const [a, b] = [...touches.values()], d = hyp(a.x - b.x, a.y - b.y); if (pinch) view.tdist = Math.min(G.View.MAX, Math.max(G.View.MIN, view.tdist * pinch / d)); pinch = d; a.moved = b.moved = true; return; }
       if (!t.moved) return; if (act && act.t === 'box') { mouse.drag = { x: t.sx, y: t.sy, b: 0 }; return; } if (act && act.t === 'place') return; const k = unit(); view.pan(-dx * k, -dy * k / Math.sin(view.pitch)); return;
     }
     if (mouse.drag && mouse.drag.b === 1) { const k = unit(); view.pan((mouse.drag.x - e.clientX) * k, (mouse.drag.y - e.clientY) * k / Math.sin(view.pitch)); mouse.drag.x = e.clientX; mouse.drag.y = e.clientY; }
@@ -305,7 +305,7 @@
   });
   cv.addEventListener('pointercancel', e => { touches.delete(e.pointerId); mouse.drag = null; });
   function tap(x, y) { const e = view.pick(x, y), n = performance.now(), dbl = n - lastTap < 350; lastTap = n; if (act || !army().length || (e && e.p === ME && meaning(e) === 'move')) { leftClick(x, y, false, dbl); if (!e && !act && !army().length) { sel.clear(); info(); } } else order(view.ground(x, y), e); }
-  addEventListener('wheel', e => { if (!live() || e.target !== cv) return; view.tdist = Math.min(46, Math.max(13, view.tdist * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0016 + 0.03)))); }, { passive: true });
+  addEventListener('wheel', e => { if (!live() || e.target !== cv) return; view.tdist = Math.min(G.View.MAX, Math.max(G.View.MIN, view.tdist * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0016 + 0.03)))); }, { passive: true });
 
   addEventListener('keydown', e => {
     if (mode !== 'play' && mode !== 'look' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return; const k = e.key.toLowerCase(), code = e.code; if (/^arrow/.test(k)) { keys[k] = true; e.preventDefault(); return; } if (mode === 'look') { if (k === 'escape') G.editor.back(); return; }

@@ -27,6 +27,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Online, every order goes out through `cmd()` in `ui.js` and comes back in a numbered turn. Never change the Sim from the page in any other way, never assume the human is player 0 (use `ME`), and check anything the other player sends (`clean` in `js/net.js`).
 - Never let graphics settings affect the simulation.
 - Drawing cost: scenery is drawn only near the camera (`World.cull`) and the ground in 64 squares. The ground covers most pixels, so its colour is mixed once at load into one picture (`World.bake`) and only read back each frame: add ground detail to the bake, not to the per-frame shader. Materials are Phong and Lambert, not Standard, for the same reason.
+- Close-up detail (`View.near`) is only for camera distances under `CLOSE` in `view.js`, so it costs nothing at normal zoom. `G.models.hi(type)` runs the same recipe with `HI` set for a finer model, made the first time it is seen. `World.grass` lays blades on screen only, `World.finer` swaps in leafier trees, and `uGrit` turns on surface bumps. Put new close-up detail behind the same switch.
 - `View.level(0..5)` steps detail down when frames are slow and back up when they are smooth. Lower sharpness last: small units blur first.
 - Soldiers are posed in `View.model` (legs, aim, kneel). Wrecks and fallen soldiers (`View.remains`) are pictures only and must never reach the simulation.
 - Vehicles are drab with the player's colour on top surfaces, so sides can be told apart from above.

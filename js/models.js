@@ -8,6 +8,9 @@
     drab: 0x7a775c, drab2: 0x605e47, trouser: 0x736950, web: 0x565640, glove: 0x3a3128,
   };
 
+  // The close-up versions of the models come from the same recipes with HI set: rounder shapes, rivets, faces, fingers.
+  let HI = 0;
+  const RIVETED = new Set([0x7a775c, 0x605e47, 0x7f8a8c, 0x3c4245, 0x8fa3a6, 0x66777b]); // painted or bare metal
   class Part {
     constructor() { this.p = []; this.n = []; this.c = []; this.m = []; }
     // o: {t: team colour 0..1, g: glow 0..1, rx, ry, rz}
@@ -28,25 +31,30 @@
       if (b < 0.008) g = new THREE.BoxGeometry(w, h, d);
       else {
         const s = new THREE.Shape(), a = w / 2 - b, e = h / 2 - b; s.moveTo(-a, -e); s.lineTo(a, -e); s.lineTo(a, e); s.lineTo(-a, e);
-        g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1, steps: 1 }); g.translate(0, 0, -(d / 2 - b));
+        g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: HI ? 2 : 1, steps: 1 }); g.translate(0, 0, -(d / 2 - b));
+      }
+      if (HI && RIVETED.has(col) && !o.rx && !o.ry && !o.rz && b > 0.008 && w > 0.18 && d > 0.09 && h > 0.03) { // rivets round the top edge
+        const nx = Math.max(1, Math.round((w - 0.05) / 0.11)), nz = Math.max(1, Math.round((d - 0.05) / 0.11)), R = Math.min(0.011, d * 0.07), put = (X, Z) => this.add(new THREE.ConeGeometry(R * 1.15, R * 1.1, 5, 1, true), X, y + h + R * 0.5, Z, new THREE.Color(col).multiplyScalar(1.25));
+        for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) put(x - w / 2 + b + 0.012 + i * (w - 2 * b - 0.024) / nx, z + s * (d / 2 - b - 0.01));
+        for (let i = 1; i < nz; i++) for (const s of [-1, 1]) put(x + s * (w / 2 - b - 0.01), z - d / 2 + b + i * (d - 2 * b) / nz);
       }
       return this.add(g, x, y + h / 2, z, col, Object.assign({ edge: 1 }, o));
     }
     // side silhouette [[x,y],...] pulled out to a width along z
     prof(pts, z, w, col, o = {}) {
       const b = o.b === undefined ? 0.03 : o.b, s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
-      const g = new THREE.ExtrudeGeometry(s, { depth: w - 2 * b, bevelEnabled: b > 0, bevelSize: b, bevelOffset: -b, bevelThickness: b, bevelSegments: 1, steps: 1, curveSegments: 6 });
+      const g = new THREE.ExtrudeGeometry(s, { depth: w - 2 * b, bevelEnabled: b > 0, bevelSize: b, bevelOffset: -b, bevelThickness: b, bevelSegments: HI ? 2 : 1, steps: 1, curveSegments: 6 });
       g.translate(0, 0, -(w / 2 - b)); return this.add(g, o.x || 0, o.y || 0, z, col, Object.assign({ edge: 1 }, o));
     }
     cyl(x, y, z, r1, r2, h, col, o = {}) { // y axis, bottom at y; ax:'x'|'z' lays it down, centred
-      const g = new THREE.CylinderGeometry(r2, r1, h, o.s || 12, 1, !!o.open);
+      const g = new THREE.CylinderGeometry(r2, r1, h, HI && !o.ry && !(o.s < 5) ? Math.ceil((o.s || 12) * 1.6) : o.s || 12, 1, !!o.open);
       if (o.ax === 'x') g.rotateZ(-Math.PI / 2); else if (o.ax === 'z') g.rotateX(Math.PI / 2); else g.translate(0, h / 2, 0);
       return this.add(g, x, y, z, col, o);
     }
-    sph(x, y, z, r, col, o = {}) { return this.add(new THREE.SphereGeometry(r, o.s || 12, o.v || 8, 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI), x, y, z, col, o); }
-    ring(x, y, z, r, t, col, o = {}) { const g = new THREE.TorusGeometry(r, t, 6, o.s || 18); g.rotateX(Math.PI / 2); return this.add(g, x, y, z, col, o); }
+    sph(x, y, z, r, col, o = {}) { return this.add(new THREE.SphereGeometry(r, Math.ceil((o.s || 12) * (HI ? 1.6 : 1)), Math.ceil((o.v || 8) * (HI ? 1.5 : 1)), 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI), x, y, z, col, o); }
+    ring(x, y, z, r, t, col, o = {}) { const g = new THREE.TorusGeometry(r, t, HI ? 10 : 6, (o.s || 18) * (HI ? 2 : 1)); g.rotateX(Math.PI / 2); return this.add(g, x, y, z, col, o); }
     bar(a, b, r1, r2, col, o = {}) { // a rod from point a to point b
-      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), g = new THREE.CylinderGeometry(r2, r1, l, o.s || 6, 1); g.translate(0, l / 2, 0);
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), g = new THREE.CylinderGeometry(r2, r1, l, HI && !(o.s < 5) ? (o.s || 6) * 2 : o.s || 6, 1); g.translate(0, l / 2, 0);
       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return this.add(g, a[0], a[1], a[2], col, o);
     }
     each(list, f) { list.forEach(v => f(this, v)); return this; }
@@ -94,18 +102,25 @@
   const HIP = 0.36, SEG = 0.17;
   function soldier(torso, arms, o = {}) {
     const thigh = () => P().bar([0, 0.02, 0], [0, -SEG, 0], 0.058, 0.043, C.trouser, { s: 7 }).box(0.03, -SEG - 0.03, 0, 0.045, 0.06, 0.07, C.web, { b: 0 }).done();
-    const shin = () => P().bar([0, 0.01, 0], [0, -0.1, 0], 0.045, 0.036, C.trouser, { s: 7 }).box(0, -0.15, 0, 0.082, 0.09, 0.076, C.black, { b: 0.01 }).box(0.025, -SEG - 0.02, 0, 0.15, 0.055, 0.085, C.black, { b: 0.012 }).done();
+    const shin = () => P().bar([0, 0.01, 0], [0, -0.1, 0], 0.045, 0.036, C.trouser, { s: 7 }).box(0, -0.15, 0, 0.082, 0.09, 0.076, C.black, { b: 0.01 }).box(0.025, -SEG - 0.02, 0, 0.15, 0.055, 0.085, C.black, { b: 0.012 }).each(HI ? [0, 1, 2, 3] : [], (p, i) => p.bar([0.043 + (i > 1 ? 0 : 0.012 - i * 0.012), -0.145 + i * 0.022, -0.026], [0.043 + (i > 1 ? 0 : 0.012 - i * 0.012), -0.145 + i * 0.022, 0.026], 0.0035, 0.0035, C.sand, { s: 4 })).each(HI ? [-0.03, 0, 0.03, 0.06, 0.085] : [], (p, x) => p.box(x, -SEG - 0.027, 0, 0.014, 0.012, 0.088, 0x15130f, { b: 0 })).done();
     const T = thigh(), S = shin(), leg = (g, k, seg) => ({ g, y: seg ? HIP - SEG : HIP, z: k * 0.057, leg: k, seg });
     return def([leg(T, -1, 0), leg(S, -1, 1), leg(T.clone(), 1, 0), leg(S.clone(), 1, 1), { g: torso.done(), y: HIP, up: 1 }, { g: arms.done(), y: HIP + 0.2, arms: 1, carry: o.carry || [-0.5, 0.75] }], 0.82, Object.assign({ inf: 1 }, o));
   }
   function body(coat, k, helm, hk) { // coat and helmet colours, each with how much team colour it takes
-    return P().box(0, -0.05, 0, 0.13, 0.09, 0.185, C.trouser, { b: 0.02 }).box(0, 0.03, 0, 0.145, 0.045, 0.2, C.web, { b: 0 })
+    const near = p => { // what only shows close up: a face, a chin strap, pockets, buttons and pouches
+      if (!HI) return p; const dk = c => new THREE.Color(c).multiplyScalar(0.72);
+      for (const s of [-1, 1]) p.sph(0.061, 0.3, s * 0.022, 0.0085, C.white, { s: 5, v: 4 }).sph(0.0685, 0.3, s * 0.0225, 0.0042, 0x1d1712, { s: 4, v: 3 }).box(0.064, 0.309, s * 0.023, 0.008, 0.005, 0.02, 0x4a3020, { b: 0 }).sph(0.006, 0.293, s * 0.062, 0.013, C.skin, { s: 4, v: 3 })
+        .bar([0.012, 0.31, s * 0.071], [0.05, 0.247, s * 0.02], 0.0045, 0.0045, C.web, { s: 5 }).box(0.082, 0.14, s * 0.052, 0.022, 0.05, 0.055, coat, { t: k, b: 0.006 }).box(0.0935, 0.178, s * 0.052, 0.006, 0.016, 0.058, dk(coat), { t: k, b: 0 }).box(0, 0.0, s * 0.108, 0.075, 0.055, 0.03, C.web, { b: 0.007 }).box(0, 0.043, s * 0.11, 0.078, 0.014, 0.033, C.drab2, { b: 0 }).bar([0.075, 0.05, s * 0.06], [0.05, 0.232, s * 0.07], 0.009, 0.009, C.web, { s: 5 });
+      p.bar([0.066, 0.297, 0], [0.077, 0.281, 0], 0.005, 0.009, C.skin, { s: 5 }).box(0.0655, 0.263, 0, 0.006, 0.0045, 0.026, 0x8a4f3c, { b: 0 }).sph(0.05, 0.252, 0, 0.018, C.skin, { s: 5, v: 4 }).box(0.076, 0.032, 0, 0.012, 0.036, 0.042, C.brass, { b: 0.004 }).ring(0, 0.236, 0, 0.05, 0.012, dk(coat), { t: k, s: 9 });
+      return p.each([0.075, 0.115, 0.155, 0.195], (q, y) => q.sph(0.088 - Math.abs(y - 0.15) * 0.25, y, 0, 0.0055, C.brass, { s: 4, v: 3 }));
+    };
+    return near(P()).box(0, -0.05, 0, 0.13, 0.09, 0.185, C.trouser, { b: 0.02 }).box(0, 0.03, 0, 0.145, 0.045, 0.2, C.web, { b: 0 })
       .prof([[-0.07, 0.05], [0.065, 0.05], [0.09, 0.15], [0.06, 0.235], [-0.055, 0.235], [-0.08, 0.15]], 0, 0.21, coat, { t: k, b: 0.03 })
       .each([-1, 1], (p, z) => p.sph(0, 0.2, z * 0.115, 0.056, coat, { t: k, s: 8, v: 5 }))
       .cyl(0, 0.22, 0, 0.036, 0.036, 0.05, C.skin, { s: 6 }).sph(0.008, 0.3, 0, 0.062, C.skin, { s: 8, v: 6 })
       .add(new THREE.SphereGeometry(0.084, 10, 5, 0, 6.29, 0, 1.65), -0.004, 0.312, 0, helm, { t: hk }).cyl(0.004, 0.298, 0, 0.096, 0.086, 0.018, helm, { s: 10, t: hk });
   }
-  const sleeve = (p, a, b, c, coat, k) => p.bar(a, b, 0.043, 0.036, coat, { t: k }).bar(b, c, 0.036, 0.028, coat, { t: k }).sph(c[0], c[1], c[2], 0.032, C.glove, { s: 6, v: 4 });
+  const sleeve = (p, a, b, c, coat, k) => p.bar(a, b, 0.043, 0.036, coat, { t: k }).bar(b, c, 0.036, 0.028, coat, { t: k }).sph(c[0], c[1], c[2], 0.032, C.glove, { s: 6, v: 4 }).each(HI ? [0, 1, 2, 3] : [], (q, i) => q.bar([c[0] - 0.018 + i * 0.013, c[1] + 0.016, c[2] + 0.018], [c[0] - 0.012 + i * 0.013, c[1] + 0.024, c[2] - 0.022], 0.0085, 0.007, C.glove, { s: 5 })).each(HI ? [0.82] : [], (q, t) => q.cyl(b[0] + (c[0] - b[0]) * t, b[1] + (c[1] - b[1]) * t - 0.008, b[2] + (c[2] - b[2]) * t, 0.034, 0.034, 0.014, coat, { t: k }));
 
   const make = {
     // ---- infantry ----
@@ -292,10 +307,10 @@
     const p = P(); for (const [a, b, c, n, col] of tris) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([...n, ...n, ...n], 3)); p.add(g, 0, 0, 0, col); } return p;
   }
   const tint = (c, k) => new THREE.Color(c).multiplyScalar(k);
-  function pine(snow) {
-    const r = G.map.rng(snow ? 21 : 20), L = [], base = snow ? 0x54776a : 0x35603a, T = 5, K = 9;
+  function pine(snow, near) { // near: the leafier close-up version
+    const r = G.map.rng(snow ? 21 : 20), L = [], base = snow ? 0x54776a : 0x35603a, T = near ? 11 : 5, K = near ? 17 : 9;
     for (let t = 0; t < T; t++) {
-      const f = t / (T - 1), R = 0.46 - f * 0.32, y0 = 0.16 + f * 0.72, y1 = y0 + 0.42 - f * 0.06, off = t * 0.35;
+      const f = t / (T - 1), R = 0.46 - f * 0.32, y0 = 0.16 + f * 0.72, y1 = y0 + (near ? 0.27 : 0.42) - f * 0.06, off = t * 0.35;
       for (let i = 0; i < K; i++) { // each skirt is a ring of drooping boughs
         const a0 = off + (i - 0.62) / K * 6.283, a1 = off + (i + 0.62) / K * 6.283, a = (a0 + a1) / 2, q = R * (0.85 + r() * 0.35), m = q * 0.52, n = new THREE.Vector3(Math.cos(a), 0.75, Math.sin(a)).normalize().toArray(), k = 0.72 + f * 0.45 + r() * 0.22;
         const tip = [Math.cos(a) * q, y0 - 0.03 - r() * 0.05, Math.sin(a) * q], top = [0, y1, 0], l = [Math.cos(a0) * m, y0 + 0.1, Math.sin(a0) * m], e = [Math.cos(a1) * m, y0 + 0.1, Math.sin(a1) * m];
@@ -304,10 +319,10 @@
     }
     return loose(L).cyl(0, 0, 0, 0.055, 0.035, 0.4, 0x4d3826, { s: 5 }).done(true);
   }
-  function leafy(a, b) {
+  function leafy(a, b, near) {
     const r = G.map.rng(a & 1023), L = [], blobs = [[0, 0.74, 0, 0.32, a], [0.21, 0.6, 0.12, 0.23, b], [-0.2, 0.62, 0.1, 0.24, a], [0.02, 0.6, -0.21, 0.25, b], [0.05, 0.96, 0.02, 0.22, b]];
-    for (const [x, y, z, R, c] of blobs) { const n = Math.round(R * 125); for (let i = 0; i < n; i++) {
-      const v = 1 - (i + 0.5) / n * 1.7, h = Math.sqrt(Math.max(0, 1 - v * v)), t = i * 2.4 + r(), d = new THREE.Vector3(Math.cos(t) * h, v, Math.sin(t) * h), u = new THREE.Vector3(-d.z, 0.3 * (r() - 0.5), d.x).normalize(), w = new THREE.Vector3().crossVectors(d, u), o = d.clone().multiplyScalar(R * (0.92 + r() * 0.2)).add(new THREE.Vector3(x, y, z)), s = 0.1 + r() * 0.06, g = r() * 6.3;
+    for (const [x, y, z, R, c] of blobs) { const n = Math.round(R * (near ? 620 : 125)); for (let i = 0; i < n; i++) {
+      const v = 1 - (i + 0.5) / n * 1.7, h = Math.sqrt(Math.max(0, 1 - v * v)), t = i * 2.4 + r(), d = new THREE.Vector3(Math.cos(t) * h, v, Math.sin(t) * h), u = new THREE.Vector3(-d.z, 0.3 * (r() - 0.5), d.x).normalize(), w = new THREE.Vector3().crossVectors(d, u), o = d.clone().multiplyScalar(R * (0.92 + r() * 0.2)).add(new THREE.Vector3(x, y, z)), s = (0.1 + r() * 0.06) * (near ? 0.46 : 1), g = r() * 6.3;
       const at = k => { const e = g + k * 2.094; return o.clone().addScaledVector(u, Math.cos(e) * s).addScaledVector(w, Math.sin(e) * s).addScaledVector(d, -0.035 + r() * 0.05).toArray(); }, A = at(0), B = at(1), C = at(2), cr = new THREE.Vector3().subVectors(new THREE.Vector3(...B), new THREE.Vector3(...A)).cross(new THREE.Vector3().subVectors(new THREE.Vector3(...C), new THREE.Vector3(...A)));
       const nn = d.clone().multiplyScalar(0.75).add(new THREE.Vector3(x, (y - 0.6) * 1.2 + 0.25, z)).normalize().toArray(), col = tint(c, (0.7 + r() * 0.5) * (0.72 + 0.5 * Math.min(1, Math.max(0, (o.y - 0.4) / 0.7)))); L.push(cr.dot(d) > 0 ? [A, B, C, nn, col] : [A, C, B, nn, col]);
     } }
@@ -353,5 +368,12 @@
   const missile = () => P().cyl(0, 0, 0, 0.045, 0.045, 0.3, C.cream, { ax: 'x', s: 8 }).cyl(0.19, 0, 0, 0.045, 0.005, 0.1, C.red, { ax: 'x', s: 8 }).box(-0.13, -0.09, 0, 0.09, 0.18, 0.012, C.dark, { b: 0 }).box(-0.13, -0.006, 0, 0.09, 0.012, 0.18, C.dark, { b: 0 }).done();
   const nuke = () => P().cyl(0, -0.55, 0, 0.24, 0.24, 1.0, C.cream, { s: 14 }).cyl(0, 0.45, 0, 0.24, 0.02, 0.55, C.red, { s: 14 }).box(0, -0.6, 0, 0.72, 0.3, 0.03, C.dark, { b: 0 }).box(0, -0.6, 0, 0.03, 0.3, 0.72, C.dark, { b: 0 }).done();
 
-  G.models = { make, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  // A tuft of grass blades, seen only close up. Normals point up, so it is lit like the ground it stands on.
+  function blades(n) {
+    const r = G.map.rng(77), p = [], h = []; for (let i = 0; i < n; i++) { const a = r() * 6.283, x = (r() - 0.5) * 0.3, z = (r() - 0.5) * 0.3, H = 0.07 + r() * 0.12, W = 0.006 + r() * 0.006, lx = Math.cos(a), lz = Math.sin(a), b = H * (0.3 + r() * 0.5), mx = x + lx * b * 0.35, mz = z + lz * b * 0.35, wx = -lz * W, wz = lx * W;
+      p.push(x - wx, -0.01, z - wz, x + wx, -0.01, z + wz, mx + wx * 0.8, H * 0.6, mz + wz * 0.8, x - wx, -0.01, z - wz, mx + wx * 0.8, H * 0.6, mz + wz * 0.8, mx - wx * 0.8, H * 0.6, mz - wz * 0.8, mx - wx * 0.8, H * 0.6, mz - wz * 0.8, mx + wx * 0.8, H * 0.6, mz + wz * 0.8, x + lx * b, H, z + lz * b); const v = r(); for (const q of [0, 0, 0.6, 0, 0.6, 0.6, 0.6, 0.6, 1]) h.push(q, v); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aTip', new THREE.Float32BufferAttribute(h, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); return g;
+  }
+  const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
+  G.models = { make, hi, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});
