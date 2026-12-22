@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Iron Meridian</title>
+<meta name="claude:search" content="Iron Meridian is a single-player real-time strategy war game in 3D, seen from above. You build a base, harvest ore, train infantry, tanks and gunships and fight a computer opponent across three maps. It looks like bright painted toy armour on a sunlit battlefield, with a command sidebar and minimap. In the vein of classic 1990s and 2000s base-building RTS games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Saira+Stencil+One&display=swap">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body class="menu">
+<canvas id="view"></canvas>
+<canvas id="over"></canvas>
+
+<div id="msgs" aria-live="polite"></div>
+<div id="tip" hidden></div>
+<section id="info" hidden></section>
+
+<aside id="side">
+  <header><b id="cash">0</b><button id="btn-menu" title="Pause (Esc)">Menu</button></header>
+  <div id="radar"><canvas id="mini"></canvas><p id="static">Build a radar station to see the map</p></div>
+  <div id="pow" title="Power"><i></i><span></span></div>
+  <nav id="tabs" role="tablist"></nav>
+  <div id="grid"></div>
+  <button id="super" hidden></button>
+  <footer><button id="btn-fix" title="Repair buildings (R)">Repair</button><button id="btn-sell" title="Sell buildings (X)">Sell</button></footer>
+</aside>
+
+<main id="title">
+  <div class="poster">
+    <h1>Iron Meridian</h1>
+    <p class="lead">Build a base, strip the valley of ore and flatten the other side.</p>
+    <div id="resume" hidden><button id="btn-resume" class="go alt">Resume last battle</button><small></small></div>
+    <h2>Battlefield</h2><div id="maps"></div>
+    <h2>Opponent</h2><div id="diffs" class="seg"></div>
+    <h2>Your colour</h2><div id="cols"></div>
+    <button id="btn-go" class="go">Start battle</button>
+    <details><summary>How to play</summary>
+      <ul>
+        <li><b>Economy.</b> Harvesters bring ore to your refinery by themselves. More harvesters, more tanks. Send an engineer into an oil derrick for extra income.</li>
+        <li><b>Building.</b> Pick an item in the sidebar, wait for it to say Ready, click it again and place it near your base. Right-click cancels.</li>
+        <li><b>Power.</b> If you use more than you make, production slows and arc towers and radar shut down.</li>
+        <li><b>Units.</b> Drag a box to select, right-click to move or attack. Tanks crush infantry, rockets beat tanks and gunships, machine guns beat infantry.</li>
+        <li><b>Winning.</b> Destroy every enemy building.</li>
+      </ul>
+      <table id="keys"></table>
+    </details>
+  </div>
+</main>
+
+<div id="load" hidden><p>Restoring your battle</p><div><i></i></div></div>
+
+<dialog id="pause">
+  <h2>Paused</h2>
+  <div class="opts" id="opts"></div>
+  <div class="row"><button id="p-go" class="go">Continue</button><button id="p-full">Full screen</button><button id="p-quit">Main menu</button></div>
+  <p class="note">Your battle saves itself in this browser every few seconds.</p>
+</dialog>
+<dialog id="end"><h2></h2><p></p><table></table><div class="row"><button id="e-again" class="go">Play again</button><button id="e-menu">Main menu</button></div></dialog>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/map.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/models.js"></script>
+<script src="js/world.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/view.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

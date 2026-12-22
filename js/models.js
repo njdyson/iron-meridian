@@ -4,7 +4,7 @@
 (function (G) {
   const C = {
     steel: 0x7f8a8c, dark: 0x3c4245, black: 0x1e2122, olive: 0x7d8060, conc: 0xb4ad9c, conc2: 0x8f897b, cream: 0xe4d9bd,
-    rust: 0x8d5a3b, brass: 0xc39a4a, wood: 0x7a5a3a, glass: 0x3a6470, skin: 0xd9a47c, white: 0xf0ece0, red: 0xc23a26, sand: 0xb39d70, team: 0xffffff,
+    rust: 0x8d5a3b, brass: 0xc39a4a, wood: 0x7a5a3a, glass: 0x3a6470, skin: 0xd9a47c, white: 0xf0ece0, red: 0xc23a26, sand: 0xb39d70, team: 0xdcdcdc,
   };
 
   class Part {
@@ -66,20 +66,20 @@
     return p;
   }
   function wheels(p, xs, z, r) { for (const x of xs) for (const s of [-1, 1]) { p.cyl(x, r, s * z, r, r, 0.12, C.black, { ax: 'z', s: 12 }); p.cyl(x, r, s * (z + 0.062), r * 0.5, r * 0.5, 0.02, C.steel, { ax: 'z', s: 8 }); } return p; }
-  function slab(w, h) { const p = P(); p.box(0, -0.12, 0, w - 0.12, 0.18, h - 0.12, C.conc2, { b: 0.03 }); return p; }
+  function slab(w, h) { const p = P(); p.box(0, -0.34, 0, w - 0.12, 0.4, h - 0.12, C.conc2, { b: 0.03 }); return p; }
   function soldier(torso) {
     const leg = () => P().box(0, -0.25, 0, 0.09, 0.25, 0.085, C.dark, { b: 0.015 }).box(0.02, -0.26, 0, 0.14, 0.06, 0.09, C.black, { b: 0.01 }).done();
     return def([
       { g: torso.done(), y: 0.26, bob: 1 }, { g: leg(), y: 0.26, z: -0.06, swing: 1 }, { g: leg(), y: 0.26, z: 0.06, swing: -1 },
     ], 0.75, { inf: 1 });
   }
-  const man = (coat, helm) => P().box(0, 0, 0, 0.15, 0.25, 0.22, coat, { t: 0.85, b: 0.03 }).box(0, 0, 0, 0.17, 0.04, 0.23, C.black, { b: 0 })
+  const man = (coat, helm) => P().box(0, 0, 0, 0.15, 0.25, 0.22, coat, { t: 1, b: 0.03 }).box(0, 0, 0, 0.17, 0.04, 0.23, C.black, { b: 0 })
     .sph(0, 0.33, 0, 0.075, C.skin, { s: 8, v: 6 }).add(new THREE.SphereGeometry(0.1, 10, 5, 0, 6.29, 0, 1.7), 0, 0.345, 0, helm, { t: helm === C.team ? 1 : 0 });
 
   const make = {
     // ---- infantry ----
-    rifle: () => soldier(man(C.white, C.olive).box(-0.1, 0.05, 0, 0.08, 0.16, 0.15, C.olive).box(0.13, 0.13, 0.08, 0.38, 0.045, 0.035, C.black, { b: 0 }).box(0.05, 0.12, 0.08, 0.14, 0.06, 0.04, C.wood, { b: 0 }).box(0.09, 0.13, -0.08, 0.18, 0.06, 0.06, C.white, { ry: -0.7, t: 0.85, b: 0.01 })),
-    rocket: () => soldier(man(C.white, C.dark).cyl(0.06, 0.27, 0.13, 0.05, 0.05, 0.55, C.olive, { ax: 'x', s: 8 }).cyl(0.35, 0.27, 0.13, 0.05, 0.075, 0.08, C.black, { ax: 'x', s: 8 }).box(-0.12, 0.02, 0, 0.1, 0.2, 0.16, C.rust)),
+    rifle: () => soldier(man(C.team, C.olive).box(-0.1, 0.05, 0, 0.08, 0.16, 0.15, C.olive).box(0.13, 0.13, 0.08, 0.38, 0.045, 0.035, C.black, { b: 0 }).box(0.05, 0.12, 0.08, 0.14, 0.06, 0.04, C.wood, { b: 0 }).box(0.09, 0.13, -0.08, 0.18, 0.06, 0.06, C.team, { ry: -0.7, t: 1, b: 0.01 })),
+    rocket: () => soldier(man(C.team, C.dark).cyl(0.06, 0.27, 0.13, 0.05, 0.05, 0.55, C.olive, { ax: 'x', s: 8 }).cyl(0.35, 0.27, 0.13, 0.05, 0.075, 0.08, C.black, { ax: 'x', s: 8 }).box(-0.12, 0.02, 0, 0.1, 0.2, 0.16, C.rust)),
     engineer: () => soldier(P().box(0, 0, 0, 0.15, 0.25, 0.22, C.brass, { b: 0.03 }).box(0.005, 0.06, 0, 0.16, 0.07, 0.23, C.team, { t: 1, b: 0 }).sph(0, 0.33, 0, 0.075, C.skin, { s: 8, v: 6 }).add(new THREE.SphereGeometry(0.1, 10, 5, 0, 6.29, 0, 1.6), 0, 0.345, 0, C.white).box(0.03, -0.1, 0.17, 0.16, 0.11, 0.07, C.red)),
     // ---- vehicles ----
     tank: () => {
@@ -151,7 +151,7 @@
       return def([{ g: b.done() }, { g: f.done(), x: -0.32, y: 0.71, z: 0.25, spin: 7 }], 1.7, { smoke: [[0.48, 1.45, -0.42], [-0.42, 1.2, -0.52]] });
     },
     barracks: () => {
-      const b = slab(2, 2), arch = (x, z, w, d, r) => { const s = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; s.push([Math.cos(a) * r, Math.sin(a) * r * 0.95]); } b.prof(s, 0, d, C.team, { x, y: 0.12, t: 0.9, b: 0.02, z }); };
+      const b = slab(2, 2), arch = (x, z, w, d, r) => { const s = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; s.push([Math.cos(a) * r, Math.sin(a) * r * 0.95]); } b.prof(s, 0, d, C.team, { x, y: 0.12, t: 1, b: 0.02, z }); };
       arch(-0.42, 0, 0, 1.5, 0.46); b.box(-0.42, 0.05, 0.76, 0.72, 0.3, 0.05, C.cream).box(-0.42, 0.05, 0.8, 0.26, 0.34, 0.05, C.dark).each([-0.5, -0.15, 0.2, 0.55], (p, z) => p.box(-0.42, 0.555, z, 0.3, 0.05, 0.07, C.cream, { b: 0 }))
         .box(0.5, 0.05, -0.35, 0.72, 0.62, 0.95, C.cream).prof([[-0.42, 0], [0.42, 0], [0, 0.26]], -0.35, 1.05, C.team, { x: 0.5, y: 0.66, t: 1, b: 0.01 }).box(0.5, 0.3, 0.135, 0.42, 0.16, 0.03, C.glass, { g: 0.4, b: 0 }).each([-0.65, -0.35, -0.05], (p, z) => p.box(0.87, 0.3, z, 0.03, 0.16, 0.18, C.glass, { g: 0.4, b: 0 }));
       for (let i = 0; i < 5; i++) b.box(0.3 + i * 0.13, 0.05, 0.82, 0.12, 0.09, 0.1, C.sand); for (let i = 0; i < 4; i++) b.box(0.36 + i * 0.13, 0.13, 0.82, 0.12, 0.08, 0.1, C.sand);

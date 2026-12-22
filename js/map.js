@@ -73,7 +73,7 @@
       return k;
     };
     const uv = (x, y) => [(x + y - N) * R2, (x - y) * R2];
-    const roadD = (x, y) => { const [u, v] = uv(x, y); return Math.abs(u - 5 * Math.sin(v * 0.13)); };
+    const roadD = (x, y) => { const [u, v] = uv(x, y); return Math.abs(u - (M.river ? 5 * smooth(5, 13, Math.abs(v)) : 5) * Math.sin(v * 0.13)); };
     const crossings = M.river ? [-34, 0, 34] : [];
     const riverMid = u => 4.5 * Math.sin(u * 0.11);
     // < 0 is under water

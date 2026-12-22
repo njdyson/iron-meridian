@@ -1,0 +1,101 @@
+// Particles, beams and ground marks.
+(function (G) {
+  const { N } = G.map;
+  function atlas() { // 4x2 tiles: glow smoke fire ring / scorch track cell spark
+    const s = 128, c = document.createElement('canvas'); c.width = s * 4; c.height = s * 2; const x = c.getContext('2d'), r = G.map.rng(4);
+    const blob = (cx, cy, R, a, col) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2); };
+    const tile = (i, f) => { x.save(); x.translate(i % 4 * s, (i >> 2) * s); x.beginPath(); x.rect(0, 0, s, s); x.clip(); f(); x.restore(); };
+    tile(0, () => { blob(64, 64, 62, 0.75, '255,255,255'); blob(64, 64, 26, 1, '255,255,255'); });
+    tile(1, () => { for (let i = 0; i < 26; i++) { const a = r() * 6.3, d = r() * 30, v = 150 + r() * 105 | 0; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d - 2, 16 + r() * 16, 0.42, `${v},${v},${v}`); } });
+    tile(2, () => { for (let i = 0; i < 22; i++) { const a = r() * 6.3, d = r() * 32; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 12 + r() * 18, 0.6, `255,${120 + r() * 90 | 0},${30 + r() * 40 | 0}`); } blob(64, 64, 34, 0.95, '255,240,190'); });
+    tile(3, () => { const g = x.createRadialGradient(64, 64, 34, 64, 64, 63); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.7, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, s, s); });
+    tile(4, () => { for (let i = 0; i < 46; i++) { const a = r() * 6.3, d = r() * r() * 46; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 7 + r() * 15, 0.4, '18,14,10'); } });
+    tile(5, () => { x.fillStyle = 'rgba(30,24,16,.75)'; for (let i = 0; i < 8; i++) { x.fillRect(12, i * 16 + 2, 26, 9); x.fillRect(90, i * 16 + 2, 26, 9); } });
+    tile(6, () => { x.fillStyle = 'rgba(255,255,255,.42)'; x.fillRect(5, 5, 118, 118); x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 6; x.strokeRect(7, 7, 114, 114); });
+    tile(7, () => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 55, 0, 7); x.stroke(); });
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = false; t.flipY = false; return t;
+  }
+
+  class Quads {
+    constructor(scene, cap, flat, tex, order) {
+      this.cap = cap; this.n = 0; this.pos = new Float32Array(cap * 4); this.col = new Float32Array(cap * 4); this.mis = new Float32Array(cap * 4);
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+      this.at = [['iPos', this.pos], ['iCol', this.col], ['iMis', this.mis]].map(([k, a]) => { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
+      const m = new THREE.ShaderMaterial({
+        uniforms: Object.assign({ uTex: { value: tex } }, G.shared), depthWrite: false, transparent: !flat, side: THREE.DoubleSide,
+        blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+        vertexShader: `attribute vec4 iPos,iCol,iMis; varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec2 vP;
+          void main(){ float c=cos(iMis.x), s=sin(iMis.x); vec2 q=vec2(position.x*c-position.y*s, position.x*s+position.y*c)*iPos.w;
+          float k=iMis.y; vUv=(vec2(mod(k,4.0),floor(k/4.0))+position.xy*0.98+0.5)/vec2(4.0,2.0); vC=iCol; vAdd=iMis.z; vP=iPos.xz;
+          ${flat ? 'vec4 mv=viewMatrix*vec4(iPos.x+q.x*(1.0+iMis.w), iPos.y, iPos.z+q.y*(1.0+iMis.w), 1.0); gl_Position=projectionMatrix*mv; gl_Position.z-=0.0025*gl_Position.w;' : 'vec4 mv=viewMatrix*vec4(iPos.xyz,1.0); mv.xy+=q; gl_Position=projectionMatrix*mv;'} }`,
+        fragmentShader: `varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec2 vP; uniform sampler2D uTex; ${G.FOG}
+          void main(){ vec4 t=texture2D(uTex,vUv); float a=t.a*vC.a; if(a<0.004) discard; float f=shroud(vP); vec4 o=vec4(t.rgb*vC.rgb*f,a); o=linearToOutputTexel(o); gl_FragColor=vec4(o.rgb*a, a*(1.0-vAdd)); }`,
+      });
+      this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.renderOrder = order; scene.add(this.m); this.g = g;
+    }
+    put(x, y, z, size, rot, kind, r, g, b, a, add, grow) { if (this.n >= this.cap) return; const i = this.n++ * 4; this.pos[i] = x; this.pos[i + 1] = y; this.pos[i + 2] = z; this.pos[i + 3] = size; this.col[i] = r; this.col[i + 1] = g; this.col[i + 2] = b; this.col[i + 3] = a; this.mis[i] = rot; this.mis[i + 1] = kind; this.mis[i + 2] = add || 0; this.mis[i + 3] = grow || 0; }
+    flush() { this.g.instanceCount = this.n; this.m.visible = this.n > 0; for (const a of this.at) { a.clearUpdateRanges && a.clearUpdateRanges(); a.addUpdateRange && a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; } this.n = 0; }
+  }
+
+  class Beams { // glowing line segments, a fixed width in world units
+    constructor(scene, cap) {
+      this.cap = cap; this.n = 0; const g = this.g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+      this.a = ['iA', 'iB', 'iC'].map(k => { const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
+      const m = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        vertexShader: `attribute vec4 iA,iB,iC; varying vec4 vC; varying vec2 vQ; void main(){ vec4 a=viewMatrix*vec4(iA.xyz,1.0), b=viewMatrix*vec4(iB.xyz,1.0); vec2 d=normalize(b.xy-a.xy+1e-5); vec4 p=mix(a,b,position.x); p.xy+=vec2(-d.y,d.x)*position.y*iA.w; vC=iC; vQ=position.xy; gl_Position=projectionMatrix*p; }`,
+        fragmentShader: 'varying vec4 vC; varying vec2 vQ; void main(){ float e=1.0-abs(vQ.y); gl_FragColor=vec4(mix(vC.rgb,vec3(1.0),e*e*0.7)*e*vC.a, 1.0); }',
+      });
+      this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.renderOrder = 6; scene.add(this.m);
+    }
+    put(x, y, z, X, Y, Z, w, r, g, b, a) { if (this.n >= this.cap) return; const i = this.n++ * 4; this.a[0].array.set([x, y, z, w], i); this.a[1].array.set([X, Y, Z, 0], i); this.a[2].array.set([r, g, b, a], i); }
+    flush() { this.g.instanceCount = this.n; this.m.visible = this.n > 0; for (const a of this.a) a.needsUpdate = true; this.n = 0; }
+  }
+
+  class FX {
+    constructor(scene) {
+      const t = atlas(); this.air = new Quads(scene, 3000, false, t, 5); this.gnd = new Quads(scene, 2600, true, t, -9); this.beams = new Beams(scene, 500);
+      this.p = []; this.marks = []; this.lines = []; this.chunks = []; this.shake = 0; this.world = null;
+    }
+    clear() { this.p = []; this.marks = []; this.lines = []; this.chunks = []; this.shake = 0; }
+    // spawn a particle; c = [r,g,b], s0->s1 size, al = peak alpha
+    add(o) { if (this.p.length < 2800) { o.t = 0; o.rot = o.rot === undefined ? Math.random() * 6.3 : o.rot; this.p.push(o); } }
+    smoke(x, y, z, n, size, life, dark, up = 0.5) { for (let i = 0; i < n; i++) { const v = dark + Math.random() * 0.12; this.add({ x: x + (Math.random() - 0.5) * size * 0.6, y: y + Math.random() * size * 0.3, z: z + (Math.random() - 0.5) * size * 0.6, vx: (Math.random() - 0.5) * size * 0.7 + 0.12, vy: up * (0.6 + Math.random() * 0.8), vz: (Math.random() - 0.5) * size * 0.7, k: 1, c: [v, v * 0.97, v * 0.93], s0: size * 0.5, s1: size * 1.7, life: life * (0.7 + Math.random() * 0.6), al: 0.62, vr: (Math.random() - 0.5) * 0.8, drag: 1.2 }); } }
+    fire(x, y, z, n, size, life) { for (let i = 0; i < n; i++) this.add({ x: x + (Math.random() - 0.5) * size * 0.7, y: y + Math.random() * size * 0.4, z: z + (Math.random() - 0.5) * size * 0.7, vx: (Math.random() - 0.5) * size * 1.6, vy: Math.random() * size * 1.6, vz: (Math.random() - 0.5) * size * 1.6, k: 2, c: [1, 0.9, 0.75], s0: size * 0.55, s1: size * 1.35, life: life * (0.6 + Math.random() * 0.7), al: 1, add: 0.75, vr: (Math.random() - 0.5) * 3, drag: 3 }); }
+    sparks(x, y, z, n, sp, c) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, v = sp * (0.4 + Math.random()); this.add({ x, y, z, vx: Math.cos(a) * v, vy: sp * (0.3 + Math.random() * 0.9), vz: Math.sin(a) * v, k: 0, c: c || [1, 0.7, 0.3], s0: 0.12, s1: 0.03, life: 0.3 + Math.random() * 0.4, al: 1, add: 1, g: 9 }); } }
+    flash(x, y, z, s, c, life = 0.1) { this.add({ x, y, z, vx: 0, vy: 0, vz: 0, k: 0, c: c || [1, 0.8, 0.45], s0: s, s1: s * 0.6, life, al: 1, add: 1 }); }
+    wave(x, y, z, s, life, c) { this.add({ x, y, z, vx: 0, vy: 0, vz: 0, k: 3, c: c || [1, 0.85, 0.65], s0: s * 0.2, s1: s, life, al: 0.8, add: 1, flat: 1, rot: 0 }); }
+    mark(x, y, z, s, kind, al, life, rot, c) { if (this.marks.length > 1500) this.marks.shift(); this.marks.push({ x, y, z, s, kind, al, life, t: 0, rot: rot === undefined ? Math.random() * 6.3 : rot, c: c || [1, 1, 1] }); }
+    debris(x, y, z, n, sp, team) { for (let i = 0; i < n && this.chunks.length < 260; i++) { const a = Math.random() * 6.3, v = sp * (0.3 + Math.random()); this.chunks.push({ x, y, z, vx: Math.cos(a) * v, vy: sp * (0.8 + Math.random()), vz: Math.sin(a) * v, r: Math.random() * 6, w: (Math.random() - 0.5) * 16, s: 0.07 + Math.random() * 0.13, t: 0, life: 1.6 + Math.random() * 1.6, team: Math.random() < 0.5 ? team : null }); } }
+    blast(x, y, z, k, team) { // k = size: 1 is a tank
+      const s = 0.55 * k; this.flash(x, y + 0.2 * k, z, 3.4 * k, [1, 0.75, 0.4], 0.16); this.fire(x, y + 0.15 * k, z, Math.round(9 + 5 * k), s, 0.5 + 0.12 * k); this.smoke(x, y + 0.3 * k, z, Math.round(6 + 4 * k), s * 1.1, 1.5 + 0.4 * k, 0.12, 0.9); this.sparks(x, y + 0.2, z, Math.round(10 * k), 2.6 + k); this.wave(x, y + 0.08, z, 3.2 * k, 0.35);
+      this.mark(x, y + 0.02, z, 1.7 * k, 4, 0.9, 60); if (team) this.debris(x, y + 0.2, z, Math.round(7 * k), 2 + 0.7 * k, team); this.shake = Math.max(this.shake, 0.05 * k * k);
+    }
+    line(o) { o.t = 0; this.lines.push(o); }
+    bolt(a, b) { // forked lightning
+      const pts = [a]; const n = 9; for (let i = 1; i < n; i++) { const t = i / n, j = 0.34 * Math.sin(t * Math.PI) + 0.08; pts.push([a[0] + (b[0] - a[0]) * t + (Math.random() - 0.5) * j * 2, a[1] + (b[1] - a[1]) * t + (Math.random() - 0.5) * j * 2, a[2] + (b[2] - a[2]) * t + (Math.random() - 0.5) * j * 2]); } pts.push(b);
+      for (let i = 0; i < n; i++) { this.line({ a: pts[i], b: pts[i + 1], w: 0.085, c: [0.45, 0.7, 1], life: 0.26, al: 1 }); if (Math.random() < 0.35) { const p = pts[i + 1]; this.line({ a: p, b: [p[0] + (Math.random() - 0.5), p[1] + (Math.random() - 0.5), p[2] + (Math.random() - 0.5)], w: 0.035, c: [0.4, 0.65, 1], life: 0.18, al: 0.9 }); } }
+    }
+    update(dt, view) {
+      const A = this.air, Gd = this.gnd, far = p => Math.abs(p.x - view.x) + Math.abs(p.z - view.z) > view.r * 2.2;
+      let w = 0;
+      for (const p of this.p) {
+        p.t += dt; if (p.t >= p.life) continue; this.p[w++] = p;
+        const q = p.t / p.life, d = p.drag ? Math.exp(-p.drag * dt) : 1; p.vx *= d; p.vy = p.vy * d - (p.g || 0) * dt; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += (p.vr || 0) * dt;
+        if (far(p)) continue;
+        const s = p.s0 + (p.s1 - p.s0) * (1 - (1 - q) * (1 - q)), al = p.al * (p.k === 1 ? Math.min(1, q * 6) * (1 - q) : 1 - q * q);
+        (p.flat ? Gd : A).put(p.x, p.y, p.z, s, p.rot, p.k, p.c[0], p.c[1], p.c[2], al, p.add || 0);
+      }
+      this.p.length = w; w = 0;
+      for (const m of this.marks) { m.t += dt; if (m.t >= m.life) continue; this.marks[w++] = m; if (!far(m)) Gd.put(m.x, m.y, m.z, m.s, m.rot, m.kind, m.c[0], m.c[1], m.c[2], m.al * Math.min(1, (1 - m.t / m.life) * 2.5), 0); }
+      this.marks.length = w; w = 0;
+      for (const l of this.lines) { l.t += dt; if (l.t >= l.life) continue; this.lines[w++] = l; const f = 1 - l.t / l.life; this.beams.put(l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2], l.w, l.c[0], l.c[1], l.c[2], l.al * f); }
+      this.lines.length = w; w = 0;
+      for (const c of this.chunks) { c.t += dt; if (c.t >= c.life) continue; this.chunks[w++] = c; c.vy -= 9 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.r += c.w * dt; const g = this.world ? this.world.raw(c.x, c.z) + 0.04 : 0; if (c.y < g) { c.y = g; c.vy *= -0.35; c.vx *= 0.5; c.vz *= 0.5; c.w *= 0.4; } }
+      this.chunks.length = w;
+      this.shake *= Math.exp(-dt * 5);
+    }
+    flush() { this.air.flush(); this.gnd.flush(); this.beams.flush(); }
+  }
+  G.FX = FX; void N;
+})(globalThis.G = globalThis.G || {});

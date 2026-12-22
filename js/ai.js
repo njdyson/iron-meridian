@@ -129,11 +129,11 @@
         const ids = home.filter(u => u.ord.t === 'idle' || u.ord.t === 'move').map(u => u.id);
         if (ids.length) this.cmd({ t: 'amove', ids, x: this.al.x, y: this.al.y });
       } else if (this.al && s.tick - this.al.at > 240) { // stand down
-        this.al = null; const g = this.muster(), ids = home.filter(u => hyp(u.x - g.x, u.y - g.y) > 7).map(u => u.id);
+        this.al = null; const g = this.muster(), ids = home.filter(u => hyp(u.x - g.x, u.y - g.y) > 8).map(u => u.id);
         if (ids.length) this.cmd({ t: 'move', ids, x: g.x, y: g.y });
       }
       if (!this.al && s.tick % 100 < 20) {
-        const g = this.muster(), ids = home.filter(u => u.ord.t === 'idle' && hyp(u.x - g.x, u.y - g.y) > 6).map(u => u.id);
+        const g = this.muster(), ids = home.filter(u => u.ord.t === 'idle' && hyp(u.x - g.x, u.y - g.y) > 8).map(u => u.id);
         if (ids.length) this.cmd({ t: 'move', ids, x: g.x, y: g.y });
       }
       if (s.tick > this.next && home.length >= this.size) {
@@ -145,7 +145,7 @@
       const idle = [...this.wave].map(i => s.get(i)).filter(u => u && u.ord.t === 'idle' && !u.tgt);
       if (idle.length) { const t = this.target(); if (t) this.cmd({ t: 'amove', ids: idle.map(u => u.id), x: t.x, y: t.y }); }
     }
-    muster() { const h = this.home, f = this.s.map.starts[1 - this.P.id] || h, l = hyp(f.x - h.x, f.y - h.y) || 1; return { x: h.x + (f.x - h.x) / l * 10, y: h.y + (f.y - h.y) / l * 10 }; }
+    muster() { const h = this.home, f = this.s.map.starts[1 - this.P.id] || h, l = hyp(f.x - h.x, f.y - h.y) || 1; const r = () => (this.s.rnd() - 0.5) * 7; return { x: h.x + (f.x - h.x) / l * 10 + r(), y: h.y + (f.y - h.y) / l * 10 + r() }; }
 
     chores() {
       const { s, P } = this;
