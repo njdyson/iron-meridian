@@ -5,13 +5,15 @@ Priorities, in order: good strategy, playable with friends in a browser, snappy 
 
 ## Layout
 Plain scripts on a global `G`, no build step. `index.html` loads them in order.
-- `js/data.js`: units, buildings, weapons, balance. Bump `VERSION` whenever a rule or number changes, or old saves replay wrongly.
+- `js/data.js`: units, buildings, weapons, the three sides (`FAC`), support powers, research (`X`), balance. Bump `VERSION` whenever a rule or number changes, or old saves replay wrongly.
 - `js/map.js`: seeded, point-symmetric map generator. The three maps are settings for it, so random maps and a map builder should build on this file. `N` is the size in cells and must divide by 4. Start points, ore, derricks, villages and crossings are placed by hand for that size.
 - `js/custom.js`: hand-made maps. `G.map.gen` and `new G.Sim({map})` take a built-in id or a map "doc" (small JSON), so saves and online play carry the whole map. Docs come from strangers: `unpack` and `build` check everything, and both sides must build the same ground, so the rules below apply. Bridges point four ways (`dir`, `G.map.along`), and their length is worked out from the water. Use `G.map.nameOf(map)` for names.
 - `js/editor.js`, `css/editor.css`: the map editor. `js/library.js`: saved maps in the browser, share links and codes.
 - `js/sim.js`: the whole battle at 20 ticks a second. `js/ai.js`: computer opponent, which gives the same commands as a player.
 - `js/snap.js`: freezes and thaws a Sim as JSON. `js/demo.js` (generated): a mid-battle moment per map for the title screen.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
+- `js/models2.js`: the same for the units and buildings that came with the factions, plus the parachute.
+- `js/models2.js`: models for the later units and buildings, including each side's own.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
 - `js/preview.js`: map pictures for the title screen. The map shown is the one you play: `ui.js` picks the seed when the picture is made (`roll`).
 - `js/audio.js`: synthesised sound. `js/ui.js`: page, input, menus, saves, main loop.
@@ -25,7 +27,13 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Soldiers are posed in `View.model` (legs, aim, kneel). Wrecks and fallen soldiers (`View.remains`) are pictures only and must never reach the simulation.
 - Vehicles are drab with the player's colour on top surfaces, so sides can be told apart from above.
 
+- A player's side is `players[i].fac` in the setup (`league`, `coast` or `volta`). `fac` on a unit or building in `data.js` keeps it to one side. A new unit also needs a model, a sound in `SND` (ui.js), and a weight in `AI.train` so the computer builds it.
+- Hover units (`u.hov`) have their own passable cells, areas and distance fields. Pass `hov` through to `pass`, `nearest`, `field` and `clear`.
+
 ## Tests
+- `node test/rules.js`: hover, support powers, bombers, medics, research, who can build what.
+- `node test/duel.js`: the same money on each unit type, everything against everything. Look for units that beat all or lose to all.
+- `node test/sides.js [n] [ai] [seed]`: every pairing of sides on every map, from both corners. Each side should win about half. With n = 8 (144 battles) differences of 5 wins or so are noise.
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
 - `node test/demo.js`: title screen battles. After bumping `VERSION`, run `node test/demo.js make` to rebuild `js/demo.js`.
 - `node test/crowd.js [map] [seed]`: how much fighting units overlap. Badly overlapped should stay near or under 1%.

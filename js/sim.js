@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { TPS, WARHEAD, W, U, B, DIFF, SUPER_TIME, LOAD } = G.data;
+  const { TPS, WARHEAD, W, U, B, X, FAC, POWERS, DIFF, SUPER_TIME, LOAD } = G.data;
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9;
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -21,7 +21,7 @@
 
   class Sim {
     constructor(o) {
-      this.o = o; // {map, seed, players:[{name,color,ai}], credits}
+      this.o = o; // {map, seed, players:[{name,color,ai,fac}], credits}
       this.map = G.map.gen(o.map, o.seed);
       this.rs = (o.seed * 7919 + 17) | 0;
       this.tick = 0; this.nid = 1;
@@ -32,18 +32,22 @@
       this.rsv = new Uint8Array(NN);      // kept clear: exits and docks
       this.block = new Uint8Array(NN);    // terrain that stops ground units
       for (let i = 0; i < NN; i++) this.block[i] = this.map.type[i] === T.GROUND || this.map.type[i] === T.BRIDGE ? 0 : 1;
+      // hover units also cross water, but keep clear of bridges, which are walled off by their railings
+      this.blockH = new Uint8Array(NN); for (let i = 0; i < NN; i++) this.blockH[i] = this.map.type[i] === T.GROUND || (this.map.type[i] === T.WATER && !this.byBridge(i % N + 0.5, (i / N | 0) + 0.5)) ? 0 : 1;
+      this.jobs = []; // things due at a later tick: shells of a barrage
       this.oreCells = []; for (let i = 0; i < NN; i++) if (this.ore[i]) this.oreCells.push(i);
       this.oreMax = Uint16Array.from(this.ore);
-      this.ver = 1; this.fields = new Map(); this.regVer = 0; this.region = new Int32Array(NN);
+      this.ver = 1; this.fields = new Map(); this.regVer = 0; this.region = new Int32Array(NN); this.regionH = new Int32Array(NN);
       this.head = new Int32Array(NN); this.next = [];
       this.over = null;
       this.players = o.players.map((p, i) => {
         const d = p.ai ? DIFF[p.ai] : null;
         return {
-          id: i, name: p.name, color: p.color, ai: p.ai || null, alive: true,
+          id: i, name: p.name, color: p.color, ai: p.ai || null, fac: FAC[p.fac] ? p.fac : 'league', alive: true,
+          tech: {}, pw: 0, mill: false, dmg: 1, arm: 1, spd: FAC[FAC[p.fac] ? p.fac : 'league'].speed,
           credits: o.credits, supply: 0, drain: 0, low: false, radar: false,
           rate: d ? d.rate : 1, income: d ? d.income : 1,
-          q: { bld: null, def: null, inf: [], veh: [], air: [] },
+          q: { bld: null, def: null, up: null, inf: [], veh: [], air: [] },
           expl: new Uint8Array(NN), vis: new Uint8Array(NN),
           sup: 0, stat: { built: 0, lost: 0, killed: 0, razed: 0, mined: 0, spent: 0 }, brain: null,
         };
@@ -79,11 +83,12 @@
       for (const u of this.units) { u.px = u.x; u.py = u.y; u.pa = u.a; u.pt = u.ta; }
       for (const b of this.blds) b.pt = b.ta;
       for (const s of this.shots) { s.px = s.x; s.py = s.y; }
-      for (const p of this.players) if (p.alive) { this.produce(p); if (p.brain && this.tick > 10) p.brain.think(); }
+      for (const p of this.players) if (p.alive) { this.produce(p); this.charge(p); if (p.brain && this.tick > 10) p.brain.think(); }
       this.hash();
       for (const u of this.units) if (!u.dead) this.unit(u);
       this.separate();
       for (const b of this.blds) if (!b.dead) this.building(b);
+      this.later();
       this.fly();
       this.sweep();
       if (this.tick % 5 === 0) this.sight();
@@ -135,6 +140,7 @@
         case 'repair': { const b = this.get(c.id); if (b && !b.unit && b.p === p) b.fix = !b.fix && b.hp < b.max; break; }
         case 'rally': for (const b of mine(c.ids)) if (!b.unit) b.rally = { x: c.x, y: c.y }; break;
         case 'primary': { const b = this.get(c.id); if (b && b.p === p) for (const o of this.blds) if (o.p === p && o.type === b.type) o.prime = o === b; break; }
+        case 'power': this.support(P, c.x, c.y); break;
         case 'super': this.launch(P, c.x, c.y); break;
         case 'resign': for (const e of this.blds.concat(this.units)) if (e.p === p) { e.hp = 0; this.kill(e, null); } break;
       }
@@ -143,31 +149,34 @@
     order(u, o) {
       if (u.ref) { const r = this.get(u.ref); if (r && r.dock === u.id) r.dock = 0; }
       u.ord = o; u.tgt = 0; u.goal = null; u.stuck = 0; u.hs = o.t === 'harvest' ? 'seek' : null; u.cell = -1; u.ref = 0;
-      u.ax = u.x; u.ay = u.y;
+      u.ax = u.x; u.ay = u.y; if (u.ammo > 0) u.rearm = 0;
       if (o.t === 'move' || o.t === 'amove') this.go(u, o.x, o.y, o.fx, o.fy);
     }
 
     // Spread a group over free cells round the target so they don't fight for one spot.
     formation(us, x, y, t) {
       x = Math.min(N - 0.6, Math.max(0.6, x)); y = Math.min(N - 0.6, Math.max(0.6, y));
-      const air = us.filter(u => u.fly), gr = us.filter(u => !u.fly);
+      const air = us.filter(u => u.fly);
       air.forEach((u, i) => {
         const r = i ? 0.75 * Math.sqrt(i) * 1.2 : 0, a = i * 2.4;
         this.order(u, { t, x: Math.min(N - 1, Math.max(1, x + Math.cos(a) * r)), y: Math.min(N - 1, Math.max(1, y + Math.sin(a) * r)) });
       });
+      const used = new Set(); this.ranks(us.filter(u => !u.fly && !u.hov), x, y, t, used); this.ranks(us.filter(u => u.hov), x, y, t, used);
+    }
+    ranks(gr, x, y, t, used) {
       if (!gr.length) return;
-      if (gr.length === 1) { this.order(gr[0], { t, x, y, fx: x, fy: y }); return; }
-      const c = this.nearest(x, y, this.regionOf(gr[0]));
+      if (gr.length === 1 && !used.size) { used.add(-1); this.order(gr[0], { t, x, y, fx: x, fy: y }); return; }
+      const hv = gr[0].hov, c = this.nearest(x, y, this.regionOf(gr[0]), hv);
       if (c < 0) return;
       const slots = [], seen = new Set([c]), qu = [c];
       const inf = gr.filter(u => u.armor === 'inf'), veh = gr.filter(u => u.armor !== 'inf');
       const need = veh.length * 2 + Math.ceil(inf.length / 2) + 1, odd = (c % N + (c / N | 0)) & 1; // vehicles take every other square, like a chessboard, and infantry stand two to a square around them
       for (let h = 0; h < qu.length && slots.length < need; h++) {
         const i = qu[h], cx = i % N, cy = (i / N) | 0;
-        slots.push(i);
+        if (!used.has(i)) slots.push(i);
         for (let d = 0; d < 8; d += 2) {
           const nx = cx + DX[d], ny = cy + DY[d], j = ny * N + nx;
-          if (nx >= 0 && ny >= 0 && nx < N && ny < N && !seen.has(j) && this.pass(j)) { seen.add(j); qu.push(j); }
+          if (nx >= 0 && ny >= 0 && nx < N && ny < N && !seen.has(j) && this.pass(j, hv)) { seen.add(j); qu.push(j); }
         }
       }
       const fx = (c % N) + 0.5, fy = ((c / N) | 0) + 0.5;
@@ -180,7 +189,7 @@
             let bi = 0, bd = INF;
             for (let i = 0; i < left.length; i++) { const d = hyp(left[i].x - sx, left[i].y - sy); if (d < bd) { bd = d; bi = i; } }
             const u = left.splice(bi, 1)[0];
-            const ox = per > 1 ? [-0.25, 0.25][k] : 0, oy = ox;
+            used.add(s); const ox = per > 1 ? [-0.25, 0.25][k] : 0, oy = ox;
             this.order(u, { t, x: sx + ox, y: sy + oy, fx, fy });
           }
         }
@@ -189,32 +198,32 @@
     }
 
     // ---------- terrain and paths ----------
-    pass(i) { return !this.block[i] && !this.occ[i]; }
-    passAt(x, y) { return x >= 0 && y >= 0 && x < N && y < N && this.pass((y | 0) * N + (x | 0)); }
-    regions() {
-      if (this.regVer === this.ver) return; this.regVer = this.ver;
-      const R = this.region; R.fill(0); let n = 0; const st = [];
+    pass(i, hov) { return !(hov ? this.blockH : this.block)[i] && !this.occ[i]; }
+    passAt(x, y, hov) { return x >= 0 && y >= 0 && x < N && y < N && this.pass((y | 0) * N + (x | 0), hov); }
+    regions() { if (this.regVer !== this.ver) { this.regVer = this.ver; this.flood(this.region, 0); this.flood(this.regionH, 1); } }
+    flood(R, hov) { // number the areas that connect
+      R.fill(0); let n = 0; const st = [], blk = hov ? this.blockH : this.block, occ = this.occ, open = i => !R[i] && !blk[i] && !occ[i];
       for (let s = 0; s < NN; s++) {
-        if (R[s] || !this.pass(s)) continue;
+        if (!open(s)) continue;
         R[s] = ++n; st.push(s);
         while (st.length) {
           const i = st.pop(), x = i % N;
-          if (i >= N && !R[i - N] && this.pass(i - N)) { R[i - N] = n; st.push(i - N); }
-          if (i < NN - N && !R[i + N] && this.pass(i + N)) { R[i + N] = n; st.push(i + N); }
-          if (x > 0 && !R[i - 1] && this.pass(i - 1)) { R[i - 1] = n; st.push(i - 1); }
-          if (x < N - 1 && !R[i + 1] && this.pass(i + 1)) { R[i + 1] = n; st.push(i + 1); }
+          if (i >= N && open(i - N)) { R[i - N] = n; st.push(i - N); }
+          if (i < NN - N && open(i + N)) { R[i + N] = n; st.push(i + N); }
+          if (x > 0 && open(i - 1)) { R[i - 1] = n; st.push(i - 1); }
+          if (x < N - 1 && open(i + 1)) { R[i + 1] = n; st.push(i + 1); }
         }
       }
     }
     regionOf(u) {
-      this.regions();
-      const r = this.region[(u.y | 0) * N + (u.x | 0)];
+      this.regions(); const R = u.hov ? this.regionH : this.region;
+      const r = R[(u.y | 0) * N + (u.x | 0)];
       if (r) return r;
-      const c = this.nearest(u.x, u.y, 0); return c < 0 ? 0 : this.region[c];
+      const c = this.nearest(u.x, u.y, 0, u.hov); return c < 0 ? 0 : R[c];
     }
     // closest passable cell to a point (in one region, if given)
-    nearest(x, y, reg) {
-      this.regions();
+    nearest(x, y, reg, hov) {
+      this.regions(); const R = hov ? this.regionH : this.region;
       const cx = x | 0, cy = y | 0;
       let best = -1, bd = INF;
       for (let r = 0; r < N; r++) {
@@ -222,19 +231,19 @@
         for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-          const i = ny * N + nx; if (!this.pass(i) || (reg && this.region[i] !== reg)) continue;
+          const i = ny * N + nx; if (!this.pass(i, hov) || (reg && R[i] !== reg)) continue;
           const d = hyp(nx + 0.5 - x, ny + 0.5 - y); if (d < bd) { bd = d; best = i; }
         }
       }
       return best;
     }
     // Distance-to-goal map shared by everything heading to the same place.
-    field(goal) {
-      let f = this.fields.get(goal);
+    field(goal, hov) {
+      const key = hov ? goal + 0.5 : goal, f = this.fields.get(key);
       if (f && f.ver === this.ver) { f.used = this.tick; return f.c; }
-      const c = new Int32Array(NN).fill(INF); this.edge(0, 0);
+      const c = new Int32Array(NN).fill(INF);
       // A ring of buckets, one per distance. No step costs more than 19, so 20 are enough.
-      const { block, occ, edges } = this, bk = this.ring || (this.ring = Array.from({ length: 20 }, () => [])); let left = 0;
+      const block = hov ? this.blockH : this.block, occ = this.occ, edges = this.walls(hov), bk = this.ring || (this.ring = Array.from({ length: 20 }, () => [])); let left = 0;
       const put = (i, v) => { c[i] = v; bk[v % 20].push(i); left++; };
       const g = goal < 0 ? this.get(-goal) : null;
       if (g) { for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) put((g.cy + y) * N + g.cx + x, 0); } else put(goal, 0);
@@ -261,35 +270,37 @@
         let old = null, ot = INF; for (const [k, q] of this.fields) if (q.ver !== this.ver || q.used < ot) { old = k; ot = q.ver !== this.ver ? -1 : q.used; }
         this.fields.delete(old);
       }
-      this.fields.set(goal, { c, ver: this.ver, used: this.tick });
+      this.fields.set(key, { c, ver: this.ver, used: this.tick });
       return c;
     }
-    edge(x, y) { // prefer not to scrape along walls
+    walls(hov) { // cells beside a wall cost a little more, so nobody scrapes along it
       if (this.edgeVer !== this.ver) {
-        this.edgeVer = this.ver; const e = this.edges = new Uint8Array(NN);
-        for (let i = 0; i < NN; i++) {
-          const a = i % N;
-          if ((a > 0 && !this.pass(i - 1)) || (a < N - 1 && !this.pass(i + 1)) || (i >= N && !this.pass(i - N)) || (i < NN - N && !this.pass(i + N))) e[i] = 5;
-        }
+        this.edgeVer = this.ver; this.edges = [0, 1].map(h => {
+          const e = new Uint8Array(NN);
+          for (let i = 0; i < NN; i++) {
+            const a = i % N;
+            if ((a > 0 && !this.pass(i - 1, h)) || (a < N - 1 && !this.pass(i + 1, h)) || (i >= N && !this.pass(i - N, h)) || (i < NN - N && !this.pass(i + N, h))) e[i] = 5;
+          } return e;
+        });
       }
-      return this.edges[y * N + x];
+      return this.edges[hov ? 1 : 0];
     }
-    clear(x0, y0, x1, y1) { // straight drive with a little shoulder room
+    clear(x0, y0, x1, y1, hov) { // straight drive with a little shoulder room
       const dx = x1 - x0, dy = y1 - y0, d = hyp(dx, dy); if (d < 0.01) return true;
       const n = Math.ceil(d / 0.35), ox = -dy / d * 0.3, oy = dx / d * 0.3;
       for (let i = 1; i <= n; i++) {
         const x = x0 + dx * i / n, y = y0 + dy * i / n;
-        if (!this.passAt(x + ox, y + oy) || !this.passAt(x - ox, y - oy)) return false;
+        if (!this.passAt(x + ox, y + oy, hov) || !this.passAt(x - ox, y - oy, hov)) return false;
       }
       return true;
     }
     go(u, x, y, fx, fy) {
       if (u.fly) { u.goal = { x, y }; return; }
-      const reg = this.regionOf(u);
+      const reg = this.regionOf(u), hov = u.hov, R = hov ? this.regionH : this.region;
       let i = (y | 0) * N + (x | 0);
-      if (!this.pass(i) || this.region[i] !== reg) { i = this.nearest(x, y, reg); if (i < 0) { u.goal = null; return; } x = i % N + 0.5; y = ((i / N) | 0) + 0.5; }
+      if (!this.pass(i, hov) || R[i] !== reg) { i = this.nearest(x, y, reg, hov); if (i < 0) { u.goal = null; return; } x = i % N + 0.5; y = ((i / N) | 0) + 0.5; }
       let k = i;
-      if (fx !== undefined) { const j = (fy | 0) * N + (fx | 0); if (this.pass(j) && this.region[j] === reg) k = j; }
+      if (fx !== undefined) { const j = (fy | 0) * N + (fx | 0); if (this.pass(j, hov) && R[j] === reg) k = j; }
       u.goal = { x, y, k }; u.wp = null;
     }
     goBuilding(u, b) {
@@ -298,33 +309,33 @@
     }
 
     drive(u) {
-      const g = u.goal, d = U[u.type];
+      const g = u.goal, d = U[u.type], hov = u.hov, top = d.speed * this.players[u.p].spd;
       if (!g) { u.sp = 0; return; }
       if (u.fly) {
         const dx = g.x - u.x, dy = g.y - u.y, l = hyp(dx, dy);
         if (l < 0.25) { u.goal = null; u.sp = 0; return; }
         if (!u.tgt) u.a = turnTo(u.a, Math.atan2(dy, dx), d.turn * DT);
-        const s = Math.min(l, d.speed * DT * Math.min(1, 0.25 + l / 2.5));
+        const s = Math.min(l, top * DT * Math.min(1, 0.25 + l / 2.5));
         u.x += dx / l * s; u.y += dy / l * s; u.sp = s; return;
       }
       if (g.k < 0 && !this.get(-g.k)) { u.goal = null; return; }
-      const here = (u.y | 0) * N + (u.x | 0), inside = !this.pass(here);
+      const here = (u.y | 0) * N + (u.x | 0), inside = !this.pass(here, hov);
       if (!inside && (!u.wp || (this.tick + u.id) % 4 === 0)) {
-        if (g.k >= 0 && this.clear(u.x, u.y, g.x, g.y)) u.wp = { x: g.x, y: g.y, end: 1 };
+        if (g.k >= 0 && this.clear(u.x, u.y, g.x, g.y, hov)) u.wp = { x: g.x, y: g.y, end: 1 };
         else {
-          const f = this.field(g.k); let i = here, far = null;
+          const f = this.field(g.k, hov); let i = here, far = null;
           if (f[i] >= INF) { this.go(u, g.x, g.y); if (!u.goal || f[i] >= INF && u.goal.k === g.k) { u.goal = null; return; } }
           for (let s = 0; s < 9; s++) {
             const x = i % N, y = (i / N) | 0; let bi = -1, bc = f[i];
             for (let q = 0; q < 8; q++) {
               const nx = x + DX[q], ny = y + DY[q]; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-              const j = ny * N + nx; if (f[j] >= bc || !this.pass(j)) continue;
-              if (q & 1 && (!this.pass(y * N + nx) || !this.pass(ny * N + x))) continue;
+              const j = ny * N + nx; if (f[j] >= bc || !this.pass(j, hov)) continue;
+              if (q & 1 && (!this.pass(y * N + nx, hov) || !this.pass(ny * N + x, hov))) continue;
               bc = f[j]; bi = j;
             }
             if (bi < 0) break;
             i = bi; const wx = i % N + 0.5, wy = ((i / N) | 0) + 0.5;
-            if (!far || this.clear(u.x, u.y, wx, wy)) far = { x: wx, y: wy }; else break;
+            if (!far || this.clear(u.x, u.y, wx, wy, hov)) far = { x: wx, y: wy }; else break;
           }
           if (!far) { // at the bottom of the field
             if (g.k >= 0 && !(here === g.k && (g.x | 0) === here % N && (g.y | 0) === ((here / N) | 0))) { u.goal = null; return; }
@@ -334,17 +345,17 @@
         }
       }
       let wp = u.wp;
-      if (inside && !u.out) { const c = this.nearest(u.x, u.y, 0); wp = c < 0 ? null : { x: c % N + 0.5, y: ((c / N) | 0) + 0.5 }; }
+      if (inside && !u.out) { const c = this.nearest(u.x, u.y, 0, hov); wp = c < 0 ? null : { x: c % N + 0.5, y: ((c / N) | 0) + 0.5 }; }
       if (u.out) wp = u.out;
       if (!wp) return;
-      if (!u.out && this.map.bridges.length) { wp = { x: wp.x, y: wp.y, end: wp.end }; this.deck(wp, u.r, 3); }
+      if (!u.out && !hov && this.map.bridges.length) { wp = { x: wp.x, y: wp.y, end: wp.end }; this.deck(wp, u.r, 3); }
       const dx = wp.x - u.x, dy = wp.y - u.y, l = hyp(dx, dy);
       if (l < 0.12) {
         if (u.out) { u.out = null; return; }
         if (wp.end) { u.goal = null; u.sp = 0; return; }
         u.wp = null; return;
       }
-      const want = Math.atan2(dy, dx); let sp = d.speed * DT;
+      const want = Math.atan2(dy, dx); let sp = top * DT;
       if (d.turn) {
         u.a = turnTo(u.a, want, d.turn * DT);
         const off = Math.abs(wrap(want - u.a)); sp *= off > 1.2 ? 0.08 : Math.cos(off);
@@ -358,7 +369,7 @@
       // progress check: give up politely in a crowd
       if (this.tick % 10 === u.id % 10) {
         const m = hyp(u.x - (u.lx || 0), u.y - (u.ly || 0)); u.lx = u.x; u.ly = u.y;
-        if (m < d.speed * 0.5 * 0.2) u.stuck++; else u.stuck = Math.max(0, u.stuck - 1);
+        if (m < top * 0.5 * 0.2) u.stuck++; else u.stuck = Math.max(0, u.stuck - 1);
         const left = hyp(g.x - u.x, g.y - u.y);
         if (u.stuck > 2 && left < 2.2 && g.k >= 0 && !u.hs) { u.goal = null; u.stuck = 0; }
         else if (u.stuck > 5) { u.wp = null; this.shift(u, (this.rnd() - 0.5) * 0.7, (this.rnd() - 0.5) * 0.7); if (u.stuck > 24) { u.stuck = 0; if (g.k >= 0 && !u.hs) u.goal = null; } }
@@ -374,12 +385,14 @@
     }
     shift(u, dx, dy) {
       if (u.fly) { u.x = Math.min(N - 0.5, Math.max(0.5, u.x + dx)); u.y = Math.min(N - 0.5, Math.max(0.5, u.y + dy)); return; }
-      const free = u.out || !this.passAt(u.x, u.y), px = u.x, py = u.y;
-      const m = 0.2, ok = (x, y) => x > 0.3 && y > 0.3 && x < N - 0.3 && y < N - 0.3 && (free || this.passAt(x, y));
+      const free = u.out || !this.passAt(u.x, u.y, u.hov), px = u.x, py = u.y;
+      const m = 0.2, ok = (x, y) => x > 0.3 && y > 0.3 && x < N - 0.3 && y < N - 0.3 && (free || this.passAt(x, y, u.hov));
       if (ok(u.x + dx + Math.sign(dx) * m, u.y) && ok(u.x + dx, u.y)) u.x += dx;
       if (ok(u.x, u.y + dy + Math.sign(dy) * m) && ok(u.x, u.y + dy)) u.y += dy;
+      if (u.hov) return;
       this.deck(u, u.r, 0.4); if (this.beside(u.x, u.y, u.r) && !this.beside(px, py, u.r)) { u.x = px; u.y = py; } // a crowd can't shove anyone in from the side of a bridge
     }
+    byBridge(x, y) { for (const b of this.map.bridges) { const dx = x - b.x, dy = y - b.y; if (Math.abs(along(b, dx, dy)) < b.len / 2 + 0.5 && Math.abs(across(b, dx, dy)) < b.w / 2 + 1.4) return true; } return false; }
     beside(x, y, r) {
       for (const b of this.map.bridges) { const dx = x - b.x, dy = y - b.y; if (Math.abs(along(b, dx, dy)) < b.len / 2 - 1.2) { const c = Math.abs(across(b, dx, dy)); if (c > b.w / 2 - 0.17 - r && c < b.w / 2 + 1.2) return true; } } return false;
     }
@@ -421,11 +434,11 @@
 
     // ---------- making things ----------
     addUnit(type, p, x, y, a) {
-      const d = U[type];
+      const d = U[type], hp = Math.round(d.hp * (d.armor === 'inf' ? 1 : FAC[this.players[p].fac].hp));
       const u = {
-        id: this.nid++, unit: 1, type, p, x, y, px: x, py: y, a: a || 0, pa: a || 0, ta: a || 0, pt: a || 0, hp: d.hp, max: d.hp, armor: d.armor, r: d.r,
-        w: d.w || null, fly: d.fly ? 1 : 0, crush: d.crush ? 1 : 0, cd: 0, tgt: 0, goal: null, wp: null, ord: { t: 'idle' }, sp: 0, stuck: 0,
-        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick,
+        id: this.nid++, unit: 1, type, p, x, y, px: x, py: y, a: a || 0, pa: a || 0, ta: a || 0, pt: a || 0, hp, max: hp, armor: d.armor, r: d.r,
+        w: d.w || null, fly: d.fly ? 1 : 0, hov: d.hover ? 1 : 0, crush: d.crush ? 1 : 0, cd: 0, tgt: 0, goal: null, wp: null, ord: { t: 'idle' }, sp: 0, stuck: 0,
+        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, land: 0, mend: 0, hold: 0, mag: 0, ammo: d.ammo || 0, rearm: 0,
       };
       this.units.push(u); this.ents.set(u.id, u); return u;
     }
@@ -433,7 +446,7 @@
       const d = B[type];
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
-        up: instant ? 1 : 0, wp: d.w1 || null, ta: p === 1 ? Math.PI * 0.75 : -Math.PI / 4, pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, hit: -99, born: this.tick, rank: 0, xp: 0,
+        up: instant ? 1 : 0, wp: d.w1 || null, ta: p === 1 ? Math.PI * 0.75 : -Math.PI / 4, pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0,
       };
       b.pt = b.ta;
       this.blds.push(b); this.ents.set(b.id, b);
@@ -477,19 +490,19 @@
     }
     has(p, type) { for (const b of this.blds) if (b.p === p && b.type === type && !b.dead && b.up >= 1) return true; return false; }
     count(p, type) { let n = 0; for (const e of (U[type] ? this.units : this.blds)) if (e.p === p && e.type === type && !e.dead) n++; return n; }
-    allowed(p, type) { const d = U[type] || B[type]; return d.req.every(r => this.has(p, r)) && !(d.max && this.count(p, type) >= d.max); }
+    allowed(p, type) { const d = U[type] || B[type] || X[type], P = this.players[p]; return !(d.fac && d.fac !== P.fac) && !P.tech[type] && d.req.every(r => this.has(p, r)) && !(d.max && this.count(p, type) >= d.max); }
     enqueue(P, type) {
-      const d = U[type] || B[type]; if (!d || !d.q || !this.allowed(P.id, type)) return;
-      if (B[type]) { if (!P.q[d.q]) P.q[d.q] = { type, prog: 0, paid: 0, ready: false }; return; }
+      const d = U[type] || B[type] || X[type]; if (!d || !d.q || !this.allowed(P.id, type)) return;
+      if (!U[type]) { if (!P.q[d.q]) P.q[d.q] = { type, prog: 0, paid: 0, ready: false }; return; }
       const q = P.q[d.q]; if (q.length < 30) q.push({ type, prog: 0, paid: 0 });
     }
     dequeue(P, type) {
-      const d = U[type] || B[type]; if (!d || !d.q) return;
-      if (B[type]) { const q = P.q[d.q]; if (q && q.type === type) { P.credits += q.paid; P.q[d.q] = null; } return; }
+      const d = U[type] || B[type] || X[type]; if (!d || !d.q) return;
+      if (!U[type]) { const q = P.q[d.q]; if (q && q.type === type) { P.credits += q.paid; P.q[d.q] = null; } return; }
       const q = P.q[d.q]; for (let i = q.length - 1; i >= 0; i--) if (q[i].type === type) { P.credits += q[i].paid; q.splice(i, 1); return; }
     }
     produce(P) {
-      const slow = P.low ? Math.max(0.4, P.supply / P.drain) : 1;
+      const slow = P.low ? Math.max(0.4, P.supply / P.drain) : 1 + (FAC[P.fac].boost || 0) * Math.min(1, (P.supply - P.drain) / 250);
       const advance = (it, d, n) => {
         const k = Math.min(1 - it.prog, DT / d.time * slow * P.rate * (1 + 0.4 * Math.min(3, n - 1)));
         const due = Math.min(d.cost - it.paid, Math.ceil(d.cost * (it.prog + k)) - it.paid);
@@ -502,6 +515,11 @@
         const it = P.q[k]; if (!it || it.ready) continue;
         if (!this.has(P.id, 'hq')) { P.credits += it.paid; P.q[k] = null; continue; }
         if (advance(it, B[it.type], this.count(P.id, 'hq'))) { it.ready = true; this.emit('ready', { p: P.id, type: it.type }); }
+      }
+      const up = P.q.up;
+      if (up) {
+        if (!this.has(P.id, 'armoury')) { P.credits += up.paid; P.q.up = null; }
+        else if (advance(up, X[up.type], 1)) { P.q.up = null; P.tech[up.type] = 1; P.dmg = P.tech.guns ? 1.15 : 1; P.arm = P.tech.plate ? 0.85 : 1; P.spd = FAC[P.fac].speed * (P.tech.drive ? 1.12 : 1); this.emit('tech', { p: P.id, type: up.type }); }
       }
       for (const [k, home] of [['inf', 'barracks'], ['veh', 'factory'], ['air', 'airpad']]) {
         const q = P.q[k]; if (!q.length) continue;
@@ -523,15 +541,15 @@
     }
     power() {
       for (const P of this.players) {
-        let s = 0, d = 0, radar = false;
-        for (const b of this.blds) if (b.p === P.id && !b.dead) { const w = B[b.type].power; if (w > 0) s += Math.round(w * (0.5 + 0.5 * b.hp / b.max)); else d -= w; if (b.type === 'radar' && b.up >= 1) radar = true; }
+        let s = 0, d = 0, radar = false; P.mill = false;
+        for (const b of this.blds) if (b.p === P.id && !b.dead) { const w = B[b.type].power * (b.type === 'power' ? FAC[P.fac].power : 1); if (b.type === 'mill' && b.up >= 1) P.mill = true; if (w > 0) s += Math.round(w * (0.5 + 0.5 * b.hp / b.max)); else d -= w; if (b.type === 'radar' && b.up >= 1) radar = true; }
         const was = P.low; P.supply = s; P.drain = d; P.low = d > s; P.radar = radar && !P.low;
         if (P.low && !was) this.emit('low', { p: P.id });
       }
     }
 
     // ---------- fighting ----------
-    canHit(w, t) { return t.fly ? !!w.air : !w.airOnly; }
+    canHit(w, t) { if (w.stun && (t.armor === 'inf' || (!t.unit && !t.wp))) return false; return t.fly ? !!w.air : !w.airOnly; }
     sees(p, e) { return this.players[p].vis[(e.y | 0) * N + (e.x | 0)] === 1; }
     gap(u, t) {
       if (t.unit) return Math.max(0, hyp(t.x - u.x, t.y - u.y) - t.r * 0.5);
@@ -544,7 +562,7 @@
       const R = Math.max(w.range, w.airRange || 0) + extra;
       const x0 = Math.max(0, (e.x - R) | 0), x1 = Math.min(N - 1, (e.x + R) | 0), y0 = Math.max(0, (e.y - R) | 0), y1 = Math.min(N - 1, (e.y + R) | 0);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let j = this.head[y * N + x]; j >= 0; j = this.next[j]) {
-        const t = this.units[j]; if (!t || t.p === p || t.dead || !this.canHit(w, t)) continue;
+        const t = this.units[j]; if (!t || t.p === p || t.dead || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
         const d = this.gap(e, t); if (d > this.reach(w, t) + extra || d < (w.min || 0) || !this.sees(p, t)) continue;
         const s = d + (t.w ? 0 : 3) - WARHEAD[w.head][t.armor] * 3 + t.hp / t.max;
         if (s < bs) { bs = s; best = t; }
@@ -552,7 +570,7 @@
       if (w.airOnly) return best;
       for (const t of this.blds) {
         if (t.p === p || t.p < 0 || t.dead) continue;
-        if (!t.wp && !blds) continue;
+        if (!t.wp && !blds || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
         if (Math.abs(t.x - e.x) > R + 3 || Math.abs(t.y - e.y) > R + 3) continue;
         const d = this.gap(e, t); if (d > w.range + extra || d < (w.min || 0) || !(t.seen >> p & 1)) continue;
         const s = d + (t.wp && t.wp !== 'sam' ? 0.5 : 7) - WARHEAD[w.head].bldg * 3;
@@ -566,13 +584,53 @@
     }
     fire(e, w, t) {
       e.cd = Math.round(w.cd * TPS * (e.rank > 1 ? 0.8 : 1)); if (w.cd < 0.3) e.cd = Math.max(4, e.cd);
-      const dmg = w.dmg * (1 + e.rank * 0.2), kind = e.unit ? e.w : e.wp;
+      if (w.burst) { e.mag = (e.mag || w.burst) - 1; if (e.mag) e.cd = Math.round(w.gap * TPS); }
+      if (e.ammo) e.ammo--;
+      const dmg = w.dmg * (1 + e.rank * 0.2) * this.players[e.p].dmg, kind = e.unit ? e.w : e.wp;
       e.shot = this.tick;
       this.emit('fire', { id: e.id, k: kind, x: e.x, y: e.y, a: e.unit ? (U[e.type].turret ? e.ta : e.a) : e.ta, tx: t.x, ty: t.y, tair: t.fly, tb: !t.unit });
+      if (w.stun) this.freeze(t, w.stun);
       if (!w.v) { this.hurt(t, dmg, w.head, e); return; }
-      const l = hyp(t.x - e.x, t.y - e.y);
-      this.shots.push({ k: kind, p: e.p, by: e.id, x: e.x, y: e.y, px: e.x, py: e.y, sx: e.x, sy: e.y, id: t.id, tx: t.x, ty: t.y, dmg, w, l, born: this.tick, air: e.fly, tair: t.fly });
+      const l = hyp(t.x - e.x, t.y - e.y), j = w.scatter || 0, tx = t.x + (j ? (this.rnd() - 0.5) * 2 * j : 0), ty = t.y + (j ? (this.rnd() - 0.5) * 2 * j : 0);
+      this.shots.push({ k: kind, p: e.p, by: e.id, x: e.x, y: e.y, px: e.x, py: e.y, sx: e.x, sy: e.y, id: t.id, tx, ty, dmg, w, l, born: this.tick, air: e.fly, tair: t.fly });
     }
+    // Stop a vehicle or defence for a while. It then has a moment's grace, so nothing can be frozen for good.
+    freeze(t, sec) { if (t.stun && this.tick < t.stun + 30 || t.armor === 'inf' || t.fly || (!t.unit && !t.wp)) return false; t.stun = this.tick + Math.round(sec * TPS); return true; }
+
+    // ---------- support powers ----------
+    charge(P) { const full = POWERS[FAC[P.fac].support].time * TPS; if (P.radar && P.pw < full && ++P.pw === full) this.emit('powerready', { p: P.id }); }
+    // Can P use its support power here? Paratroops need ground you have explored, the others a place you can see now.
+    canSupport(P, x, y) { const k = FAC[P.fac].support, i = (y | 0) * N + (x | 0); return P.radar && P.pw >= POWERS[k].time * TPS && x >= 0 && y >= 0 && x < N && y < N && !!(k === 'paras' ? P.expl : P.vis)[i]; }
+    support(P, x, y) {
+      const k = FAC[P.fac].support, d = POWERS[k]; if (!this.canSupport(P, x, y)) { this.emit('deny', { p: P.id, why: 'power' }); return; }
+      const s = this.map.starts[P.id], l = hyp(s.x - x, s.y - y) || 1, hq = this.blds.find(b => b.p === P.id && b.type === 'hq') || { x: s.x, y: s.y };
+      if (k === 'paras') {
+        const reg = this.regionOf(hq), spots = []; for (let i = 0; i < d.drop.length; i++) { const a = i * 2.4, r = i ? 0.7 * Math.sqrt(i) + 0.4 : 0, c = this.nearest(x + Math.cos(a) * r, y + Math.sin(a) * r, reg); if (c < 0) return; spots.push(c); }
+        spots.forEach((c, i) => { const u = this.addUnit(d.drop[i], P.id, c % N + 0.5 + (i % 2 ? 0.2 : -0.2), (c / N | 0) + 0.5, i); u.land = this.tick + 50 + i * 3; });
+      } else if (k === 'barrage') {
+        const sx = Math.min(N - 1, Math.max(1, x + (s.x - x) / l * 18)), sy = Math.min(N - 1, Math.max(1, y + (s.y - y) / l * 18));
+        for (let i = 0; i < d.shells; i++) { const a = this.rnd() * 6.283, r = Math.sqrt(this.rnd()) * d.r; this.jobs.push({ at: this.tick + 20 + i * 4, p: P.id, sx, sy, x: x + Math.cos(a) * r, y: y + Math.sin(a) * r }); }
+      } else for (const e of this.units.concat(this.blds)) if (e.p >= 0 && e.p !== P.id && !e.dead && this.gap({ x, y }, e) < d.r) this.freeze(e, d.stun);
+      P.pw = 0; this.emit('power', { p: P.id, k, x, y, r: d.r || 2 });
+    }
+    later() {
+      if (!this.jobs.length) return; const w = W.barrage;
+      for (const j of this.jobs) if (this.tick >= j.at) this.shots.push({ k: 'barrage', p: j.p, by: 0, x: j.sx, y: j.sy, px: j.sx, py: j.sy, sx: j.sx, sy: j.sy, id: 0, tx: j.x, ty: j.y, dmg: w.dmg * this.players[j.p].dmg, w, l: 18, born: this.tick, air: 0, tair: 0 });
+      this.jobs = this.jobs.filter(j => this.tick < j.at);
+    }
+    // Medics and repair trucks mend whoever stands near. Two of them don't mend the same unit faster.
+    mend(u, h) {
+      const R = h.r | 0;
+      for (let y = Math.max(0, (u.y | 0) - R - 1); y <= Math.min(N - 1, (u.y | 0) + R + 1); y++) for (let x = Math.max(0, (u.x | 0) - R - 1); x <= Math.min(N - 1, (u.x | 0) + R + 1); x++) for (let j = this.head[y * N + x]; j >= 0; j = this.next[j]) {
+        const t = this.units[j]; if (!t || t === u || t.dead || t.p !== u.p || t.fly) continue;
+        const d = hyp(t.x - u.x, t.y - u.y); if (d > h.r) continue;
+        if (t.w && t.shot && this.tick - t.shot < 40) u.hold = this.tick + 15; // stay with friends who are fighting
+        if ((t.armor === 'inf' ? 1 : 0) !== h.inf || t.hp >= t.max || this.tick - t.mend < 10) continue;
+        t.mend = this.tick; u.hold = this.tick + 15; t.hp = Math.min(t.max, t.hp + h.rate * 0.5 * (this.tick - t.hit < 40 ? 0.35 : 1));
+      }
+    }
+    padOf(u) { let b = null, bd = INF; for (const q of this.blds) if (q.p === u.p && q.type === 'airpad' && !q.dead && q.up >= 1) { const d = hyp(q.x - u.x, q.y - u.y); if (d < bd) { bd = d; b = q; } } return b; }
+
     fly() {
       for (const s of this.shots) {
         if (s.k === 'nuke') {
@@ -600,7 +658,7 @@
     hurt(t, dmg, head, by) {
       if (t.dead) return;
       const m = head === 'none' ? 1 : WARHEAD[head][t.armor];
-      t.hp -= dmg * m * (1 - t.rank * 0.15);
+      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1);
       const bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
       if (t.p >= 0 && bp !== t.p) {
         if (this.tick - t.hit > 40) this.emit('attacked', { p: t.p, x: t.x, y: t.y, id: t.id, unit: t.unit, type: t.type });
@@ -660,10 +718,18 @@
     }
     unit(u) {
       const D = U[u.type], o = u.ord;
+      if (u.stun > this.tick || u.land > this.tick) { u.sp = 0; return; }
       if (u.cd > 0) u.cd--;
       if (u.rank > 1 && u.hp < u.max && this.tick % 10 === 0) u.hp = Math.min(u.max, u.hp + u.max * 0.006);
       if (u.out) { u.goal = u.goal || { x: u.out.x, y: u.out.y, k: 0 }; this.drive(u); return; }
       if (u.type === 'harvester') { this.harvest(u); if (D.turret) u.ta = u.a; this.drive(u); return; }
+      if (D.fly && u.hp < u.max && this.tick % 20 === 0) { const b = this.padOf(u); if (b && hyp(b.x - u.x, b.y - u.y) < 2.5) u.hp = Math.min(u.max, u.hp + u.max * 0.03); }
+      if (D.ammo && (u.rearm || u.ammo <= 0)) { // out of bombs: back to an airfield for more, then carry on with the order
+        const b = this.padOf(u); u.rearm = 1; u.tgt = 0;
+        if (b && hyp(b.x - u.x, b.y - u.y) < 0.8) { u.goal = null; u.sp = 0; if ((this.tick + u.id) % 40 === 0 && ++u.ammo >= D.ammo) u.rearm = 0; } else u.goal = b ? { x: b.x, y: b.y } : null;
+        this.drive(u); u.ta = u.a; return;
+      }
+      if (D.heal) { if ((this.tick + u.id) % 10 === 0) this.mend(u, D.heal); if (o.t === 'amove' && u.hold > this.tick) { u.sp = 0; return; } }
       if (o.t === 'enter') {
         const b = this.get(o.id);
         if (!b || b.dead || b.unit) this.order(u, { t: 'idle' });
@@ -708,8 +774,8 @@
         }
       } else if (o.t === 'move' && !u.goal) this.order(u, { t: 'idle' });
       else if (o.t === 'amove' && !u.goal) this.order(u, { t: 'idle' });
-      if (!u.goal && !u.fly && !this.passAt(u.x, u.y)) { // a building went up on top of us
-        const c = this.nearest(u.x, u.y, 0); if (c >= 0) this.shift(u, Math.sign(c % N + 0.5 - u.x) * Math.min(D.speed * DT, Math.abs(c % N + 0.5 - u.x)), Math.sign(((c / N) | 0) + 0.5 - u.y) * Math.min(D.speed * DT, Math.abs(((c / N) | 0) + 0.5 - u.y)));
+      if (!u.goal && !u.fly && !this.passAt(u.x, u.y, u.hov)) { // a building went up on top of us
+        const c = this.nearest(u.x, u.y, 0, u.hov); if (c >= 0) this.shift(u, Math.sign(c % N + 0.5 - u.x) * Math.min(D.speed * DT, Math.abs(c % N + 0.5 - u.x)), Math.sign(((c / N) | 0) + 0.5 - u.y) * Math.min(D.speed * DT, Math.abs(((c / N) | 0) + 0.5 - u.y)));
       }
       this.drive(u);
       if (D.turret && !u.tgt) u.ta = turnTo(u.ta, u.a, D.turret * 0.6 * DT);
@@ -772,7 +838,7 @@
         }
         case 'unload': {
           u.ghost = 1; u.a = turnTo(u.a, Math.PI / 2, 4 * DT);
-          const k = Math.min(u.cargo, 20); u.cargo -= k; const P = this.players[u.p], v = Math.round(k * P.income); P.credits += v; P.stat.mined += v;
+          const k = Math.min(u.cargo, 20); u.cargo -= k; const P = this.players[u.p], v = Math.round(k * P.income * (P.mill ? 1.2 : 1)); P.credits += v; P.stat.mined += v;
           if (u.cargo <= 0) { const r = this.get(u.ref); if (r && r.dock === u.id) r.dock = 0; u.ref = 0; u.hs = 'seek'; u.cell = -1; }
           break;
         }
@@ -788,7 +854,7 @@
       }
       if (b.type === 'derrick' && b.p >= 0 && this.tick % 40 === 0) { this.players[b.p].credits += 20; this.players[b.p].stat.mined += 20; }
       if (b.type === 'silo') { const P = this.players[b.p]; if (!P.low && P.sup < SUPER_TIME * TPS) { P.sup++; if (P.sup === SUPER_TIME * TPS) this.emit('superready', { p: b.p }); } }
-      if (!b.wp || b.p < 0) return;
+      if (!b.wp || b.p < 0 || b.stun > this.tick) return;
       const w = W[b.wp]; if (b.cd > 0) b.cd--;
       b.off = b.wp !== 'bunker' && this.players[b.p].low; if (b.off && b.wp !== 'turret') return;
       let t = b.tgt ? this.valid(b, w, b.tgt) : null;

@@ -23,6 +23,7 @@
   <div id="pow" title="Power"><i></i><span></span></div>
   <nav id="tabs" role="tablist"></nav>
   <div id="grid"></div>
+  <button id="support" hidden></button>
   <button id="super" hidden></button>
   <footer><button id="btn-fix" title="Repair buildings (R)">Repair</button><button id="btn-sell" title="Sell buildings (X)">Sell</button></footer>
 </aside>
@@ -33,7 +34,8 @@
     <p class="lead">Build a base, strip the valley of ore and flatten the other side.</p>
     <div id="resume" hidden><button id="btn-resume" class="go alt">Resume last battle</button><small></small></div>
     <div class="split"><h2>Battlefield</h2><button id="btn-maps">Map editor</button></div><div id="maps"></div>
-    <h2>Opponent</h2><div id="diffs" class="seg"></div>
+    <h2>Your side</h2><div id="facs" class="seg"></div><p id="side-tip"></p>
+    <h2 id="foe-h">Opponent <label>playing <select id="foes" aria-label="Opponent's side"></select></label></h2><div id="diffs" class="seg"></div>
     <h2>Your colour</h2><div id="cols"></div>
     <button id="btn-go" class="go">Start battle</button>
     <details><summary>How to play</summary>
@@ -42,6 +44,8 @@
         <li><b>Building.</b> Pick an item in the sidebar, wait for it to say Ready, click it again and place it near your base. Right-click cancels.</li>
         <li><b>Power.</b> If you use more than you make, production slows and arc towers and radar shut down.</li>
         <li><b>Units.</b> Drag a box to select, right-click to move or attack. Tanks crush infantry, rockets beat tanks and gunships, machine guns beat infantry.</li>
+        <li><b>Sides.</b> Each has its own units, one of its own defences, a bonus and a support power, which charges once you have a radar station.</li>
+        <li><b>Research.</b> An armoury lets you improve every unit you own. An ore mill makes ore worth more. Medics and repair trucks mend whoever stands near them.</li>
         <li><b>Winning.</b> Destroy every enemy building.</li>
       </ul>
       <table id="keys"></table>
@@ -108,6 +112,7 @@
 <script src="js/snap.js"></script>
 <script src="js/demo.js"></script>
 <script src="js/models.js"></script>
+<script src="js/models2.js"></script>
 <script src="js/world.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/view.js"></script>
