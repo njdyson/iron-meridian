@@ -5,18 +5,20 @@
   const C = {
     steel: 0x7f8a8c, dark: 0x3c4245, black: 0x1e2122, olive: 0x7d8060, conc: 0xb4ad9c, conc2: 0x8f897b, cream: 0xe4d9bd,
     rust: 0x8d5a3b, brass: 0xc39a4a, wood: 0x7a5a3a, glass: 0x3a6470, skin: 0xd9a47c, white: 0xf0ece0, red: 0xc23a26, sand: 0xb39d70, team: 0xdcdcdc,
+    drab: 0x7a775c, drab2: 0x605e47, trouser: 0x736950, web: 0x565640, glove: 0x3a3128,
   };
 
   class Part {
     constructor() { this.p = []; this.n = []; this.c = []; this.m = []; }
     // o: {t: team colour 0..1, g: glow 0..1, rx, ry, rz}
     add(geo, x, y, z, col, o = {}) {
-      const g = geo.index ? geo.toNonIndexed() : geo, m = new THREE.Matrix4(), q = new THREE.Quaternion();
+      const g = geo.index ? geo.toNonIndexed() : geo, raw = o.edge ? g.attributes.normal.array.slice() : null, m = new THREE.Matrix4(), q = new THREE.Quaternion();
       q.setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0));
       m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)); g.applyMatrix4(m);
       const P = g.attributes.position.array, Nn = g.attributes.normal.array, c = new THREE.Color(col);
       for (let i = 0; i < P.length; i++) { this.p.push(P[i]); this.n.push(Nn[i]); }
-      for (let i = 0; i < P.length / 3; i++) { this.c.push(c.r, c.g, c.b); this.m.push(o.t || 0, o.g || 0); }
+      for (let i = 0; i < P.length / 3; i++) { const z = raw ? Math.abs(raw[i * 3 + 2]) : 0, e = z > 0.15 && z < 0.95 ? 1.5 : 1; this.c.push(c.r * e, c.g * e, c.b * e); // bevels catch the light, which draws a crisp line round every edge
+        this.m.push(o.t || 0, o.g || 0, P[i * 3 + 1]); }
       return this;
     }
     // box with a bevelled edge; y is the bottom
@@ -28,13 +30,13 @@
         const s = new THREE.Shape(), a = w / 2 - b, e = h / 2 - b; s.moveTo(-a, -e); s.lineTo(a, -e); s.lineTo(a, e); s.lineTo(-a, e);
         g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1, steps: 1 }); g.translate(0, 0, -(d / 2 - b));
       }
-      return this.add(g, x, y + h / 2, z, col, o);
+      return this.add(g, x, y + h / 2, z, col, Object.assign({ edge: 1 }, o));
     }
     // side silhouette [[x,y],...] pulled out to a width along z
     prof(pts, z, w, col, o = {}) {
       const b = o.b === undefined ? 0.03 : o.b, s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
       const g = new THREE.ExtrudeGeometry(s, { depth: w - 2 * b, bevelEnabled: b > 0, bevelSize: b, bevelOffset: -b, bevelThickness: b, bevelSegments: 1, steps: 1, curveSegments: 6 });
-      g.translate(0, 0, -(w / 2 - b)); return this.add(g, o.x || 0, o.y || 0, z, col, o);
+      g.translate(0, 0, -(w / 2 - b)); return this.add(g, o.x || 0, o.y || 0, z, col, Object.assign({ edge: 1 }, o));
     }
     cyl(x, y, z, r1, r2, h, col, o = {}) { // y axis, bottom at y; ax:'x'|'z' lays it down, centred
       const g = new THREE.CylinderGeometry(r2, r1, h, o.s || 12, 1, !!o.open);
@@ -43,6 +45,10 @@
     }
     sph(x, y, z, r, col, o = {}) { return this.add(new THREE.SphereGeometry(r, o.s || 12, o.v || 8, 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI), x, y, z, col, o); }
     ring(x, y, z, r, t, col, o = {}) { const g = new THREE.TorusGeometry(r, t, 6, o.s || 18); g.rotateX(Math.PI / 2); return this.add(g, x, y, z, col, o); }
+    bar(a, b, r1, r2, col, o = {}) { // a rod from point a to point b
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), g = new THREE.CylinderGeometry(r2, r1, l, o.s || 6, 1); g.translate(0, l / 2, 0);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return this.add(g, a[0], a[1], a[2], col, o);
+    }
     each(list, f) { list.forEach(v => f(this, v)); return this; }
     // Darken corners and undersides: put the shape in a coarse grid, then see how much open sky each vertex has.
     shade() {
@@ -51,7 +57,7 @@
       for (let t = 0; t < n; t += 3) { const a = t * 3, e = Math.max(Math.hypot(P[a + 3] - P[a], P[a + 4] - P[a + 1], P[a + 5] - P[a + 2]), Math.hypot(P[a + 6] - P[a], P[a + 7] - P[a + 1], P[a + 8] - P[a + 2])), q = Math.min(60, Math.ceil(e / s * 1.3) + 1); for (let i = 0; i <= q; i++) for (let j = 0; j <= q - i; j++) { const u = i / q, v = j / q, w = 1 - u - v, k = at(P[a] * w + P[a + 3] * u + P[a + 6] * v, P[a + 1] * w + P[a + 4] * u + P[a + 7] * v, P[a + 2] * w + P[a + 5] * u + P[a + 8] * v); if (k >= 0) G3[k] = 1; } }
       const dirs = []; for (let i = 0; i < 18; i++) { const y = 1 - (i + 0.5) / 18 * 1.5, r = Math.sqrt(1 - y * y); dirs.push([Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r]); }
       for (let i = 0; i < n; i++) {
-        if (this.m[i * 2 + 1] > 0) continue; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = this.n[i * 3], b = this.n[i * 3 + 1], c = this.n[i * 3 + 2]; let o = 0, W = 0;
+        if (this.m[i * 3 + 1] > 0) continue; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = this.n[i * 3], b = this.n[i * 3 + 1], c = this.n[i * 3 + 2]; let o = 0, W = 0;
         for (const d of dirs) { const w = d[0] * a + d[1] * b + d[2] * c; if (w < 0.12) continue; W += w; for (let k = 2; k < 9; k++) { const Y = y + (b * 1.2 + d[1] * k) * s; if (lo[1] < 0.05 && Y < 0) { o += w * 0.7; break; } const g = at(x + (a * 1.2 + d[0] * k) * s, Y, z + (c * 1.2 + d[2] * k) * s); if (g < 0) break; if (G3[g]) { o += w * (1 - (k - 2) / 10); break; } } }
         const v = W ? 1 - 0.72 * o / W : 0.45; this.c[i * 3] *= v; this.c[i * 3 + 1] *= v * 0.985; this.c[i * 3 + 2] *= v * 0.96;
       }
@@ -60,13 +66,16 @@
       if (!flat) this.shade();
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aMask', new THREE.Float32BufferAttribute(this.m, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aMask', new THREE.Float32BufferAttribute(this.m, 3));
       return g;
     }
   }
   const P = () => new Part();
   const T1 = { t: 1 };
-  const def = (parts, top, extra) => Object.assign({ parts, top }, extra);
+  const def = (parts, top, extra) => {
+    for (const q of parts) if (q.y && q.g.attributes.aMask) { const a = q.g.attributes.aMask.array; for (let i = 2; i < a.length; i += 3) a[i] += q.y; } // mud reaches a height above the ground, not above the part
+    return Object.assign({ parts, top }, extra);
+  };
 
   // ---- shared pieces ----
   function tracks(p, len, w, h, z) {
@@ -80,69 +89,109 @@
   }
   function wheels(p, xs, z, r) { for (const x of xs) for (const s of [-1, 1]) { p.cyl(x, r, s * z, r, r, 0.12, C.black, { ax: 'z', s: 12 }); p.cyl(x, r, s * (z + 0.062), r * 0.5, r * 0.5, 0.02, C.steel, { ax: 'z', s: 8 }); } return p; }
   function slab(w, h) { const p = P(); p.box(0, -0.34, 0, w - 0.12, 0.4, h - 0.12, C.conc2, { b: 0.03 }); return p; }
-  function soldier(torso) {
-    const leg = () => P().box(0, -0.25, 0, 0.09, 0.25, 0.085, C.dark, { b: 0.015 }).box(0.02, -0.26, 0, 0.14, 0.06, 0.09, C.black, { b: 0.01 }).done();
-    return def([
-      { g: torso.done(), y: 0.26, bob: 1 }, { g: leg(), y: 0.26, z: -0.06, swing: 1 }, { g: leg(), y: 0.26, z: 0.06, swing: -1 },
-    ], 0.75, { inf: 1 });
+  // Soldiers: two-part legs that bend at the knee, a torso, and arms that carry the weapon low or bring it up to aim.
+  // The view poses them (see View.model). Hips are 0.36 up; the arms turn about the shoulders, 0.2 above the hips.
+  const HIP = 0.36, SEG = 0.17;
+  function soldier(torso, arms, o = {}) {
+    const thigh = () => P().bar([0, 0.02, 0], [0, -SEG, 0], 0.058, 0.043, C.trouser, { s: 7 }).box(0.03, -SEG - 0.03, 0, 0.045, 0.06, 0.07, C.web, { b: 0 }).done();
+    const shin = () => P().bar([0, 0.01, 0], [0, -0.1, 0], 0.045, 0.036, C.trouser, { s: 7 }).box(0, -0.15, 0, 0.082, 0.09, 0.076, C.black, { b: 0.01 }).box(0.025, -SEG - 0.02, 0, 0.15, 0.055, 0.085, C.black, { b: 0.012 }).done();
+    const T = thigh(), S = shin(), leg = (g, k, seg) => ({ g, y: seg ? HIP - SEG : HIP, z: k * 0.057, leg: k, seg });
+    return def([leg(T, -1, 0), leg(S, -1, 1), leg(T.clone(), 1, 0), leg(S.clone(), 1, 1), { g: torso.done(), y: HIP, up: 1 }, { g: arms.done(), y: HIP + 0.2, arms: 1, carry: o.carry || [-0.5, 0.75] }], 0.82, Object.assign({ inf: 1 }, o));
   }
-  const man = (coat, helm) => P().box(0, 0, 0, 0.15, 0.25, 0.22, coat, { t: 1, b: 0.03 }).box(0, 0, 0, 0.17, 0.04, 0.23, C.black, { b: 0 })
-    .sph(0, 0.33, 0, 0.075, C.skin, { s: 8, v: 6 }).add(new THREE.SphereGeometry(0.1, 10, 5, 0, 6.29, 0, 1.7), 0, 0.345, 0, helm, { t: helm === C.team ? 1 : 0 });
+  function body(coat, k, helm, hk) { // coat and helmet colours, each with how much team colour it takes
+    return P().box(0, -0.05, 0, 0.13, 0.09, 0.185, C.trouser, { b: 0.02 }).box(0, 0.03, 0, 0.145, 0.045, 0.2, C.web, { b: 0 })
+      .prof([[-0.07, 0.05], [0.065, 0.05], [0.09, 0.15], [0.06, 0.235], [-0.055, 0.235], [-0.08, 0.15]], 0, 0.21, coat, { t: k, b: 0.03 })
+      .each([-1, 1], (p, z) => p.sph(0, 0.2, z * 0.115, 0.056, coat, { t: k, s: 8, v: 5 }))
+      .cyl(0, 0.22, 0, 0.036, 0.036, 0.05, C.skin, { s: 6 }).sph(0.008, 0.3, 0, 0.062, C.skin, { s: 8, v: 6 })
+      .add(new THREE.SphereGeometry(0.084, 10, 5, 0, 6.29, 0, 1.65), -0.004, 0.312, 0, helm, { t: hk }).cyl(0.004, 0.298, 0, 0.096, 0.086, 0.018, helm, { s: 10, t: hk });
+  }
+  const sleeve = (p, a, b, c, coat, k) => p.bar(a, b, 0.043, 0.036, coat, { t: k }).bar(b, c, 0.036, 0.028, coat, { t: k }).sph(c[0], c[1], c[2], 0.032, C.glove, { s: 6, v: 4 });
 
   const make = {
     // ---- infantry ----
-    rifle: () => soldier(man(C.team, C.olive).box(-0.1, 0.05, 0, 0.08, 0.16, 0.15, C.olive).box(0.13, 0.13, 0.08, 0.38, 0.045, 0.035, C.black, { b: 0 }).box(0.05, 0.12, 0.08, 0.14, 0.06, 0.04, C.wood, { b: 0 }).box(0.09, 0.13, -0.08, 0.18, 0.06, 0.06, C.team, { ry: -0.7, t: 1, b: 0.01 })),
-    rocket: () => soldier(man(C.team, C.dark).cyl(0.06, 0.27, 0.13, 0.05, 0.05, 0.55, C.olive, { ax: 'x', s: 8 }).cyl(0.35, 0.27, 0.13, 0.05, 0.075, 0.08, C.black, { ax: 'x', s: 8 }).box(-0.12, 0.02, 0, 0.1, 0.2, 0.16, C.rust)),
-    engineer: () => soldier(P().box(0, 0, 0, 0.15, 0.25, 0.22, C.brass, { b: 0.03 }).box(0.005, 0.06, 0, 0.16, 0.07, 0.23, C.team, { t: 1, b: 0 }).sph(0, 0.33, 0, 0.075, C.skin, { s: 8, v: 6 }).add(new THREE.SphereGeometry(0.1, 10, 5, 0, 6.29, 0, 1.6), 0, 0.345, 0, C.white).box(0.03, -0.1, 0.17, 0.16, 0.11, 0.07, C.red)),
-    // ---- vehicles ----
+    rifle: () => soldier(
+      body(C.team, 1, C.olive, 0).cyl(-0.004, 0.318, 0, 0.09, 0.086, 0.022, C.team, { t: 1, s: 10 }) // coloured helmet band
+        .box(0.075, 0.09, 0, 0.035, 0.1, 0.15, C.web, { b: 0.01 }).each([-0.05, 0, 0.05], (p, z) => p.box(0.1, 0.075, z, 0.03, 0.06, 0.04, C.drab2, { b: 0 }))
+        .box(-0.125, 0.05, 0, 0.09, 0.17, 0.16, C.web, { b: 0.02 }).cyl(-0.125, 0.25, 0, 0.036, 0.036, 0.19, C.sand, { ax: 'z', s: 7 }).box(-0.02, -0.04, 0.115, 0.07, 0.08, 0.04, C.web, { b: 0 }),
+      sleeve(sleeve(P(), [0, 0, 0.12], [0.05, -0.1, 0.14], [0.12, -0.035, 0.06], C.team, 1), [0, 0, -0.12], [0.13, -0.08, -0.1], [0.26, -0.015, 0.035], C.team, 1)
+        .box(0, -0.045, 0.05, 0.13, 0.06, 0.03, C.wood, { b: 0.008 }).box(0.13, -0.03, 0.05, 0.15, 0.055, 0.035, C.black, { b: 0.008 }).box(0.15, -0.1, 0.05, 0.035, 0.08, 0.024, C.black, { rz: 0.25, b: 0 }).box(0.26, -0.022, 0.05, 0.14, 0.042, 0.036, C.wood, { b: 0.008 }).cyl(0.38, 0, 0.05, 0.014, 0.014, 0.16, C.black, { ax: 'x', s: 6 }).box(0.44, 0.005, 0.05, 0.012, 0.03, 0.01, C.black, { b: 0 }),
+      { muz: [[0.48, 0.55, 0.05]] }),
+    rocket: () => soldier(
+      body(C.team, 1, C.dark, 0).cyl(-0.004, 0.318, 0, 0.09, 0.086, 0.022, C.team, { t: 1, s: 10 }).box(0.055, 0.285, 0, 0.03, 0.03, 0.09, C.black, { b: 0 })
+        .box(0.075, 0.07, 0, 0.035, 0.12, 0.15, C.drab2, { b: 0.01 }).box(-0.12, 0.03, 0, 0.08, 0.13, 0.17, C.drab2, { b: 0.015 })
+        .each([-0.05, 0.04], (p, z) => { p.cyl(-0.125, 0.06, z, 0.03, 0.03, 0.13, C.olive, { s: 7 }); p.cyl(-0.125, 0.19, z, 0.03, 0.008, 0.05, C.brass, { s: 7 }); }),
+      sleeve(sleeve(P(), [0, 0, 0.12], [0.07, -0.1, 0.17], [0.13, -0.005, 0.13], C.team, 1), [0, 0, -0.12], [0.14, -0.06, -0.06], [0.24, 0.01, 0.1], C.team, 1)
+        .cyl(0.03, 0.085, 0.13, 0.05, 0.05, 0.56, C.drab, { ax: 'x', s: 9 }).cyl(-0.27, 0.085, 0.13, 0.082, 0.05, 0.09, C.dark, { ax: 'x', s: 9 }).cyl(0.31, 0.085, 0.13, 0.058, 0.058, 0.04, C.dark, { ax: 'x', s: 9 }).cyl(0.375, 0.085, 0.13, 0.048, 0.006, 0.11, C.red, { ax: 'x', s: 8 })
+        .each([-0.1, 0.12], (p, x) => p.cyl(x, 0.085, 0.13, 0.055, 0.055, 0.03, C.team, { ax: 'x', s: 9, t: 1 })).box(0.12, 0.12, 0.075, 0.08, 0.05, 0.035, C.black, { b: 0 }).box(0.13, -0.01, 0.13, 0.03, 0.06, 0.03, C.black, { b: 0 }).box(0.24, 0, 0.13, 0.03, 0.05, 0.03, C.black, { b: 0 }),
+      { muz: [[0.42, 0.52, 0.13]], kneel: 1, carry: [0.42, 0.2] }),
+    engineer: () => soldier(
+      body(C.brass, 0, 0xf2c230, 0).box(0.012, 0.31, 0, 0.17, 0.085, 0.022, 0xf2c230, { b: 0.008 }).box(0.06, 0.32, 0, 0.07, 0.03, 0.05, C.cream, { g: 0.5, b: 0 })
+        .prof([[-0.092, 0.06], [0.09, 0.06], [0.105, 0.15], [0.07, 0.225], [-0.07, 0.225], [-0.1, 0.15]], 0, 0.19, C.team, { t: 1, b: 0.02 }).box(0, 0.115, 0, 0.215, 0.028, 0.215, C.cream, { b: 0 })
+        .box(-0.14, 0.04, 0, 0.09, 0.17, 0.16, C.drab2, { b: 0.015 }).cyl(-0.15, 0.2, 0.05, 0.007, 0.004, 0.32, C.black, { s: 4 }).box(-0.15, 0.21, -0.03, 0.05, 0.03, 0.07, C.steel, { b: 0 }),
+      sleeve(sleeve(P(), [0, 0, 0.125], [0.01, -0.12, 0.16], [0.06, -0.2, 0.165], C.brass, 0), [0, 0, -0.125], [0.05, -0.11, -0.16], [0.14, -0.02, -0.14], C.brass, 0)
+        .box(0.07, -0.36, 0.165, 0.2, 0.12, 0.09, C.red, { b: 0.012 }).box(0.07, -0.3, 0.165, 0.204, 0.018, 0.094, C.steel, { b: 0 }).box(0.07, -0.24, 0.165, 0.1, 0.02, 0.02, C.black, { b: 0 })
+        .bar([0.08, -0.08, -0.14], [0.22, 0.14, -0.14], 0.016, 0.016, C.steel).box(0.235, 0.13, -0.14, 0.08, 0.05, 0.035, C.steel, { rz: 1, b: 0 }),
+      { carry: [0, 0] }),
+    // ---- vehicles: drab hulls, with the player's colour on the turret top and side panels where it reads from above ----
     tank: () => {
-      const b = tracks(P(), 1.08, 0.2, 0.25, 0.3).prof([[-0.5, 0.14], [0.42, 0.14], [0.56, 0.24], [0.3, 0.36], [-0.5, 0.36]], 0, 0.44, C.team, T1)
-        .box(-0.02, 0.25, 0.31, 0.98, 0.05, 0.22, C.team, T1).box(-0.02, 0.25, -0.31, 0.98, 0.05, 0.22, C.team, T1)
-        .box(-0.36, 0.34, 0, 0.24, 0.06, 0.36, C.dark).box(-0.52, 0.2, 0, 0.06, 0.12, 0.3, C.dark).cyl(-0.5, 0.3, 0.16, 0.035, 0.035, 0.14, C.rust, { ax: 'x', s: 8 }).box(0.47, 0.27, 0.15, 0.04, 0.05, 0.06, C.cream, { g: 0.6 }).box(0.47, 0.27, -0.15, 0.04, 0.05, 0.06, C.cream, { g: 0.6 });
-      const t = P().prof([[-0.3, 0], [0.24, 0], [0.32, 0.09], [0.14, 0.21], [-0.22, 0.21], [-0.34, 0.12]], 0, 0.42, C.team, { t: 1, b: 0.04 }).box(-0.34, 0.05, 0, 0.12, 0.12, 0.36, C.olive).cyl(-0.06, 0.2, 0.09, 0.085, 0.08, 0.05, C.dark).box(0.3, 0.04, 0, 0.1, 0.13, 0.17, C.steel).cyl(-0.25, 0.2, -0.13, 0.008, 0.004, 0.45, C.black, { s: 4 });
-      const g = P().cyl(0.33, 0, 0, 0.04, 0.035, 0.62, C.steel, { ax: 'x', s: 10 }).cyl(0.62, 0, 0, 0.055, 0.055, 0.12, C.dark, { ax: 'x', s: 10 });
+      const b = tracks(P(), 1.08, 0.2, 0.25, 0.3).prof([[-0.5, 0.14], [0.42, 0.14], [0.56, 0.24], [0.3, 0.36], [-0.5, 0.36]], 0, 0.44, C.drab)
+        .each([-1, 1], (p, s) => { p.box(-0.02, 0.255, s * 0.31, 1.02, 0.045, 0.23, C.drab, {}); p.each([-0.34, 0, 0.34], (q, x) => q.box(x, 0.14, s * 0.415, 0.31, 0.13, 0.025, C.team, { t: 1, b: 0.01 })); p.box(-0.3, 0.3, s * 0.32, 0.3, 0.075, 0.15, C.drab2, { b: 0.015 }); p.box(0.18, 0.3, s * 0.33, 0.22, 0.055, 0.12, C.web, { b: 0.012 }); p.box(0.46, 0.27, s * 0.16, 0.05, 0.055, 0.07, C.cream, { g: 0.6 }); p.cyl(-0.53, 0.27, s * 0.14, 0.04, 0.04, 0.12, C.rust, { ax: 'x', s: 8 }); })
+        .box(-0.36, 0.34, 0, 0.25, 0.045, 0.38, C.dark).each([-0.44, -0.39, -0.34, -0.29], (p, x) => p.box(x, 0.375, 0, 0.022, 0.02, 0.33, C.steel, { b: 0 })).each([-0.12, -0.04, 0.04, 0.12], (p, z) => p.box(0.445, 0.265, z, 0.085, 0.04, 0.065, C.black, { rz: -0.42, b: 0 })).box(-0.53, 0.17, 0, 0.05, 0.07, 0.34, C.drab2);
+      const t = P().prof([[-0.3, 0], [0.24, 0], [0.33, 0.08], [0.15, 0.2], [-0.22, 0.2], [-0.34, 0.11]], 0, 0.44, C.team, { t: 1, b: 0.045 }).box(-0.36, 0.03, 0, 0.13, 0.12, 0.36, C.drab2, { b: 0.02 }).cyl(-0.36, 0.17, 0, 0.04, 0.04, 0.32, C.sand, { ax: 'z', s: 7 })
+        .cyl(-0.08, 0.19, 0.1, 0.085, 0.08, 0.045, C.dark, { s: 10 }).cyl(-0.08, 0.235, 0.1, 0.06, 0.055, 0.015, C.steel, { s: 8 }).box(0.02, 0.255, 0.1, 0.13, 0.035, 0.03, C.black, { b: 0 }).cyl(0.13, 0.275, 0.1, 0.01, 0.01, 0.16, C.black, { ax: 'x', s: 5 }).box(0.08, 0.19, -0.1, 0.07, 0.04, 0.08, C.dark, { b: 0.01 })
+        .box(0.3, 0.035, 0, 0.11, 0.13, 0.18, C.drab).each([-1, 1], (p, s) => p.each([0, 0.05, 0.1], (q, x) => q.cyl(x + 0.08, 0.1, s * 0.235, 0.02, 0.02, 0.07, C.black, { s: 6, rz: -0.9 }))).cyl(-0.25, 0.19, -0.14, 0.008, 0.004, 0.45, C.black, { s: 4 });
+      const g = P().cyl(0.33, 0, 0, 0.042, 0.035, 0.62, C.drab2, { ax: 'x', s: 10 }).cyl(0.3, 0, 0, 0.052, 0.052, 0.12, C.drab, { ax: 'x', s: 10 }).cyl(0.62, 0, 0, 0.058, 0.058, 0.12, C.dark, { ax: 'x', s: 10 });
       return def([{ g: b.done() }, { g: t.done(), y: 0.36, turret: 1 }, { g: g.done(), y: 0.46, turret: 1, recoil: 0.14, x: 0.24 }], 0.85, { muz: [[0.95, 0.47, 0]] });
     },
     heavy: () => {
-      const b = tracks(P(), 1.36, 0.26, 0.32, 0.4).prof([[-0.64, 0.16], [0.54, 0.16], [0.72, 0.3], [0.44, 0.46], [-0.64, 0.46]], 0, 0.58, C.team, T1)
-        .box(0, 0.32, 0.42, 1.28, 0.06, 0.29, C.team, T1).box(0, 0.32, -0.42, 1.28, 0.06, 0.29, C.team, T1).each([-0.42, -0.14, 0.14, 0.42], (p, x) => { p.box(x, 0.12, 0.555, 0.25, 0.2, 0.03, C.steel, { b: 0.01 }); p.box(x, 0.12, -0.555, 0.25, 0.2, 0.03, C.steel, { b: 0.01 }); })
-        .box(-0.46, 0.45, 0, 0.3, 0.07, 0.46, C.dark).cyl(-0.68, 0.38, 0.2, 0.05, 0.05, 0.2, C.rust, { ax: 'x', s: 8 }).cyl(-0.68, 0.38, -0.2, 0.05, 0.05, 0.2, C.rust, { ax: 'x', s: 8 });
-      const t = P().prof([[-0.44, 0], [0.3, 0], [0.42, 0.12], [0.22, 0.28], [-0.34, 0.28], [-0.48, 0.15]], 0, 0.62, C.team, { t: 1, b: 0.05 }).box(-0.48, 0.06, 0, 0.14, 0.16, 0.5, C.olive).cyl(-0.12, 0.27, 0.15, 0.1, 0.09, 0.07, C.dark).box(0.38, 0.05, 0, 0.13, 0.17, 0.42, C.steel).box(-0.12, 0.28, -0.16, 0.16, 0.08, 0.12, C.dark).cyl(-0.38, 0.27, -0.2, 0.01, 0.004, 0.55, C.black, { s: 4 });
-      const g = P().each([-0.12, 0.12], (p, z) => { p.cyl(0.4, 0, z, 0.052, 0.044, 0.74, C.steel, { ax: 'x', s: 10 }); p.cyl(0.74, 0, z, 0.07, 0.07, 0.15, C.dark, { ax: 'x', s: 10 }); });
+      const b = tracks(P(), 1.36, 0.26, 0.32, 0.4).prof([[-0.64, 0.16], [0.54, 0.16], [0.72, 0.3], [0.44, 0.46], [-0.64, 0.46]], 0, 0.58, C.drab)
+        .each([-1, 1], (p, s) => { p.box(0, 0.33, s * 0.42, 1.32, 0.055, 0.29, C.drab); p.each([-0.48, -0.16, 0.16, 0.48], (q, x) => q.box(x, 0.13, s * 0.56, 0.3, 0.21, 0.035, C.team, { t: 1, b: 0.012 })); p.box(-0.42, 0.385, s * 0.43, 0.36, 0.09, 0.2, C.drab2, { b: 0.015 }); p.box(0.1, 0.385, s * 0.45, 0.3, 0.06, 0.14, C.web, { b: 0.012 }); p.cyl(-0.68, 0.38, s * 0.2, 0.055, 0.055, 0.2, C.rust, { ax: 'x', s: 8 }); p.box(0.61, 0.36, s * 0.22, 0.05, 0.06, 0.08, C.cream, { g: 0.6 }); })
+        .box(-0.46, 0.45, 0, 0.32, 0.05, 0.48, C.dark).each([-0.57, -0.51, -0.45, -0.39, -0.33], (p, x) => p.box(x, 0.49, 0, 0.026, 0.022, 0.42, C.steel, { b: 0 })).each([-0.15, -0.05, 0.05, 0.15], (p, z) => p.box(0.585, 0.355, z, 0.11, 0.045, 0.085, C.black, { rz: -0.52, b: 0 })).box(0.69, 0.12, 0, 0.07, 0.12, 0.62, C.steel);
+      const t = P().prof([[-0.44, 0], [0.3, 0], [0.43, 0.11], [0.22, 0.27], [-0.34, 0.27], [-0.48, 0.14]], 0, 0.64, C.team, { t: 1, b: 0.055 }).box(-0.5, 0.05, 0, 0.15, 0.16, 0.52, C.drab2, { b: 0.02 }).each([-0.13, 0.13], (p, z) => p.box(-0.5, 0.2, z, 0.14, 0.08, 0.2, C.wood, { b: 0.01 }))
+        .cyl(-0.12, 0.26, 0.16, 0.11, 0.1, 0.06, C.dark, { s: 10 }).cyl(-0.12, 0.32, 0.16, 0.08, 0.07, 0.02, C.steel, { s: 8 }).box(0.0, 0.34, 0.16, 0.16, 0.045, 0.04, C.black, { b: 0 }).cyl(0.15, 0.365, 0.16, 0.013, 0.013, 0.2, C.black, { ax: 'x', s: 5 }).box(0.38, 0.045, 0, 0.14, 0.17, 0.43, C.drab).box(-0.1, 0.27, -0.17, 0.18, 0.09, 0.14, C.drab2).box(0, 0.29, -0.17, 0.015, 0.05, 0.1, C.glass, { g: 0.4, b: 0 })
+        .each([-1, 1], (p, s) => p.each([-0.18, 0.02], (q, x) => q.box(x, 0.07, s * 0.335, 0.17, 0.13, 0.04, C.drab, { b: 0.012 }))).cyl(-0.38, 0.26, -0.22, 0.01, 0.004, 0.55, C.black, { s: 4 });
+      const g = P().each([-0.12, 0.12], (p, z) => { p.cyl(0.4, 0, z, 0.054, 0.044, 0.74, C.drab2, { ax: 'x', s: 10 }); p.cyl(0.3, 0, z, 0.066, 0.066, 0.18, C.drab, { ax: 'x', s: 10 }); p.cyl(0.74, 0, z, 0.072, 0.072, 0.15, C.dark, { ax: 'x', s: 10 }); });
       return def([{ g: b.done() }, { g: t.done(), y: 0.46, turret: 1 }, { g: g.done(), y: 0.6, turret: 1, recoil: 0.16, x: 0.3 }], 1.05, { muz: [[1.15, 0.6, 0.12], [1.15, 0.6, -0.12]] });
     },
     buggy: () => {
-      const b = wheels(P(), [-0.3, 0.32], 0.24, 0.14).prof([[-0.5, 0.14], [0.5, 0.14], [0.54, 0.26], [0.2, 0.32], [0.08, 0.46], [-0.24, 0.46], [-0.3, 0.3], [-0.52, 0.3]], 0, 0.4, C.team, T1).box(0.13, 0.33, 0, 0.09, 0.09, 0.32, C.glass, { rz: 0.8, b: 0 }).box(-0.41, 0.28, 0, 0.18, 0.1, 0.32, C.olive).cyl(-0.56, 0.27, 0, 0.13, 0.13, 0.08, C.black, { ax: 'x' }).box(0.52, 0.2, 0.13, 0.04, 0.05, 0.07, C.cream, { g: 0.7 }).box(0.52, 0.2, -0.13, 0.04, 0.05, 0.07, C.cream, { g: 0.7 }).box(0.55, 0.12, 0, 0.05, 0.05, 0.42, C.dark);
-      const t = P().cyl(0, 0, 0, 0.12, 0.1, 0.05, C.dark).box(0.02, 0.05, 0, 0.2, 0.08, 0.07, C.steel).cyl(0.25, 0.1, 0.02, 0.018, 0.018, 0.34, C.black, { ax: 'x', s: 6 }).cyl(0.25, 0.1, -0.02, 0.018, 0.018, 0.34, C.black, { ax: 'x', s: 6 }).box(0.08, 0.04, 0, 0.03, 0.16, 0.26, C.team, T1);
-      return def([{ g: b.done() }, { g: t.done(), y: 0.47, x: -0.08, turret: 1 }], 0.8, { muz: [[0.42, 0.57, 0]] });
+      const b = wheels(P(), [-0.32, 0.33], 0.24, 0.14).prof([[-0.5, 0.14], [0.5, 0.14], [0.55, 0.25], [0.2, 0.32], [-0.52, 0.32]], 0, 0.38, C.drab).box(0.36, 0.285, 0, 0.3, 0.025, 0.3, C.team, { t: 1, rz: -0.18, b: 0.01 }).each([-1, 1], (p, s) => { p.each([-0.32, 0.33], (q, x) => q.box(x, 0.285, s * 0.235, 0.3, 0.035, 0.14, C.team, { t: 1, b: 0.012 })); p.box(0, 0.2, s * 0.2, 0.3, 0.1, 0.03, C.drab2, { b: 0.01 }); p.box(0.53, 0.2, s * 0.13, 0.04, 0.06, 0.07, C.cream, { g: 0.7 });
+          p.bar([0.15, 0.32, s * 0.17], [0.05, 0.47, s * 0.16], 0.014, 0.014, C.black, { s: 5 }).bar([0.05, 0.47, s * 0.16], [-0.24, 0.47, s * 0.16], 0.014, 0.014, C.black, { s: 5 }).bar([-0.24, 0.47, s * 0.16], [-0.3, 0.3, s * 0.17], 0.014, 0.014, C.black, { s: 5 }).box(0, 0.3, s * 0.09, 0.1, 0.12, 0.1, C.web, { b: 0.015 }).sph(0.01, 0.46, s * 0.09, 0.045, C.olive, { s: 7, v: 5 }); })
+        .box(0.12, 0.33, 0, 0.02, 0.12, 0.32, C.glass, { rz: 0.6, b: 0 }).box(-0.41, 0.31, 0, 0.2, 0.09, 0.32, C.drab2).cyl(-0.41, 0.43, 0, 0.04, 0.04, 0.3, C.sand, { ax: 'z', s: 7 }).cyl(-0.57, 0.3, 0, 0.13, 0.13, 0.08, C.black, { ax: 'x' }).cyl(-0.615, 0.3, 0, 0.06, 0.06, 0.02, C.steel, { ax: 'x', s: 8 }).box(0.56, 0.13, 0, 0.05, 0.06, 0.44, C.dark).cyl(-0.45, 0.4, -0.15, 0.007, 0.003, 0.5, C.black, { s: 4 });
+      const t = P().cyl(0, 0, 0, 0.12, 0.1, 0.05, C.dark).box(0.02, 0.05, 0, 0.2, 0.08, 0.07, C.steel).cyl(0.25, 0.1, 0.022, 0.018, 0.018, 0.34, C.black, { ax: 'x', s: 6 }).cyl(0.25, 0.1, -0.022, 0.018, 0.018, 0.34, C.black, { ax: 'x', s: 6 }).box(0.08, 0.04, 0, 0.03, 0.16, 0.26, C.team, T1).box(0, 0.05, 0.07, 0.09, 0.07, 0.06, C.web, { b: 0.01 });
+      return def([{ g: b.done() }, { g: t.done(), y: 0.47, x: -0.12, turret: 1 }], 0.8, { muz: [[0.38, 0.57, 0]] });
     },
     flak: () => {
-      const b = wheels(P(), [-0.38, -0.12, 0.38], 0.25, 0.15).box(-0.02, 0.18, 0, 1.12, 0.08, 0.38, C.dark).prof([[0.18, 0.2], [0.6, 0.2], [0.6, 0.38], [0.42, 0.42], [0.36, 0.58], [0.18, 0.58]], 0, 0.44, C.team, T1).box(0.41, 0.43, 0, 0.03, 0.14, 0.36, C.glass, { rz: 0.35, b: 0 }).box(-0.24, 0.24, 0, 0.76, 0.08, 0.5, C.team, T1).box(-0.24, 0.3, 0.24, 0.76, 0.1, 0.03, C.olive, { b: 0 }).box(-0.24, 0.3, -0.24, 0.76, 0.1, 0.03, C.olive, { b: 0 }).box(0.62, 0.26, 0.14, 0.03, 0.05, 0.07, C.cream, { g: 0.7 }).box(0.62, 0.26, -0.14, 0.03, 0.05, 0.07, C.cream, { g: 0.7 });
-      const t = P().cyl(0, 0, 0, 0.17, 0.15, 0.08, C.dark).box(-0.02, 0.07, 0.11, 0.2, 0.2, 0.05, C.team, T1).box(-0.02, 0.07, -0.11, 0.2, 0.2, 0.05, C.team, T1).each([[0.045, 0.17], [-0.045, 0.17], [0.045, 0.25], [-0.045, 0.25]], (p, a) => { p.cyl(0.24, a[1], a[0], 0.024, 0.02, 0.5, C.steel, { ax: 'x', s: 6, rz: 0.3 }); p.cyl(0.47, a[1] + 0.07, a[0], 0.034, 0.034, 0.05, C.black, { ax: 'x', s: 6, rz: 0.3 }); });
+      const b = wheels(P(), [-0.4, -0.12, 0.38], 0.25, 0.15).box(-0.02, 0.18, 0, 1.12, 0.08, 0.38, C.dark).prof([[0.18, 0.2], [0.62, 0.2], [0.62, 0.37], [0.42, 0.41], [0.35, 0.58], [0.18, 0.58]], 0, 0.44, C.drab).box(0.25, 0.575, 0, 0.18, 0.03, 0.42, C.team, T1).box(0.52, 0.37, 0, 0.2, 0.03, 0.36, C.team, { t: 1, rz: -0.2, b: 0.01 }).box(0.4, 0.43, 0, 0.03, 0.13, 0.36, C.glass, { rz: 0.4, b: 0 }).each([-1, 1], (p, s) => { p.box(0.27, 0.42, s * 0.222, 0.13, 0.11, 0.01, C.glass, { b: 0 }); p.box(0.38, 0.33, s * 0.25, 0.32, 0.03, 0.1, C.drab2, { b: 0.01 }); p.box(-0.26, 0.31, s * 0.245, 0.78, 0.1, 0.03, C.team, { t: 1, b: 0.01 }); p.each([-0.6, -0.35, -0.1, 0.1], (q, x) => q.box(x, 0.29, s * 0.265, 0.03, 0.13, 0.015, C.dark, { b: 0 })); p.box(0.63, 0.25, s * 0.15, 0.03, 0.06, 0.08, C.cream, { g: 0.7 }); p.box(-0.55, 0.31, s * 0.13, 0.13, 0.09, 0.16, C.wood, { b: 0.01 }); })
+        .box(-0.24, 0.24, 0, 0.78, 0.07, 0.5, C.drab2).box(0.64, 0.16, 0, 0.05, 0.07, 0.42, C.steel).cyl(0.14, 0.3, 0.17, 0.022, 0.022, 0.34, C.rust, { s: 6 });
+      const t = P().cyl(0, 0, 0, 0.17, 0.15, 0.08, C.dark).box(-0.02, 0.07, 0.115, 0.22, 0.2, 0.05, C.drab).box(-0.02, 0.07, -0.115, 0.22, 0.2, 0.05, C.drab).box(0.1, 0.06, 0.16, 0.03, 0.22, 0.13, C.team, T1).box(0.1, 0.06, -0.16, 0.03, 0.22, 0.13, C.team, T1).box(-0.16, 0.05, 0, 0.12, 0.05, 0.16, C.web, { b: 0.01 }).each([[0.045, 0.17], [-0.045, 0.17], [0.045, 0.25], [-0.045, 0.25]], (p, a) => { p.cyl(0.24, a[1], a[0], 0.024, 0.02, 0.5, C.dark, { ax: 'x', s: 6, rz: 0.3 }); p.cyl(0.47, a[1] + 0.07, a[0], 0.036, 0.036, 0.06, C.black, { ax: 'x', s: 6, rz: 0.3 }); });
       return def([{ g: b.done() }, { g: t.done(), y: 0.32, x: -0.24, turret: 1 }], 0.95, { muz: [[0.5, 0.66, 0.05], [0.5, 0.58, -0.05]] });
     },
     howitzer: () => {
-      const b = tracks(P(), 1.05, 0.18, 0.24, 0.28).prof([[-0.5, 0.14], [0.48, 0.14], [0.54, 0.24], [0.36, 0.33], [-0.5, 0.33]], 0, 0.42, C.team, T1).box(0.28, 0.32, 0.14, 0.26, 0.15, 0.18, C.team, T1).box(0.42, 0.38, 0.14, 0.02, 0.07, 0.13, C.glass, { b: 0 }).box(-0.55, 0.05, 0, 0.08, 0.28, 0.5, C.steel, { rz: -0.35 }).box(-0.2, 0.33, -0.17, 0.34, 0.1, 0.1, C.olive);
-      const g = P().box(-0.05, -0.08, 0, 0.3, 0.17, 0.2, C.steel).cyl(0.45, 0.04, 0, 0.055, 0.04, 1.05, C.steel, { ax: 'x', s: 10 }).cyl(0.12, 0.04, 0, 0.075, 0.07, 0.4, C.team, { ax: 'x', s: 10, t: 1 }).cyl(0.95, 0.04, 0, 0.065, 0.065, 0.14, C.dark, { ax: 'x', s: 10 });
+      const b = tracks(P(), 1.05, 0.18, 0.24, 0.28).prof([[-0.5, 0.14], [0.48, 0.14], [0.54, 0.24], [0.36, 0.33], [-0.5, 0.33]], 0, 0.42, C.drab).each([-1, 1], (p, s) => { p.box(0, 0.25, s * 0.29, 1.0, 0.04, 0.21, C.team, { t: 1, b: 0.012 }); p.box(-0.3, 0.29, s * 0.3, 0.26, 0.09, 0.13, C.drab2, { b: 0.012 }); p.box(0.49, 0.24, s * 0.15, 0.05, 0.05, 0.06, C.cream, { g: 0.6 }); p.box(-0.62, 0.03, s * 0.2, 0.2, 0.05, 0.06, C.dark, { rz: 0.3 }); })
+        .box(0.28, 0.32, 0.14, 0.27, 0.14, 0.18, C.drab).box(0.28, 0.455, 0.14, 0.27, 0.025, 0.18, C.team, { t: 1, b: 0.008 }).box(0.42, 0.37, 0.14, 0.02, 0.07, 0.14, C.glass, { b: 0 }).box(0.3, 0.33, -0.14, 0.2, 0.03, 0.18, C.dark, { b: 0 }).box(-0.56, 0.05, 0, 0.07, 0.28, 0.52, C.steel, { rz: -0.35 }).each([-0.32, -0.2, -0.08], (p, x) => p.cyl(x, 0.33, -0.18, 0.035, 0.035, 0.12, C.brass, { s: 7 }).cyl(x, 0.45, -0.18, 0.035, 0.005, 0.05, C.red, { s: 7 }));
+      const g = P().box(-0.05, -0.08, 0, 0.32, 0.17, 0.2, C.drab2).cyl(0.45, 0.04, 0, 0.057, 0.042, 1.05, C.drab2, { ax: 'x', s: 10 }).cyl(0.14, 0.04, 0, 0.078, 0.072, 0.4, C.team, { ax: 'x', s: 10, t: 1 }).cyl(0.14, 0.13, 0, 0.026, 0.026, 0.46, C.steel, { ax: 'x', s: 6 }).cyl(0.95, 0.04, 0, 0.07, 0.07, 0.07, C.dark, { ax: 'x', s: 10 }).cyl(0.86, 0.04, 0, 0.066, 0.066, 0.04, C.dark, { ax: 'x', s: 10 });
       return def([{ g: b.done() }, { g: g.done(), y: 0.45, x: -0.2, rz: 0.5, recoil: 0.2 }], 0.95, { muz: [[0.7, 0.98, 0]] });
     },
     harvester: () => {
-      const b = tracks(P(), 1.2, 0.2, 0.26, 0.34).box(0, 0.14, 0, 1.16, 0.14, 0.54, C.dark).prof([[0.22, 0.26], [0.62, 0.26], [0.62, 0.46], [0.5, 0.68], [0.22, 0.68]], 0, 0.52, C.team, T1).box(0.555, 0.48, 0, 0.03, 0.17, 0.42, C.glass, { rz: 0.5, b: 0 })
-        .prof([[-0.6, 0.38], [-0.46, 0.26], [0.18, 0.26], [0.18, 0.7], [0.08, 0.78], [-0.6, 0.78]], 0, 0.66, C.brass).box(-0.22, 0.3, 0.34, 0.64, 0.1, 0.03, C.team, T1).box(-0.22, 0.3, -0.34, 0.64, 0.1, 0.03, C.team, T1).each([-0.45, -0.22, 0.02], (p, x) => { p.box(x, 0.3, 0.335, 0.04, 0.46, 0.03, C.rust, { b: 0 }); p.box(x, 0.3, -0.335, 0.04, 0.46, 0.03, C.rust, { b: 0 }); })
-        .box(0.66, 0.16, 0.24, 0.24, 0.05, 0.05, C.steel).box(0.66, 0.16, -0.24, 0.24, 0.05, 0.05, C.steel).cyl(0.3, 0.68, -0.2, 0.03, 0.03, 0.16, C.black, { s: 6 }).box(0.4, 0.68, 0.12, 0.08, 0.05, 0.08, C.brass, { g: 0.9 });
-      const d = P().cyl(0, 0, 0, 0.1, 0.1, 0.6, C.steel, { ax: 'z', s: 8 }); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; d.box(Math.cos(a) * 0.12, Math.sin(a) * 0.12 - 0.02, (i % 3 - 1) * 0.18, 0.05, 0.05, 0.14, C.black, { b: 0 }); }
+      const b = tracks(P(), 1.2, 0.2, 0.26, 0.34).box(0, 0.14, 0, 1.16, 0.14, 0.54, C.dark).prof([[0.22, 0.26], [0.62, 0.26], [0.62, 0.46], [0.5, 0.68], [0.22, 0.68]], 0, 0.52, C.team, T1).box(0.555, 0.48, 0, 0.03, 0.17, 0.42, C.glass, { rz: 0.5, b: 0 }).box(0.35, 0.48, 0.265, 0.17, 0.14, 0.01, C.glass, { b: 0 }).box(0.35, 0.48, -0.265, 0.17, 0.14, 0.01, C.glass, { b: 0 })
+        .prof([[-0.6, 0.38], [-0.46, 0.26], [0.18, 0.26], [0.18, 0.7], [-0.6, 0.7]], 0, 0.64, 0xa8894c).each([-1, 1], (p, s) => { p.box(-0.21, 0.69, s * 0.31, 0.82, 0.07, 0.06, C.team, { t: 1, b: 0.012 }); p.each([-0.52, -0.3, -0.08, 0.14], (q, x) => q.box(x, 0.28, s * 0.335, 0.045, 0.42, 0.035, C.dark, { b: 0 })); p.box(-0.21, 0.42, s * 0.335, 0.8, 0.05, 0.02, C.dark, { b: 0 }); p.box(0.66, 0.16, s * 0.24, 0.24, 0.05, 0.05, C.steel); p.box(0.63, 0.36, s * 0.18, 0.03, 0.06, 0.08, C.cream, { g: 0.7 }); p.box(0, 0.26, s * 0.35, 1.16, 0.035, 0.2, C.drab2, { b: 0.01 }); })
+        .box(-0.6, 0.69, 0, 0.06, 0.07, 0.62, C.team, { t: 1, b: 0.012 }).box(0.17, 0.69, 0, 0.06, 0.07, 0.62, C.team, { t: 1, b: 0.012 }).box(-0.21, 0.69, 0, 0.74, 0.015, 0.56, 0x4a3f30, { b: 0 }).cyl(0.3, 0.68, -0.2, 0.035, 0.035, 0.18, C.rust, { s: 6 }).box(0.4, 0.68, 0.12, 0.08, 0.05, 0.08, C.brass, { g: 0.9 });
+      const d = P().cyl(0, 0, 0, 0.1, 0.1, 0.6, C.steel, { ax: 'z', s: 8 }); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; d.box(Math.cos(a) * 0.12, Math.sin(a) * 0.12 - 0.02, (i % 3 - 1) * 0.18, 0.06, 0.06, 0.14, C.black, { b: 0 }); }
       const load = P().sph(0, 0, 0, 0.3, C.brass, { s: 7, v: 4, half: 1 }).sph(-0.18, -0.02, 0.12, 0.2, C.brass, { s: 6, v: 4, half: 1 }).sph(0.14, -0.02, -0.12, 0.2, C.brass, { s: 6, v: 4, half: 1 });
-      return def([{ g: b.done() }, { g: d.done(), x: 0.78, y: 0.14, roll: 1 }, { g: load.done(), x: -0.22, y: 0.74, load: 1 }], 1.05);
+      return def([{ g: b.done() }, { g: d.done(), x: 0.78, y: 0.14, roll: 1 }, { g: load.done(), x: -0.22, y: 0.7, load: 1 }], 1.05);
     },
     mcv: () => {
-      const b = tracks(P(), 1.4, 0.24, 0.28, 0.4).box(0, 0.16, 0, 1.36, 0.14, 0.62, C.dark).prof([[0.34, 0.3], [0.72, 0.3], [0.72, 0.5], [0.6, 0.74], [0.34, 0.74]], 0, 0.62, C.team, T1).box(0.665, 0.53, 0, 0.03, 0.18, 0.5, C.glass, { rz: 0.45, b: 0 }).box(-0.2, 0.3, 0, 0.98, 0.34, 0.7, C.team, T1).box(-0.2, 0.62, 0, 0.8, 0.08, 0.5, C.cream).box(-0.2, 0.42, 0.36, 0.9, 0.05, 0.02, C.black, { b: 0 }).box(-0.2, 0.42, -0.36, 0.9, 0.05, 0.02, C.black, { b: 0 })
-        .box(-0.1, 0.72, 0.14, 1.0, 0.07, 0.07, C.brass).box(-0.1, 0.72, -0.14, 1.0, 0.07, 0.07, C.brass).each([-0.5, -0.25, 0, 0.25], (p, x) => p.box(x, 0.73, 0, 0.05, 0.05, 0.28, C.brass, { b: 0 })).box(-0.62, 0.68, 0, 0.16, 0.16, 0.4, C.dark);
+      const b = tracks(P(), 1.4, 0.24, 0.28, 0.4).box(0, 0.16, 0, 1.36, 0.14, 0.62, C.dark).prof([[0.34, 0.3], [0.72, 0.3], [0.72, 0.5], [0.6, 0.74], [0.34, 0.74]], 0, 0.62, C.team, T1).box(0.665, 0.53, 0, 0.03, 0.18, 0.5, C.glass, { rz: 0.45, b: 0 }).box(-0.2, 0.3, 0, 0.98, 0.34, 0.7, C.drab).box(-0.2, 0.62, 0, 0.84, 0.07, 0.56, C.team, T1)
+        .each([-1, 1], (p, s) => { p.box(-0.2, 0.36, s * 0.355, 0.94, 0.09, 0.02, C.team, { t: 1, b: 0 }); p.each([-0.55, -0.3, -0.05, 0.2], (q, x) => q.box(x, 0.32, s * 0.365, 0.05, 0.3, 0.02, C.dark, { b: 0 })); p.box(-0.1, 0.72, s * 0.14, 1.0, 0.07, 0.07, C.brass); p.box(0, 0.285, s * 0.42, 1.36, 0.035, 0.24, C.drab2, { b: 0.01 }); p.box(0.73, 0.36, s * 0.22, 0.03, 0.07, 0.09, C.cream, { g: 0.7 }); })
+        .each([-0.5, -0.25, 0, 0.25], (p, x) => p.box(x, 0.73, 0, 0.05, 0.05, 0.28, C.brass, { b: 0 })).box(-0.62, 0.68, 0, 0.16, 0.16, 0.4, C.dark).cyl(0.42, 0.74, 0.2, 0.05, 0.04, 0.06, C.brass, { g: 0.9, s: 8 });
       return def([{ g: b.done() }], 1.1);
     },
     gunship: () => {
-      const b = P().prof([[-0.3, 0], [0.42, -0.02], [0.62, 0.08], [0.5, 0.24], [0.2, 0.36], [-0.28, 0.34], [-0.95, 0.24], [-0.95, 0.16]], 0, 0.32, C.team, { t: 1, b: 0.05 }).prof([[0.2, 0.18], [0.56, 0.12], [0.48, 0.26], [0.24, 0.36]], 0, 0.27, C.glass, { b: 0.03 })
-        .prof([[-1.02, 0.18], [-0.82, 0.18], [-0.92, 0.52], [-1.06, 0.52]], 0, 0.05, C.team, { t: 1, b: 0.01 }).box(-0.04, 0.12, 0, 0.26, 0.05, 1.0, C.steel).each([-0.36, 0.36], (p, z) => { p.cyl(0.02, 0.06, z, 0.075, 0.075, 0.34, C.olive, { ax: 'x', s: 10 }); p.cyl(0.2, 0.06, z, 0.06, 0.05, 0.03, C.black, { ax: 'x', s: 10 }); }).box(-0.08, 0.34, 0, 0.36, 0.1, 0.2, C.dark).cyl(-0.05, 0.42, 0, 0.035, 0.03, 0.1, C.steel, { s: 6 }).cyl(0.52, -0.05, 0, 0.05, 0.05, 0.06, C.black, { s: 8 }).cyl(0.66, -0.03, 0, 0.018, 0.018, 0.22, C.black, { ax: 'x', s: 6 });
-      const r = P(); for (let i = 0; i < 4; i++) r.box(Math.cos(i * 1.5708) * 0.42, 0, Math.sin(i * 1.5708) * 0.42, 0.84, 0.015, 0.07, C.black, { ry: -i * 1.5708, b: 0 });
+      const b = P().prof([[-0.3, 0], [0.42, -0.02], [0.62, 0.08], [0.5, 0.24], [0.2, 0.36], [-0.28, 0.34], [-0.95, 0.24], [-0.95, 0.16]], 0, 0.3, C.drab, { b: 0.05 }).prof([[0.2, 0.18], [0.57, 0.11], [0.48, 0.27], [0.24, 0.375]], 0, 0.25, C.glass, { b: 0.03 }).box(0.36, 0.2, 0, 0.02, 0.16, 0.27, C.dark, { rz: 0.5, b: 0 })
+        .box(-0.62, 0.235, 0, 0.5, 0.05, 0.2, C.team, { t: 1, rz: -0.13, b: 0.015 }).prof([[-1.02, 0.18], [-0.82, 0.18], [-0.92, 0.52], [-1.06, 0.52]], 0, 0.05, C.team, { t: 1, b: 0.01 }).box(-0.9, 0.24, 0, 0.12, 0.025, 0.4, C.team, { t: 1, b: 0.008 }).box(-0.04, 0.13, 0, 0.27, 0.045, 1.0, C.team, T1)
+        .each([-1, 1], (p, s) => { p.cyl(0.02, 0.06, s * 0.36, 0.075, 0.075, 0.34, C.drab2, { ax: 'x', s: 10 }); p.cyl(0.2, 0.06, s * 0.36, 0.06, 0.05, 0.03, C.black, { ax: 'x', s: 10 }); p.each([-1, 1], (q, k) => q.cyl(0.03, 0.09 - 0.045 + k * 0.02, s * 0.5, 0.022, 0.022, 0.3, C.cream, { ax: 'x', s: 6 })); p.cyl(-0.12, 0.29, s * 0.17, 0.065, 0.055, 0.36, C.dark, { ax: 'x', s: 8 }); p.box(-0.05, -0.1, s * 0.17, 0.5, 0.025, 0.03, C.black, { b: 0 }); p.bar([0.1, 0, s * 0.12], [0.1, -0.09, s * 0.17], 0.012, 0.012, C.black, { s: 4 }).bar([-0.18, 0, s * 0.12], [-0.18, -0.09, s * 0.17], 0.012, 0.012, C.black, { s: 4 }); })
+        .box(-0.08, 0.34, 0, 0.36, 0.09, 0.2, C.drab2).cyl(-0.05, 0.42, 0, 0.035, 0.03, 0.1, C.steel, { s: 6 }).cyl(0.52, -0.05, 0, 0.05, 0.05, 0.06, C.black, { s: 8 }).cyl(0.66, -0.03, 0, 0.018, 0.018, 0.22, C.black, { ax: 'x', s: 6 });
+      const r = P(); for (let i = 0; i < 4; i++) { r.box(Math.cos(i * 1.5708) * 0.42, 0, Math.sin(i * 1.5708) * 0.42, 0.84, 0.015, 0.07, C.black, { ry: -i * 1.5708, b: 0 }); r.box(Math.cos(i * 1.5708) * 0.78, 0.001, Math.sin(i * 1.5708) * 0.78, 0.07, 0.016, 0.072, C.brass, { ry: -i * 1.5708, b: 0 }); }
       const tr = P(); for (let i = 0; i < 2; i++) tr.box(0, -0.15, 0, 0.05, 0.3, 0.012, C.black, { rz: i * 1.57, b: 0 });
       return def([{ g: b.done() }, { g: r.done(), y: 0.53, x: -0.05, spin: 32 }, { g: tr.done(), x: -0.97, y: 0.36, z: 0.05, roll: 40 }], 0.8, { muz: [[0.25, 0.06, 0.36], [0.25, 0.06, -0.36]] });
     },
@@ -152,12 +201,12 @@
       const b = slab(3, 3).box(-0.25, 0.05, -0.35, 1.9, 0.95, 1.7, C.conc).box(-0.25, 0.95, -0.35, 1.98, 0.12, 1.78, C.team, T1).box(-0.55, 1.05, -0.5, 1.0, 0.55, 1.0, C.conc).box(-0.55, 1.58, -0.5, 1.08, 0.1, 1.08, C.team, T1).box(-0.55, 1.22, 0.01, 0.8, 0.2, 0.03, C.glass, { g: 0.25, b: 0 }).box(-0.04, 1.22, -0.5, 0.03, 0.2, 0.8, C.glass, { g: 0.25, b: 0 })
         .box(-0.45, 0.05, 0.52, 1.0, 0.66, 0.06, C.dark).each([0.12, 0.26, 0.4, 0.54], (p, y) => p.box(-0.45, y, 0.555, 0.94, 0.05, 0.03, C.steel, { b: 0 })).box(-0.45, 0.72, 0.62, 1.12, 0.07, 0.24, C.brass)
         .each([-1.1, 0.3], (p, x) => p.box(x, 0.05, 0.54, 0.1, 0.9, 0.1, C.conc2)).box(1.05, 0.05, -0.5, 0.55, 0.5, 1.1, C.steel).each([-0.85, -0.5, -0.15], (p, z) => p.cyl(1.05, 0.55, z, 0.13, 0.11, 0.18, C.dark, { s: 10 }))
-        .box(0.4, 1.07, -0.9, 0.3, 0.2, 0.4, C.dark).box(0.42, 1.07, -0.2, 0.36, 0.14, 0.36, C.steel).cyl(-0.85, 1.65, -0.75, 0.03, 0.015, 0.8, C.dark, { s: 6 }).sph(-0.85, 2.45, -0.75, 0.04, C.red, { g: 1, s: 6, v: 4 }).box(0.95, 0.05, 0.75, 0.5, 0.25, 0.4, C.wood).box(1.05, 0.3, 0.7, 0.3, 0.18, 0.3, C.olive);
+        .box(0.4, 1.07, -0.9, 0.3, 0.2, 0.4, C.dark).box(0.42, 1.07, -0.2, 0.36, 0.14, 0.36, C.steel).each([-1.05, 0.55], (p, x) => p.box(x, 0.35, 0.51, 0.2, 0.3, 0.02, C.glass, { g: 0.35, b: 0 })).box(-0.9, 1.07, 0.2, 0.3, 0.16, 0.36, C.drab2).each([0, 0.1, 0.2], (p, x) => p.box(-1 + x, 1.23, 0.2, 0.05, 0.02, 0.3, C.black, { b: 0 })).box(-0.55, 1.68, -0.5, 0.5, 0.07, 0.5, C.dark).cyl(0.62, 1.07, -0.75, 0.07, 0.07, 0.3, C.steel, { s: 8 }).cyl(0.62, 1.37, -0.75, 0.1, 0.03, 0.06, C.dark, { s: 8 }).each([-1.1, -0.25, 0.6], (p, x) => p.box(x, 0.05, -1.22, 0.12, 0.85, 0.08, C.conc2)).cyl(-0.85, 1.65, -0.75, 0.03, 0.015, 0.8, C.dark, { s: 6 }).sph(-0.85, 2.45, -0.75, 0.04, C.red, { g: 1, s: 6, v: 4 }).box(0.95, 0.05, 0.75, 0.5, 0.25, 0.4, C.wood).box(1.05, 0.3, 0.7, 0.3, 0.18, 0.3, C.olive);
       const cr = P().cyl(0, 0, 0, 0.1, 0.08, 0.95, C.brass, { s: 8 }).box(0.42, 0.9, 0, 1.35, 0.09, 0.11, C.brass).box(-0.3, 0.8, 0, 0.26, 0.24, 0.2, C.dark).cyl(1.0, 0.5, 0, 0.008, 0.008, 0.42, C.black, { s: 4 }).box(1.0, 0.42, 0, 0.09, 0.09, 0.09, C.dark);
       return def([{ g: b.done() }, { g: cr.done(), x: 0.95, y: 0.95, z: 0.1, sway: 1 }], 2.3, { vents: [[1.05, 0.8, -0.5]] });
     },
     power: () => {
-      const b = slab(2, 2).box(-0.32, 0.05, 0.25, 1.0, 0.5, 0.95, C.conc).box(-0.32, 0.54, 0.25, 1.06, 0.08, 1.0, C.team, T1).box(-0.32, 0.18, 0.735, 0.8, 0.16, 0.03, C.brass, { g: 0.7, b: 0 }).cyl(-0.32, 0.6, 0.25, 0.27, 0.27, 0.1, C.dark);
+      const b = slab(2, 2).box(-0.32, 0.05, 0.25, 1.0, 0.5, 0.95, C.conc).box(-0.32, 0.54, 0.25, 1.06, 0.08, 1.0, C.team, T1).box(-0.32, 0.18, 0.735, 0.8, 0.16, 0.03, C.brass, { g: 0.7, b: 0 }).cyl(-0.32, 0.6, 0.25, 0.27, 0.27, 0.1, C.dark).each([-0.7, -0.45, -0.2, 0.05], (p, x) => p.box(x, 0.05, 0.73, 0.06, 0.5, 0.05, C.conc2, { b: 0 })).box(-0.72, 0.62, 0.62, 0.16, 0.1, 0.16, C.drab2).box(0.05, 0.62, -0.08, 0.16, 0.13, 0.2, C.steel);
       const tower = (x, z, s) => { const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector2((0.4 - 0.15 * Math.sin(t * 2.2)) * s, t * 1.35 * s)); } pts.push(new THREE.Vector2(0.2 * s, 1.3 * s)); b.add(new THREE.LatheGeometry(pts, 18), x, 0.05, z, C.conc); b.cyl(x, 1.13 * s, z, 0.28 * s, 0.295 * s, 0.12 * s, C.team, { t: 1, s: 18, open: 1 }); };
       tower(0.48, -0.42, 1); tower(-0.42, -0.52, 0.8); b.box(0.6, 0.05, 0.5, 0.35, 0.3, 0.6, C.steel).each([0.32, 0.5, 0.68], (p, z) => p.cyl(0.6, 0.35, z, 0.05, 0.035, 0.24, C.cream, { s: 8 })).cyl(0.1, 0.25, -0.2, 0.06, 0.06, 0.7, C.rust, { ax: 'z', s: 8 });
       const f = P(); for (let i = 0; i < 4; i++) f.box(Math.cos(i * 1.5708) * 0.12, 0, Math.sin(i * 1.5708) * 0.12, 0.22, 0.02, 0.09, C.steel, { ry: -i * 1.5708, b: 0 });
@@ -168,7 +217,7 @@
       arch(-0.42, 0, 0, 1.5, 0.46); b.box(-0.42, 0.05, 0.76, 0.72, 0.3, 0.05, C.cream).box(-0.42, 0.05, 0.8, 0.26, 0.34, 0.05, C.dark).each([-0.5, -0.15, 0.2, 0.55], (p, z) => p.box(-0.42, 0.555, z, 0.3, 0.05, 0.07, C.cream, { b: 0 }))
         .box(0.5, 0.05, -0.35, 0.72, 0.62, 0.95, C.cream).prof([[-0.42, 0], [0.42, 0], [0, 0.26]], -0.35, 1.05, C.team, { x: 0.5, y: 0.66, t: 1, b: 0.01 }).box(0.5, 0.3, 0.135, 0.42, 0.16, 0.03, C.glass, { g: 0.4, b: 0 }).each([-0.65, -0.35, -0.05], (p, z) => p.box(0.87, 0.3, z, 0.03, 0.16, 0.18, C.glass, { g: 0.4, b: 0 }));
       for (let i = 0; i < 5; i++) b.box(0.3 + i * 0.13, 0.05, 0.82, 0.12, 0.09, 0.1, C.sand); for (let i = 0; i < 4; i++) b.box(0.36 + i * 0.13, 0.13, 0.82, 0.12, 0.08, 0.1, C.sand);
-      b.cyl(0.78, 0.05, 0.45, 0.02, 0.015, 1.25, C.steel, { s: 6 });
+      b.each([-0.55, 0.05], (p, z) => p.cyl(-0.42, 0.55, z + 0.1, 0.06, 0.06, 0.1, C.dark, { s: 8 }).cyl(-0.42, 0.65, z + 0.1, 0.09, 0.03, 0.04, C.steel, { s: 8 })).box(0.2, 0.05, 0.3, 0.2, 0.16, 0.24, C.olive).box(0.22, 0.21, 0.32, 0.15, 0.12, 0.16, C.wood).cyl(0.8, 0.68, -0.6, 0.045, 0.045, 0.4, C.rust, { s: 7 }).cyl(0.78, 0.05, 0.45, 0.02, 0.015, 1.25, C.steel, { s: 6 });
       const fl = P().box(0.19, 0, 0, 0.38, 0.24, 0.015, C.team, { t: 1, b: 0 });
       return def([{ g: b.done() }, { g: fl.done(), x: 0.79, y: 1.02, z: 0.45, flag: 1 }], 1.35);
     },
@@ -177,14 +226,14 @@
       for (const [x, z, r, h] of [[0.4, -0.85, 0.36, 1.35], [1.05, -0.45, 0.32, 1.1]]) { b.cyl(x, 0.05, z, r, r, h, C.steel, { s: 16 }).cyl(x, h * 0.55, z, r + 0.015, r + 0.015, 0.16, C.team, { t: 1, s: 16 }).add(new THREE.SphereGeometry(r, 16, 5, 0, 6.3, 0, 1.571).scale(1, 0.5, 1), x, h + 0.05, z, C.cream); b.ring(x, h + 0.03, z, r + 0.02, 0.02, C.dark); }
       b.cyl(-1.05, 1.1, -0.9, 0.12, 0.09, 1.0, C.rust, { s: 10 }).cyl(-1.05, 1.9, -0.9, 0.105, 0.1, 0.12, C.team, { t: 1, s: 10 }).cyl(-0.7, 1.1, -0.95, 0.1, 0.08, 0.75, C.rust, { s: 10 })
         .cyl(0.72, 1.0, -0.65, 0.045, 0.045, 0.8, C.brass, { ax: 'x', s: 8 }).box(0, 0.05, 1.02, 1.5, 0.14, 0.75, C.dark).each([-0.55, -0.2, 0.15, 0.5], (p, x) => p.box(x, 0.18, 1.02, 0.12, 0.03, 0.7, C.brass, { b: 0 })).box(-0.86, 0.05, 1.0, 0.18, 0.62, 0.8, C.conc2).box(0.86, 0.05, 1.0, 0.18, 0.62, 0.8, C.conc2).box(0, 0.66, 0.78, 1.95, 0.12, 0.3, C.team, T1)
-        .prof([[-0.1, 0], [0.1, 0], [0.1, 0.12], [-0.1, 0.12]], 0, 0.95, C.steel, { x: 0.3, y: 0.72, rx: -0.6, b: 0.01, z: 0 }).box(1.12, 0.05, 0.5, 0.4, 0.3, 0.5, C.olive);
+        .prof([[-0.1, 0], [0.1, 0], [0.1, 0.12], [-0.1, 0.12]], 0, 0.95, C.steel, { x: 0.3, y: 0.72, rx: -0.6, b: 0.01, z: 0 }).box(1.12, 0.05, 0.5, 0.4, 0.3, 0.5, C.olive).each([-1.2, -0.75, -0.3], (p, x) => p.box(x, 0.05, 0.1, 0.07, 1.0, 0.07, C.conc2, { b: 0 })).box(-0.4, 1.13, -0.35, 0.34, 0.14, 0.3, C.steel).box(-0.98, 1.13, -0.2, 0.24, 0.1, 0.24, C.drab2).cyl(-0.6, 1.2, -0.75, 0.035, 0.035, 0.7, C.brass, { ax: 'x', s: 6 }).each([0.75, 1.05], (p, z) => p.box(1.03, 0.06, z, 0.05, 0.3, 0.05, C.brass, { b: 0 })).each([[0.4, -0.85, 0.36, 1.35], [1.05, -0.45, 0.32, 1.1]], (p, q) => { for (const e of [-0.05, 0.05]) p.box(q[0] + e, 0.05, q[1] + q[2] + 0.02, 0.012, q[3], 0.012, C.dark, { b: 0 }); for (let y = 0.15; y < q[3]; y += 0.12) p.box(q[0], y, q[1] + q[2] + 0.02, 0.1, 0.012, 0.012, C.dark, { b: 0 }); });
       return def([{ g: b.done() }], 2.1, { smoke: [[-1.05, 2.1, -0.9], [-0.7, 1.85, -0.95]] });
     },
     factory: () => {
       const b = slab(3, 3).box(0, 0.05, -0.2, 2.6, 0.85, 2.1, C.conc);
       for (let i = 0; i < 4; i++) { const x = -0.98 + i * 0.65; b.prof([[-0.33, 0], [0.33, 0], [0.2, 0.42], [0.1, 0.42]], -0.2, 2.16, C.team, { x, y: 0.88, t: 1, b: 0.015 }).box(x + 0.27, 0.99, -0.2, 0.02, 0.26, 1.85, C.glass, { rz: 0.3, g: 0.45, b: 0 }); }
       b.box(0, 0.05, 0.86, 1.5, 0.74, 0.06, C.black, { b: 0 }).box(-0.86, 0.05, 0.95, 0.18, 0.9, 0.3, C.steel).box(0.86, 0.05, 0.95, 0.18, 0.9, 0.3, C.steel).box(0, 0.8, 0.95, 1.9, 0.16, 0.3, C.team, T1).each([-0.6, -0.3, 0, 0.3, 0.6], (p, x) => p.box(x, 0.84, 1.105, 0.13, 0.07, 0.02, x % 0.6 ? C.black : C.brass, { b: 0 }))
-        .box(0, 0.04, 1.2, 1.4, 0.03, 0.44, C.dark, { b: 0 }).each([-0.62, 0.62], (p, x) => p.box(x, 0.05, 1.2, 0.06, 0.03, 0.44, C.brass, { b: 0 })).cyl(-1.08, 0.9, -1.0, 0.12, 0.09, 0.95, C.rust, { s: 10 }).cyl(1.2, 0.05, 0.9, 0.12, 0.12, 0.3, C.red, { s: 10 }).cyl(1.2, 0.05, 1.18, 0.12, 0.12, 0.3, C.olive, { s: 10 }).box(-1.2, 0.05, 1.0, 0.3, 0.24, 0.4, C.wood);
+        .box(0, 0.04, 1.2, 1.4, 0.03, 0.44, C.dark, { b: 0 }).each([-0.62, 0.62], (p, x) => p.box(x, 0.05, 1.2, 0.06, 0.03, 0.44, C.brass, { b: 0 })).cyl(-1.08, 0.9, -1.0, 0.12, 0.09, 0.95, C.rust, { s: 10 }).cyl(1.2, 0.05, 0.9, 0.12, 0.12, 0.3, C.red, { s: 10 }).cyl(1.2, 0.05, 1.18, 0.12, 0.12, 0.3, C.olive, { s: 10 }).box(-1.2, 0.05, 1.0, 0.3, 0.24, 0.4, C.wood).each([-0.9, -0.35, 0.2, 0.7], (p, z) => p.each([-1, 1], (q, s) => q.box(s * 1.31, 0.05, z, 0.06, 0.82, 0.09, C.conc2, { b: 0 }))).each([-0.62, -0.08, 0.45], (p, z) => p.each([-1, 1], (q, s) => q.box(s * 1.305, 0.42, z, 0.02, 0.2, 0.34, C.glass, { g: 0.35, b: 0 }))).each([-0.86, 0.86], (p, x) => p.box(x, 0.96, 0.98, 0.1, 0.07, 0.1, C.brass, { g: 0.9 }).each([0.15, 0.4, 0.65], (q, y) => q.box(x, y, 1.105, 0.185, 0.1, 0.015, C.brass, { b: 0 })));
       return def([{ g: b.done() }], 1.7, { smoke: [[-1.08, 1.9, -1.0]] });
     },
     radar: () => {
@@ -239,7 +288,7 @@
 
   // ---- scenery ----
   function pine(snow) {
-    const p = P().cyl(0, 0, 0, 0.06, 0.04, 0.35, 0x5a412c, { s: 6 }), g = snow ? [0x47685a, 0x6f8f84, 0xdfe9ea] : [0x24402a, 0x2e4d30, 0x3a5a38];
+    const p = P().cyl(0, 0, 0, 0.06, 0.04, 0.35, 0x5a412c, { s: 6 }), g = snow ? [0x47685a, 0x6f8f84, 0xdfe9ea] : [0x2f5236, 0x3b613c, 0x4a7046];
     [[0.2, 0.42, 0.55], [0.5, 0.33, 0.5], [0.8, 0.22, 0.45]].forEach((l, i) => { p.cyl(0, l[0], 0, l[1], 0.02, l[2], g[i], { s: 8, ry: i }); if (snow) p.cyl(0, l[0] + l[2] * 0.35, 0, l[1] * 0.66, 0.02, l[2] * 0.68, 0xeef4f5, { s: 8, ry: i }); }); return p.done();
   }
   function leafy(a, b) {

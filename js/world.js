@@ -3,12 +3,12 @@
   const { N, T, smooth } = G.map, S = 2, HN = N * S + 1;
   const THEMES = {
     temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03 },
-    desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.75, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0 },
-    snow: { sun: 0xffe6cc, sunI: 2.6, sky: 0xa9bccf, gnd: 0x6d7482, hemi: 0.9, gA: 0xadb9c0, gB: 0xd3d9da, dirt: 0x756c5f, sand: 0x9fa7aa, rock: 0x565c63, top: 0xc6ced1, wS: 0x7ea9b5, wD: 0x33545f, foam: 0.55, sway: 0.012 },
+    desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0 },
+    snow: { sun: 0xffe6cc, sunI: 2.6, sky: 0xa9bccf, gnd: 0x6d7482, hemi: 0.68, gA: 0xadb9c0, gB: 0xd3d9da, dirt: 0x756c5f, sand: 0x9fa7aa, rock: 0x565c63, top: 0xc6ced1, wS: 0x7ea9b5, wD: 0x33545f, foam: 0.55, sway: 0.012 },
   };
 
   // uniforms shared by every material in the scene
-  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uDet: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
+  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uDet: { value: null }, uBmp: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
   const FOG = `uniform sampler2D uFog; uniform float uFogOn; float shroud(vec2 p){ float f=texture2D(uFog,p/${N}.0).r; return mix(1.0, f, uFogOn); }
     vec3 grade(vec3 c){ float l=dot(c,vec3(0.3,0.59,0.11)); c=mix(vec3(l),c,0.86); return c*mix(vec3(0.9,0.94,1.0),vec3(1.05,1.0,0.93),smoothstep(0.02,0.5,l)); }`;
 
@@ -23,16 +23,29 @@
       d[i + 2] = 255 * (o16(x, (y * 4) % n) * 0.35 + o32(x, (y * 2) % n) * 0.35 + q64(x, y) * 0.3);
       d[i + 3] = 255 * (o4(x, y) * 0.45 + o8(x, y) * 0.3 + q8(x, y) * 0.1 + o32(x, y) * 0.15);
     }
-    const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+    const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
   }
+
+  // Slopes of the noise, worked out once: xy = gravel, zw = fine grain. One read instead of two per bump.
+  function slopes(t) {
+    const n = t.image.width, s = t.image.data, d = new Uint8Array(n * n * 4), q = (x, y, k) => s[((y & n - 1) * n + (x & n - 1)) * 4 + k];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let k = 0; k < 2; k++) { const i = (y * n + x) * 4 + k * 2, c = k ? 0 : 1; d[i] = 128 + (q(x + 1, y, c) - q(x - 1, y, c)) / 2; d[i + 1] = 128 + (q(x, y + 1, c) - q(x, y - 1, c)) / 2; }
+    const b = new THREE.DataTexture(d, n, n); b.wrapS = b.wrapT = THREE.RepeatWrapping; b.magFilter = THREE.LinearFilter; b.minFilter = THREE.LinearMipmapLinearFilter; b.generateMipmaps = true; b.needsUpdate = true; return b;
+  }
+
+  // Shadow edges from four reads blended by position, where three.js uses seventeen. The shadow map is sharp enough not to need more.
+  THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )
+      vec2 st=shadowCoord.xy*shadowMapSize-0.5, sf=fract(st), sb=(floor(st)+0.5)/shadowMapSize, se=1.0/shadowMapSize;
+      shadow=mix(mix(texture2DCompare(shadowMap,sb,shadowCoord.z),texture2DCompare(shadowMap,sb+vec2(se.x,0.0),shadowCoord.z),sf.x),mix(texture2DCompare(shadowMap,sb+vec2(0.0,se.y),shadowCoord.z),texture2DCompare(shadowMap,sb+se,shadowCoord.z),sf.x),sf.y);
+    #elif defined( SHADOWMAP_TYPE_PCF_OLD )`);
 
   // The one material used by every unit, building and prop.
   function solid(o = {}) {
-    const m = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.62, metalness: 0.18, envMapIntensity: 0.55 }, o.mat));
+    const m = new THREE.MeshPhongMaterial(Object.assign({ vertexColors: true, specular: 0x242422, shininess: 18 }, o.mat));
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec2 aMask; varying vec2 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform float uTime;
+        attribute vec3 aMask; varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform float uTime;
         #ifdef USE_INSTANCING
         attribute vec3 iTeam; attribute vec2 iFx;
         #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -43,9 +56,9 @@
         #endif
         vWp=(modelMatrix*wp).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; ${FOG}`)
+        varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; ${FOG}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 paint=mix(vec3(dot(vTeam,vec3(0.3,0.59,0.11))),vTeam,0.88)*0.74; diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*paint, vMask.x);
+        vec3 paint=mix(vec3(dot(vTeam,vec3(0.3,0.59,0.11))),vTeam,0.84)*0.92; diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*paint, vMask.x);
         float gr=texture2D(uDet, vec2(vLp.x+vLp.y*0.7, vLp.z-vLp.y*0.6)*0.45).a*0.5+texture2D(uDet, vec2(vLp.x-vLp.y, vLp.z+vLp.y)*0.9).r*0.5;
         diffuseColor.rgb*=mix(0.7,1.2,gr)*mix(0.62,1.0,smoothstep(-0.15,0.4,vWp.y));
         vec2 pc=vLp.xz/0.37+0.5, pd=abs(fract(pc)-0.5), pw=fwidth(pc)*0.8+0.02; // plate seams on painted roofs
@@ -56,8 +69,8 @@
         vec4 dt=texture2D(uDet, vec2(al*0.8+vLp.x*0.15, vLp.y*0.12+al*0.06)), ch=texture2D(uDet, vLp.xz*1.35+vLp.y*vec2(0.9,-0.7));
         diffuseColor.rgb*=1.0-wall*smoothstep(0.3,0.8,dt.b)*0.34*(1.0-vMask.y);
         float chip=smoothstep(0.6,0.68,ch.r*0.62+gr*0.45)*(1.0-vMask.y); diffuseColor.rgb=mix(diffuseColor.rgb, mix(vec3(0.1,0.085,0.07),vec3(0.2,0.19,0.18),ch.b), chip*mix(0.22,0.75,vMask.x));
-        diffuseColor.rgb=mix(diffuseColor.rgb, uMud*(0.45+0.6*ch.g), smoothstep(0.42,0.0,vLp.y+(gr-0.5)*0.5)*0.5*(1.0-vMask.y)*step(0.0,vLn.y+0.5));
-        diffuseColor.rgb*=1.0-vFx.y*smoothstep(0.35,0.75,gr+0.15)*0.8;`)
+        diffuseColor.rgb=mix(diffuseColor.rgb, uMud*(0.45+0.6*ch.g), smoothstep(0.34,0.0,vMask.z+(gr-0.5)*0.4)*0.5*(1.0-vMask.y)*step(0.0,vLn.y+0.5));
+        diffuseColor.rgb*=(1.0-vFx.y*smoothstep(0.35,0.75,gr+0.15)*0.8)*mix(1.0,0.4,smoothstep(0.9,1.0,vFx.y));`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance+=diffuseColor.rgb*vMask.y*1.5*(1.0-vFx.y)+vec3(1.0,0.75,0.5)*vFx.x;`)
         .replace('#include <opaque_fragment>', `outgoingLight=grade(outgoingLight)*shroud(vWp.xz);
@@ -71,7 +84,7 @@
     constructor(scene, sim, quality) {
       this.scene = scene; this.map = sim.map; this.sim = sim; this.root = new THREE.Group(); scene.add(this.root);
       const th = this.th = THEMES[sim.map.theme]; U.uMud.value.set(th.dirt); this.props = []; this.px = 1e9;
-      if (!U.uDet.value) U.uDet.value = detail();
+      if (!U.uDet.value) { U.uDet.value = detail(); U.uBmp.value = slopes(U.uDet.value); }
       this.fog = new Float32Array(N * N); this.fogTex = new THREE.DataTexture(new Uint8Array(N * N), N, N, THREE.RedFormat);
       this.fogTex.magFilter = this.fogTex.minFilter = THREE.LinearFilter; this.fogTex.unpackAlignment = 1; this.fogTex.needsUpdate = true; U.uFog.value = this.fogTex;
       this.heights(); this.ground(th); this.water(th); this.scenery(th); this.oreMesh(th); this.light(th, quality);
@@ -112,12 +125,12 @@
       const tex = (a, f) => { const t = new THREE.DataTexture(a, n, n, f); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
       const splat = { value: tex(d, THREE.RGBAFormat) }; this.wh = { value: tex(wh, THREE.RedFormat) };
       const col = k => ({ value: new THREE.Color(th[k]) });
-      const mat = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0, envMapIntensity: 0.25 });
+      const mat = new THREE.MeshLambertMaterial();
       mat.onBeforeCompile = s => {
         Object.assign(s.uniforms, U, { uSplat: splat, gA: col('gA'), gB: col('gB'), cD: col('dirt'), cS: col('sand'), cR: col('rock'), cT: col('top') });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed; vWn=normal;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vWp; varying vec3 vWn; uniform sampler2D uDet, uSplat; uniform vec3 gA,gB,cD,cS,cR,cT; ${FOG}
+          varying vec3 vWp; varying vec3 vWn; uniform sampler2D uDet, uBmp, uSplat; uniform vec3 gA,gB,cD,cS,cR,cT; ${FOG}
           vec2 bump; float ht;`)
           .replace('#include <color_fragment>', `
           vec2 p=vWp.xz; vec4 sp=texture2D(uSplat,p/${N}.0); vec4 a=texture2D(uDet,p*0.27), b=texture2D(uDet,p*0.071+0.3), c=texture2D(uDet,p*1.1);
@@ -125,21 +138,24 @@
           vec3 grass=mix(gA,gB,smoothstep(0.28,0.72,b.a*0.55+sp.a*0.5))*(0.4+0.66*a.r+0.5*c.r); grass=mix(grass,cD*(0.5+0.5*c.g),smoothstep(0.55,0.8,b.g*0.6+a.a*0.45)*0.55);
           vec3 dirt=cD*(0.42+0.7*a.g+0.5*c.g); dirt=mix(dirt,vec3(dot(dirt,vec3(0.36)))*1.25,smoothstep(0.62,0.75,c.g)*0.6); dirt*=1.0-0.4*smoothstep(0.5,0.75,b.g*0.7+a.r*0.3);
           vec3 sand=cS*(0.78+0.25*a.g+0.15*c.r);
-          vec4 rs=texture2D(uDet,vec2((p.x+p.y)*0.16,vWp.y*0.42)), rt=texture2D(uDet,vec2((p.x-p.y)*0.21,vWp.y*0.9+0.4));
-          vec3 rock=cR*(0.42+0.75*rs.b+0.35*rt.g);
           float wd=smoothstep(0.38,0.62,sp.r+(a.g-0.42)*0.3+(b.r-0.5)*0.25+(c.g-0.4)*0.08);
           vec3 col=mix(grass,dirt,wd);
           col=mix(col,sand,smoothstep(0.3,0.7,sp.g+(a.r-0.5)*0.4));
           float hi=smoothstep(0.7,1.3,vWp.y); col=mix(col,cT*(0.6+0.7*a.r),hi*0.85);
-          col=mix(col,rock,smoothstep(0.88,0.7,wn.y+(a.r-0.5)*0.12));
+          vec2 r1=vec2((p.x+p.y)*0.16,vWp.y*0.42), r2=vec2((p.x-p.y)*0.21,vWp.y*0.9+0.4); vec4 d1=vec4(dFdx(r1),dFdy(r1)), d2=vec4(dFdx(r2),dFdy(r2));
+          if(wn.y<0.95){ float rs=textureGrad(uDet,r1,d1.xy,d1.zw).b, rt=textureGrad(uDet,r2,d2.xy,d2.zw).g; col=mix(col,cR*(0.42+0.75*rs+0.35*rt),smoothstep(0.88,0.7,wn.y+(a.r-0.5)*0.12)); }
           col=mix(col,cS*0.35,smoothstep(-0.25,-0.8,vWp.y));
           diffuseColor.rgb=col*(0.7+0.55*b.a);
-          vec2 e=vec2(0.004,0.0); float k=mix(0.9,1.5,wd);
-          bump=vec2(texture2D(uDet,p*0.27+e.xy).g-a.g, texture2D(uDet,p*0.27+e.yx).g-a.g)*k*1.35 + vec2(texture2D(uDet,p*1.1+e.xy).r-c.r, texture2D(uDet,p*1.1+e.yx).r-c.r)*0.5;`)
+          bump=(texture2D(uBmp,p*0.27).xy-0.5)*mix(0.9,1.1,wd)+(texture2D(uBmp,p*1.1).zw-0.5)*0.55;`)
           .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(normalize(wn-vec3(bump.x,0.0,bump.y)*1.6),0.0)).xyz);')
           .replace('#include <opaque_fragment>', 'outgoingLight=grade(outgoingLight)*shroud(vWp.xz);\n#include <opaque_fragment>');
       };
-      const me = new THREE.Mesh(g, mat); me.receiveShadow = true; me.castShadow = true; me.renderOrder = -10; this.root.add(me);
+      const Q = (HN - 1) / 6, ix = g.index.array; // 36 squares, so only the ones in view are drawn
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) {
+        const k = new THREE.BufferGeometry(), q = new ix.constructor(Q * Q * 6), b = new THREE.Box3(), v = new THREE.Vector3(); for (let y = 0; y < Q; y++) { const f = ((j * Q + y) * (HN - 1) + i * Q) * 6; q.set(ix.subarray(f, f + Q * 6), y * Q * 6); }
+        k.setAttribute('position', p); k.setAttribute('normal', g.attributes.normal); k.setIndex(new THREE.BufferAttribute(q, 1)); for (const n of q) b.expandByPoint(v.fromBufferAttribute(p, n)); k.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
+        const me = new THREE.Mesh(k, mat); me.receiveShadow = me.castShadow = true; me.renderOrder = -10; this.root.add(me);
+      }
     }
 
     water(th) {
@@ -183,7 +199,7 @@
     }
     scenery(th) {
       const m = this.map, r = G.map.rng(m.seed + 5), M = G.models, tree = [[], [], []], rock = [], th_ = m.theme;
-      const mat = solid({ sway: th.sway, mat: { roughness: 0.9, metalness: 0 } }), hard = solid({ mat: { roughness: 0.85, metalness: 0 } });
+      const mat = solid({ sway: th.sway, mat: { specular: 0x0a0a0a, shininess: 8 } }), hard = solid({ mat: { specular: 0x101010, shininess: 10 } });
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         const t = m.type[y * N + x];
         if (t === T.TREE) { const n = 1 + (r() < 0.55); for (let k = 0; k < n; k++) { const px = x + 0.2 + r() * 0.6, py = y + 0.2 + r() * 0.6; const kind = th_ === 'temperate' ? (r() < 0.45 ? 0 : 1) : th_ === 'snow' ? 0 : r() < 0.5 ? 0 : 1; (kind ? tree[1 + (r() < 0.4)] : tree[0]).push([px, this.raw(px, py) - 0.04, py, (th_ === 'desert' ? 0.7 : 0.95) + r() * 0.5, r() * 6.3]); } }
@@ -203,7 +219,7 @@
       this.oreSets = [0, 1].map(k => {
         const cells = this.sim.oreCells.filter(i => (this.sim.gem[i] ? 1 : 0) === k); if (!cells.length) return null;
         const r = G.map.rng(9 + k), L = []; for (const i of cells) for (let q = 0; q < 2; q++) L.push([i % N + 0.25 + (q ? 0.5 : 0) * 1 + (r() - 0.5) * 0.35, 0, ((i / N) | 0) + 0.5 + (r() - 0.5) * 0.75, 1, r() * 6.3]);
-        const m = this.inst(G.models.crystal(k), L, solid({ mat: { roughness: 0.28, metalness: 0.35, envMapIntensity: 1 } })); m.castShadow = false; return { m, L, cells };
+        const m = this.inst(G.models.crystal(k), L, solid({ mat: { specular: 0xb0a080, shininess: 60 } })); m.castShadow = false; return { m, L, cells };
       });
       this.oreVer = 0; this.syncOre();
     }
@@ -214,7 +230,7 @@
       }
     }
     light(th, q) {
-      this.hemi = new THREE.HemisphereLight(th.sky, th.gnd, th.hemi); this.root.add(this.hemi);
+      this.hemi = new THREE.HemisphereLight(th.sky, th.gnd, th.hemi * 2.3); this.root.add(this.hemi);
       const s = this.sun = new THREE.DirectionalLight(th.sun, th.sunI); s.castShadow = true; s.shadow.mapSize.set(q, q); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03; this.root.add(s, s.target);
     }
     aimSun(x, z, r) { // keep the shadow map over what the camera sees, snapped to its texels
