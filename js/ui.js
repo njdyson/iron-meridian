@@ -3,7 +3,8 @@
   const { U, B, W, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS } = G.map, { hyp } = G.simUtil;
   const $ = id => document.getElementById(id), body = document.body, ME = 0;
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('im.' + k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('im.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del(k) { try { localStorage.removeItem('im.' + k); } catch (e) { /* ignore */ } } };
-  const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, map: 'bridges', diff: 'easy', color: 1 }, store.get('opt', {}));
+  let slow = 0, frames = 0, gfxWas = '';
+  const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, gfx: 'auto', fps: false, map: 'bridges', diff: 'easy', color: 1 }, store.get('opt', {}));
   const view = new G.View($('view')), over = $('over'), oc = over.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
   let sim = null, mode = 'menu', acc = 0, prev = performance.now(), paused = false, tab = 'bld', art = {}, act = null, setup = null, lastSave = 0, groups = {}, hover = null, alertAt = null, demoWarm = 0;
   const sel = view.sel, mouse = { x: -1, y: -1, in: false, drag: null }, keys = {};
@@ -255,10 +256,11 @@
   function pause() { if (mode !== 'play' || paused) return; paused = true; save(); options(); $('pause').showModal(); } function unpause() { paused = false; $('pause').close(); prev = performance.now(); }
   $('btn-menu').onclick = pause; $('p-go').onclick = unpause; $('pause').addEventListener('cancel', e => { e.preventDefault(); unpause(); }); $('p-quit').onclick = () => { save(); unpause(); demo(); }; $('p-full').onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => note('Full screen is not available here', 1)); };
   function options() {
-    const rows = [['Game speed', 'speed', [[0.7, 'Slow'], [1, 'Normal'], [1.5, 'Fast']]], ['Orders', 'classic', [[false, 'Right-click'], [true, 'Classic left-click']]], ['Edge scrolling', 'edge', [[true, 'On'], [false, 'Off']]], ['Voices', 'voice', [[true, 'On'], [false, 'Off']]]];
+    const rows = [['Game speed', 'speed', [[0.7, 'Slow'], [1, 'Normal'], [1.5, 'Fast']]], ['Orders', 'classic', [[false, 'Right-click'], [true, 'Classic left-click']]], ['Graphics', 'gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]], ['Frame rate', 'fps', [[false, 'Hide'], [true, 'Show']]], ['Edge scrolling', 'edge', [[true, 'On'], [false, 'Off']]], ['Voices', 'voice', [[true, 'On'], [false, 'Off']]]];
     $('opts').innerHTML = rows.map((r, i) => `<div><span>${r[0]}</span><div class="seg">${r[2].map((o, j) => `<button id="o-${i}-${j}" class="${opt[r[1]] === o[0] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>`).join('') + ['sound', 'music'].map(k => `<div><label for="o-${k}">${k === 'sound' ? 'Sound' : 'Music'}</label><input id="o-${k}" type="range" min="0" max="1" step="0.05" value="${opt[k]}"></div>`).join('');
     rows.forEach((r, i) => r[2].forEach((o, j) => $(`o-${i}-${j}`).onclick = () => { opt[r[1]] = o[0]; keep(); options(); })); for (const k of ['sound', 'music']) $('o-' + k).oninput = e => { opt[k] = +e.target.value; G.audio.init(); keep(); };
-  } function keep() { store.set('opt', opt); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); }
+  } function gfx() { view.level(opt.gfx === 'low' ? 4 : 0); frames = 0; slow = 0; layout(); $('fps').hidden = !opt.fps; }
+  function keep() { store.set('opt', opt); if (gfxWas !== opt.gfx + opt.fps) { gfxWas = opt.gfx + opt.fps; gfx(); } G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else prev = performance.now(); });
 
   // ---------- overlay: health bars, drag box ----------
@@ -279,7 +281,7 @@
 
   // ---------- frame ----------
   const side = () => mode === 'menu' ? 0 : $('side').offsetWidth;
-  function layout() { const w = innerWidth, h = innerHeight; view.resize(w, h); cv.style.width = w + 'px'; cv.style.height = h + 'px'; const r = Math.min(2, devicePixelRatio || 1); over.width = w * r; over.height = h * r; over.style.width = w + 'px'; over.style.height = h + 'px'; const mw = Math.max(100, side() - 22); mini.width = mw * r; mini.height = Math.round(mw * 0.74) * r; mini.style.height = Math.round(mw * 0.74) + 'px'; // keep the point of interest in the part of the canvas you can see
+  function layout() { const w = innerWidth, h = innerHeight; view.resize(w, h, true); cv.style.width = w + 'px'; cv.style.height = h + 'px'; const r = Math.min(2, devicePixelRatio || 1); over.width = w * r; over.height = h * r; over.style.width = w + 'px'; over.style.height = h + 'px'; const mw = Math.max(100, side() - 22); mini.width = mw * r; mini.height = Math.round(mw * 0.74) * r; mini.style.height = Math.round(mw * 0.74) + 'px'; // keep the point of interest in the part of the canvas you can see
     const off = mode === 'menu' ? (w > 900 ? -230 : 0) : side() / 2; view.cam.setViewOffset(w, h, off, 0, w, h); }
   addEventListener('resize', layout);
   let dspot = null; function demoSpot(e) { if (!dspot || Math.random() < 0.02) dspot = { x: (e.x + e.tx) / 2, y: (e.y + e.ty) / 2 }; }
@@ -288,7 +290,7 @@
     if (opt.edge && mouse.in && !touchy && !mouse.mini && !(mouse.drag && mouse.drag.b === 1)) { const m = 8; if (mouse.x <= m) x--; if (mouse.x >= innerWidth - m) x++; if (mouse.y <= m) y--; if (mouse.y >= innerHeight - m) y++; } if (x || y) { const s = view.dist * 0.85 * dt; view.pan(x * s, y * s * 1.25); }
   }
   const STILL = /[?&]still/.test(location.search); // tests step the clock themselves
-  let slow = 0, frames = 0, uiT = 0;
+  let uiT = 0;
   function frame(now) {
     if (!STILL) requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000); prev = now; if (mode === 'load' || !sim) return; let al = 1;
     if (mode === 'menu') {
@@ -302,10 +304,10 @@
     view.draw(al, paused ? 0 : raw);
     if (mode !== 'menu') { overlay(); if ((uiT += raw) > 0.1) { uiT = 0; sidebar(); cursor(); } if (now - lastSave > 10000) { lastSave = now; save(); } }
     // drop resolution if the machine is struggling
-    if (raw < 0.2) { slow = slow * 0.95 + raw * 0.05; if (++frames > 90 && slow > 0.03 && view.ratio > 0.8 && !demoWarm) { view.ratio = Math.max(0.75, view.ratio * 0.8); frames = 0; layout(); } }
+    if (raw < 0.2) { slow = slow * 0.95 + raw * 0.05; if (++frames > 90 && slow > 0.024 && opt.gfx === 'auto' && view.lv < 4 && !demoWarm) { view.level(view.lv + 1); frames = 0; slow = 0.016; layout(); } if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'lowest'][view.lv] : ''); }
   }
 
   G.debug = { get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
-  menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); demo();
+  keep(); menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); demo();
   if (!STILL) requestAnimationFrame(frame);
 })(globalThis.G = globalThis.G || {});

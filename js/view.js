@@ -7,7 +7,7 @@
   class View {
     constructor(canvas) {
       const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-      r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12; r.setClearColor(0x000000);
+      r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.32; r.setClearColor(0x000000);
       this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 1, 220);
       this.x = 17; this.z = 78; this.dist = 27; this.tdist = 27; this.yaw = Math.PI / 4; this.pitch = 0.86;
       this.mat = G.solid(); this.models = {}; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -25,10 +25,16 @@
       const sun = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8, 6) })); sun.position.set(-3, 7, 4); s.add(sun);
       const pm = new THREE.PMREMGenerator(this.r); this.scene.environment = pm.fromScene(s, 0.03).texture; pm.dispose();
     }
-    resize(w, h) { if (w === this.w && h === this.h && this.pr === this.ratio) return; this.w = w; this.h = h; this.pr = this.ratio; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    // 0 is the full picture. Each step up gives slower machines less to draw: fewer pixels, then smaller shadows and no grass, then no shadows.
+    level(n) {
+      if (n === this.lv) return; this.lv = n; this.px = 0; this.quality = n < 2 ? 2048 : 1024; const w = this.world; this.fit(); if (!w) return;
+      const s = w.sun; s.castShadow = n < 4; if (s.shadow.mapSize.x !== this.quality) { s.shadow.mapSize.set(this.quality, this.quality); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } } w.plain = n > 2; w.px = 1e9;
+    }
+    fit() { const k = [1, 0.85, 0.72, 0.62, 0.55][this.lv || 0]; this.ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2.6e6 / Math.max(1, (this.W || 1) * (this.H || 1)))) * k; } // never more than about 2.6 million pixels
+    resize(w, h, auto) { if (auto) { this.W = w; this.H = h; this.fit(); } if (w === this.w && h === this.h && this.pr === this.ratio) return; this.w = w; this.h = h; this.pr = this.ratio; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     load(sim, viewer) {
       if (this.world) this.world.dispose(); this.sim = sim; this.viewer = viewer; this.fx.clear(); this.anim.clear(); this.sel.clear(); this.ghost = null;
-      this.world = new G.World(this.scene, sim, this.quality); this.fx.world = this.world;
+      this.world = new G.World(this.scene, sim, this.quality); this.fx.world = this.world; const lv = this.lv || 0; this.lv = -1; this.level(lv);
       const s = sim.map.starts[viewer >= 0 ? viewer : 0]; this.look(s.x, s.y); this.world.syncFog(viewer >= 0 ? sim.players[viewer] : null, 99);
     }
     color(p) { return p < 0 ? NEUTRAL : this.cols[this.sim.players[p].color]; }
@@ -40,7 +46,7 @@
       const c = this.cam, d = this.dist, k = this.fx.shake, j = () => (Math.random() - 0.5) * Math.min(0.5, k);
       const y = Math.cos(this.pitch) * d, h = Math.sin(this.pitch) * d;
       c.position.set(this.x + Math.sin(this.yaw) * y + j(), h + j(), this.z + Math.cos(this.yaw) * y + j()); c.lookAt(this.x, 0, this.z); c.updateMatrixWorld();
-      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.aimSun(this.x, this.z, r * 1.25 + 3);
+      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.aimSun(this.x, this.z, r * 1.25 + 3); this.world.cull(this.x, this.z, r);
     }
     // ---------- picking ----------
     ground(px, py) {

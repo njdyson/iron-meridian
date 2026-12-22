@@ -48,3 +48,5 @@ dialog { border: 0; border-radius: 5px; background: var(--steel); color: var(--c
 @media (max-width: 760px), (max-height: 520px) { :root { --side: 172px; } #side { padding: 6px; gap: 5px; } .item { height: 70px; } .item img { height: 56px; } .item em { top: 17px; font-size: 15px; } #cash { font-size: 18px; padding: 4px 7px; } #side header button { padding: 0 8px; } .poster { padding-inline: 22px; } #static { padding: 8px; font-size: 14px; } #info p { display: none; } }
 @media (max-width: 520px) { .poster { width: 100%; top: auto; max-height: 82%; box-shadow: 0 -8px 0 var(--cream); } }
 @media (prefers-reduced-motion: reduce) { #super.go { animation: none; } }
+
+#fps { position: fixed; left: 10px; bottom: 10px; z-index: 5; padding: 2px 8px; background: #14140fcc; color: #e4d9bd; font-size: 15px; pointer-events: none; }

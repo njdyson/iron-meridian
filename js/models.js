@@ -44,7 +44,20 @@
     sph(x, y, z, r, col, o = {}) { return this.add(new THREE.SphereGeometry(r, o.s || 12, o.v || 8, 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI), x, y, z, col, o); }
     ring(x, y, z, r, t, col, o = {}) { const g = new THREE.TorusGeometry(r, t, 6, o.s || 18); g.rotateX(Math.PI / 2); return this.add(g, x, y, z, col, o); }
     each(list, f) { list.forEach(v => f(this, v)); return this; }
-    done() {
+    // Darken corners and undersides: put the shape in a coarse grid, then see how much open sky each vertex has.
+    shade() {
+      const P = this.p, n = P.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k], P[i]); hi[k] = Math.max(hi[k], P[i]); }
+      const s = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 36 || 1, D = [0, 1, 2].map(k => Math.ceil((hi[k] - lo[k]) / s) + 3), G3 = new Uint8Array(D[0] * D[1] * D[2]), at = (x, y, z) => { const a = (x - lo[0]) / s + 1 | 0, b = (y - lo[1]) / s + 1 | 0, c = (z - lo[2]) / s + 1 | 0; return a < 0 || b < 0 || c < 0 || a >= D[0] || b >= D[1] || c >= D[2] ? -1 : (c * D[1] + b) * D[0] + a; };
+      for (let t = 0; t < n; t += 3) { const a = t * 3, e = Math.max(Math.hypot(P[a + 3] - P[a], P[a + 4] - P[a + 1], P[a + 5] - P[a + 2]), Math.hypot(P[a + 6] - P[a], P[a + 7] - P[a + 1], P[a + 8] - P[a + 2])), q = Math.min(60, Math.ceil(e / s * 1.3) + 1); for (let i = 0; i <= q; i++) for (let j = 0; j <= q - i; j++) { const u = i / q, v = j / q, w = 1 - u - v, k = at(P[a] * w + P[a + 3] * u + P[a + 6] * v, P[a + 1] * w + P[a + 4] * u + P[a + 7] * v, P[a + 2] * w + P[a + 5] * u + P[a + 8] * v); if (k >= 0) G3[k] = 1; } }
+      const dirs = []; for (let i = 0; i < 18; i++) { const y = 1 - (i + 0.5) / 18 * 1.5, r = Math.sqrt(1 - y * y); dirs.push([Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r]); }
+      for (let i = 0; i < n; i++) {
+        if (this.m[i * 2 + 1] > 0) continue; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = this.n[i * 3], b = this.n[i * 3 + 1], c = this.n[i * 3 + 2]; let o = 0, W = 0;
+        for (const d of dirs) { const w = d[0] * a + d[1] * b + d[2] * c; if (w < 0.12) continue; W += w; for (let k = 2; k < 9; k++) { const Y = y + (b * 1.2 + d[1] * k) * s; if (lo[1] < 0.05 && Y < 0) { o += w * 0.7; break; } const g = at(x + (a * 1.2 + d[0] * k) * s, Y, z + (c * 1.2 + d[2] * k) * s); if (g < 0) break; if (G3[g]) { o += w * (1 - (k - 2) / 10); break; } } }
+        const v = W ? 1 - 0.72 * o / W : 0.45; this.c[i * 3] *= v; this.c[i * 3 + 1] *= v * 0.985; this.c[i * 3 + 2] *= v * 0.96;
+      }
+    }
+    done(flat) {
+      if (!flat) this.shade();
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aMask', new THREE.Float32BufferAttribute(this.m, 2));
@@ -226,7 +239,7 @@
 
   // ---- scenery ----
   function pine(snow) {
-    const p = P().cyl(0, 0, 0, 0.06, 0.04, 0.35, 0x5a412c, { s: 6 }), g = snow ? [0x47685a, 0x6f8f84, 0xdfe9ea] : [0x2f5a34, 0x3a6c3b, 0x4a8044];
+    const p = P().cyl(0, 0, 0, 0.06, 0.04, 0.35, 0x5a412c, { s: 6 }), g = snow ? [0x47685a, 0x6f8f84, 0xdfe9ea] : [0x24402a, 0x2e4d30, 0x3a5a38];
     [[0.2, 0.42, 0.55], [0.5, 0.33, 0.5], [0.8, 0.22, 0.45]].forEach((l, i) => { p.cyl(0, l[0], 0, l[1], 0.02, l[2], g[i], { s: 8, ry: i }); if (snow) p.cyl(0, l[0] + l[2] * 0.35, 0, l[1] * 0.66, 0.02, l[2] * 0.68, 0xeef4f5, { s: 8, ry: i }); }); return p.done();
   }
   function leafy(a, b) {
@@ -234,6 +247,11 @@
     [[0, 0.72, 0, 0.36, a], [0.2, 0.6, 0.12, 0.25, b], [-0.2, 0.62, 0.08, 0.26, a], [0.02, 0.62, -0.2, 0.27, b], [0.05, 0.95, 0.02, 0.24, b]].forEach(q => p.add(new THREE.IcosahedronGeometry(q[3], 1), q[0], q[1], q[2], q[4])); return p.done();
   }
   function cactus() { const g = 0x5f7d48; return P().cyl(0, 0, 0, 0.09, 0.08, 0.8, g, { s: 8 }).sph(0, 0.8, 0, 0.08, g, { s: 8, v: 5 }).cyl(0.13, 0.35, 0, 0.055, 0.055, 0.2, g, { ax: 'x', s: 7 }).cyl(0.23, 0.33, 0, 0.055, 0.05, 0.3, g, { s: 7 }).cyl(-0.12, 0.5, 0, 0.05, 0.05, 0.18, g, { ax: 'x', s: 7 }).cyl(-0.21, 0.48, 0, 0.05, 0.045, 0.22, g, { s: 7 }).done(); }
+  function tuft(theme) { // a few blades of grass, or dry scrub
+    const g = new THREE.BufferGeometry(), p = [], n = []; for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 0.05 + i * 0.012, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.13 + (i % 3) * 0.045, c = Math.cos(a + 1.3) * 0.018, s = Math.sin(a + 1.3) * 0.018; p.push(x - c, 0, z - s, x + c, 0, z + s, x * 2.1, h, z * 2.1); for (let k = 0; k < 3; k++) n.push(0, 1, 0); p.push(x + c, 0, z + s, x - c, 0, z - s, x * 2.1, h, z * 2.1); for (let k = 0; k < 3; k++) n.push(0, 1, 0); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return P().add(g, 0, 0, 0, theme === 'desert' ? 0x9a7f4c : theme === 'snow' ? 0x8a8468 : 0x77803c).done(true);
+  }
+  function pebble(c) { const g = new THREE.IcosahedronGeometry(1, 0); g.scale(1, 0.6, 0.8); return P().add(g, 0, 0.2, 0, c).done(true); }
   function boulder(c, k) { const g = new THREE.IcosahedronGeometry(0.42, 1), a = g.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const h = Math.sin(a[i] * 9 + k) * Math.cos(a[i + 2] * 11 + k * 2) * 0.12 + 0.95; a[i] *= h; a[i + 1] *= h * 0.8; a[i + 2] *= h; } g.computeVertexNormals(); return P().add(g, 0, 0.16, 0, c).done(); }
   function crystal(gem) {
     const cs = gem ? [0x36c3b4, 0x6fe3d2, 0x2a9bb0] : [0xe0a52c, 0xf2c75a, 0xb87a1c], p = P();
@@ -254,5 +272,5 @@
   const missile = () => P().cyl(0, 0, 0, 0.045, 0.045, 0.3, C.cream, { ax: 'x', s: 8 }).cyl(0.19, 0, 0, 0.045, 0.005, 0.1, C.red, { ax: 'x', s: 8 }).box(-0.13, -0.09, 0, 0.09, 0.18, 0.012, C.dark, { b: 0 }).box(-0.13, -0.006, 0, 0.09, 0.012, 0.18, C.dark, { b: 0 }).done();
   const nuke = () => P().cyl(0, -0.55, 0, 0.24, 0.24, 1.0, C.cream, { s: 14 }).cyl(0, 0.45, 0, 0.24, 0.02, 0.55, C.red, { s: 14 }).box(0, -0.6, 0, 0.72, 0.3, 0.03, C.dark, { b: 0 }).box(0, -0.6, 0, 0.03, 0.3, 0.72, C.dark, { b: 0 }).done();
 
-  G.models = { make, pine, leafy, cactus, boulder, crystal, house, bridge, shell, missile, nuke, C };
+  G.models = { make, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, C };
 })(globalThis.G = globalThis.G || {});
