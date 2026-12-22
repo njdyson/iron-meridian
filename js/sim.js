@@ -562,7 +562,7 @@
       const R = Math.max(w.range, w.airRange || 0) + extra;
       const x0 = Math.max(0, (e.x - R) | 0), x1 = Math.min(N - 1, (e.x + R) | 0), y0 = Math.max(0, (e.y - R) | 0), y1 = Math.min(N - 1, (e.y + R) | 0);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let j = this.head[y * N + x]; j >= 0; j = this.next[j]) {
-        const t = this.units[j]; if (!t || t.p === p || t.dead || !this.canHit(w, t) || (w.stun && this.tick < t.stun + 30)) continue;
+        const t = this.units[j]; if (!t || t.p === p || t.dead || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
         const d = this.gap(e, t); if (d > this.reach(w, t) + extra || d < (w.min || 0) || !this.sees(p, t)) continue;
         const s = d + (t.w ? 0 : 3) - WARHEAD[w.head][t.armor] * 3 + t.hp / t.max;
         if (s < bs) { bs = s; best = t; }
@@ -570,7 +570,7 @@
       if (w.airOnly) return best;
       for (const t of this.blds) {
         if (t.p === p || t.p < 0 || t.dead) continue;
-        if (!t.wp && !blds || !this.canHit(w, t) || (w.stun && this.tick < t.stun + 30)) continue;
+        if (!t.wp && !blds || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
         if (Math.abs(t.x - e.x) > R + 3 || Math.abs(t.y - e.y) > R + 3) continue;
         const d = this.gap(e, t); if (d > w.range + extra || d < (w.min || 0) || !(t.seen >> p & 1)) continue;
         const s = d + (t.wp && t.wp !== 'sam' ? 0.5 : 7) - WARHEAD[w.head].bldg * 3;
@@ -595,7 +595,7 @@
       this.shots.push({ k: kind, p: e.p, by: e.id, x: e.x, y: e.y, px: e.x, py: e.y, sx: e.x, sy: e.y, id: t.id, tx, ty, dmg, w, l, born: this.tick, air: e.fly, tair: t.fly });
     }
     // Stop a vehicle or defence for a while. It then has a moment's grace, so nothing can be frozen for good.
-    freeze(t, sec) { if (this.tick < t.stun + 30 || t.armor === 'inf' || t.fly || (!t.unit && !t.wp)) return false; t.stun = this.tick + Math.round(sec * TPS); return true; }
+    freeze(t, sec) { if (t.stun && this.tick < t.stun + 30 || t.armor === 'inf' || t.fly || (!t.unit && !t.wp)) return false; t.stun = this.tick + Math.round(sec * TPS); return true; }
 
     // ---------- support powers ----------
     charge(P) { const full = POWERS[FAC[P.fac].support].time * TPS; if (P.radar && P.pw < full && ++P.pw === full) this.emit('powerready', { p: P.id }); }
