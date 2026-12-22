@@ -237,19 +237,19 @@
       return def([{ g: b.done() }], 1.7, { smoke: [[-1.08, 1.9, -1.0]] });
     },
     radar: () => {
-      const b = slab(2, 2).box(-0.05, 0.05, 0.1, 1.45, 0.55, 1.25, C.conc).box(-0.05, 0.59, 0.1, 1.52, 0.09, 1.32, C.team, T1).box(-0.05, 0.28, 0.735, 1.1, 0.16, 0.03, C.glass, { g: 0.5, b: 0 }).cyl(-0.05, 0.66, 0, 0.34, 0.24, 0.5, C.steel).box(0.6, 0.05, -0.7, 0.4, 0.4, 0.35, C.dark).cyl(0.72, 0.05, 0.75, 0.03, 0.015, 1.5, C.steel, { s: 6 }).sph(0.72, 1.55, 0.75, 0.035, C.red, { g: 1, s: 6, v: 4 }).each([0.5, 0.8, 1.1], (p, y) => p.box(0.72, y, 0.75, 0.24, 0.015, 0.02, C.steel, { b: 0 }));
+      const b = slab(2, 2).box(-0.05, 0.05, 0.1, 1.45, 0.55, 1.25, C.conc).box(-0.05, 0.59, 0.1, 1.52, 0.09, 1.32, C.team, T1).box(-0.05, 0.28, 0.735, 1.1, 0.16, 0.03, C.glass, { g: 0.5, b: 0 }).cyl(-0.05, 0.66, 0, 0.34, 0.24, 0.5, C.steel).box(0.6, 0.05, -0.7, 0.4, 0.4, 0.35, C.dark).cyl(0.72, 0.05, 0.75, 0.03, 0.015, 1.5, C.steel, { s: 6 }).sph(0.72, 1.55, 0.75, 0.035, C.red, { g: 1, s: 6, v: 4 }).box(-0.55, 0.68, 0.5, 0.3, 0.13, 0.26, C.steel).box(0.42, 0.68, 0.45, 0.34, 0.09, 0.3, C.drab2).each([0.34, 0.42, 0.5], (p, x) => p.box(x, 0.77, 0.45, 0.04, 0.02, 0.24, C.black, { b: 0 })).each([-0.72, 0.62], (p, x) => p.each([-0.35, 0.1, 0.55], (q, z) => q.box(x, 0.05, z, 0.05, 0.52, 0.08, C.conc2, { b: 0 }))).bar([-0.5, 0.7, -0.3], [-0.2, 0.95, -0.1], 0.025, 0.025, C.dark).each([0.5, 0.8, 1.1], (p, y) => p.box(0.72, y, 0.75, 0.24, 0.015, 0.02, C.steel, { b: 0 }));
       const dish = P().box(0, 0, 0, 0.3, 0.14, 0.4, C.dark), pts = []; for (let i = 0; i <= 7; i++) { const r = i / 7 * 0.72; pts.push(new THREE.Vector2(Math.max(r, 0.001), r * r * 0.55)); } for (let i = 7; i >= 0; i--) { const r = i / 7 * 0.7; pts.push(new THREE.Vector2(Math.max(r, 0.001), r * r * 0.55 + 0.03)); }
       const lg = new THREE.LatheGeometry(pts, 22); dish.add(lg, 0.1, 0.42, 0, C.cream, { rz: -1.05 }).cyl(0.42, 0.62, 0, 0.018, 0.018, 0.5, C.dark, { ax: 'x', s: 5, rz: 0.5 }).sph(0.62, 0.74, 0, 0.055, C.red, { g: 0.8, s: 8, v: 6 }).box(-0.05, 0.12, 0, 0.1, 0.34, 0.14, C.steel).ring(0.1 + 0.27 * 0.87, 0.42 + 0.27 * 0.5, 0, 0.72, 0.022, C.team, { t: 1, s: 22, rz: -1.05 });
       return def([{ g: b.done() }, { g: dish.done(), x: -0.05, y: 1.16, spin: 0.8 }], 2.1);
     },
     lab: () => {
-      const b = slab(3, 2).box(-0.75, 0.05, 0, 1.2, 0.75, 1.5, C.conc).box(-0.75, 0.79, 0, 1.28, 0.1, 1.58, C.team, T1).each([-0.5, 0, 0.5], (p, z) => p.box(-0.75, 0.89, z, 0.8, 0.1, 0.22, C.glass, { g: 0.6 })).box(-0.75, 0.3, 0.76, 0.9, 0.2, 0.03, C.glass, { g: 0.4, b: 0 }).cyl(0.65, 0.05, 0, 0.72, 0.72, 0.4, C.conc, { s: 20 }).ring(0.65, 0.45, 0, 0.71, 0.045, C.team, { t: 1, s: 24 }).sph(0.65, 0.45, 0, 0.64, C.cream, { half: 1, s: 20, v: 7 }).cyl(0.65, 1.05, 0, 0.1, 0.05, 0.5, C.steel, { s: 8 }).sph(0.65, 1.6, 0, 0.09, 0x7fe3d8, { g: 1, s: 10 }).box(-0.05, 0.12, 0, 0.3, 0.3, 0.4, C.dark);
+      const b = slab(3, 2).box(-0.75, 0.05, 0, 1.2, 0.75, 1.5, C.conc).box(-0.75, 0.79, 0, 1.28, 0.1, 1.58, C.team, T1).each([-0.5, 0, 0.5], (p, z) => p.box(-0.75, 0.89, z, 0.8, 0.1, 0.22, C.glass, { g: 0.6 })).box(-0.75, 0.3, 0.76, 0.9, 0.2, 0.03, C.glass, { g: 0.4, b: 0 }).cyl(0.65, 0.05, 0, 0.72, 0.72, 0.4, C.conc, { s: 20 }).ring(0.65, 0.45, 0, 0.71, 0.045, C.team, { t: 1, s: 24 }).sph(0.65, 0.45, 0, 0.64, C.cream, { half: 1, s: 20, v: 7 }).cyl(0.65, 1.05, 0, 0.1, 0.05, 0.5, C.steel, { s: 8 }).sph(0.65, 1.6, 0, 0.09, 0x7fe3d8, { g: 1, s: 10 }).box(-0.05, 0.12, 0, 0.3, 0.3, 0.4, C.dark).each([-1.25, -0.75, -0.25], (p, x) => p.each([-0.77, 0.77], (q, z) => q.box(x, 0.05, z, 0.08, 0.72, 0.05, C.conc2, { b: 0 }))).cyl(-1.2, 0.89, 0.6, 0.07, 0.07, 0.25, C.steel, { s: 8 }).cyl(-1.2, 1.14, 0.6, 0.1, 0.04, 0.05, C.dark, { s: 8 }).box(-0.28, 0.89, -0.62, 0.22, 0.14, 0.2, C.drab2).each([0, 1, 2, 3, 4, 5, 6, 7], (p, i) => p.box(0.65 + Math.cos(i * 0.785) * 0.7, 0.05, Math.sin(i * 0.785) * 0.7, 0.07, 0.42, 0.1, C.steel, { ry: -i * 0.785, b: 0 })).cyl(1.25, 0.05, 0.75, 0.13, 0.13, 0.36, C.cream, { s: 10 }).cyl(1.25, 0.05, -0.75, 0.13, 0.13, 0.36, C.cream, { s: 10 });
       const r = P().ring(0, 0, 0, 0.34, 0.025, C.brass, { s: 20 }).ring(0, 0.16, 0, 0.24, 0.02, C.brass, { s: 18 });
       return def([{ g: b.done() }, { g: r.done(), x: 0.65, y: 1.22, tilt: 1 }], 1.9);
     },
     airpad: () => {
       const b = slab(3, 2).box(-0.4, 0.05, 0.05, 1.9, 0.08, 1.7, C.dark).ring(-0.4, 0.14, 0.05, 0.6, 0.03, C.cream, { s: 28 }).box(-0.6, 0.13, 0.05, 0.1, 0.02, 0.6, C.cream, { b: 0 }).box(-0.2, 0.13, 0.05, 0.1, 0.02, 0.6, C.cream, { b: 0 }).box(-0.4, 0.13, 0.05, 0.4, 0.02, 0.1, C.cream, { b: 0 }).each([[-1.28, -0.75], [-1.28, 0.85], [0.48, -0.75], [0.48, 0.85]], (p, a) => p.cyl(a[0], 0.13, a[1], 0.05, 0.05, 0.05, C.brass, { g: 1, s: 8 }))
-        .box(1.0, 0.05, -0.35, 0.62, 1.05, 0.7, C.conc).box(1.0, 0.5, -0.35, 0.65, 0.12, 0.73, C.team, T1).prof([[-0.36, 0], [0.36, 0], [0.44, 0.3], [-0.44, 0.3]], -0.35, 0.88, C.glass, { x: 1.0, y: 1.08, b: 0.02, g: 0.35 }).box(1.0, 1.38, -0.35, 1.0, 0.09, 1.0, C.team, T1).cyl(1.25, 1.45, -0.6, 0.02, 0.01, 0.5, C.dark, { s: 5 }).cyl(1.0, 0.22, 0.6, 0.18, 0.18, 0.62, C.olive, { ax: 'x', s: 12 });
+        .box(1.0, 0.05, -0.35, 0.62, 1.05, 0.7, C.conc).box(1.0, 0.5, -0.35, 0.65, 0.12, 0.73, C.team, T1).prof([[-0.36, 0], [0.36, 0], [0.44, 0.3], [-0.44, 0.3]], -0.35, 0.88, C.glass, { x: 1.0, y: 1.08, b: 0.02, g: 0.35 }).box(1.0, 1.38, -0.35, 1.0, 0.09, 1.0, C.team, T1).cyl(1.25, 1.45, -0.6, 0.02, 0.01, 0.5, C.dark, { s: 5 }).cyl(1.0, 0.22, 0.6, 0.18, 0.18, 0.62, C.olive, { ax: 'x', s: 12 }).each([0.8, 1.2], (p, x) => p.box(x, 0.05, 0.6, 0.06, 0.1, 0.34, C.dark, { b: 0 })).box(0.95, 1.47, -0.3, 0.36, 0.1, 0.3, C.steel).cyl(0.72, 1.47, -0.65, 0.05, 0.05, 0.14, C.brass, { g: 1, s: 8 }).box(-1.15, 0.13, -0.55, 0.26, 0.16, 0.2, C.wood).box(-1.1, 0.13, 0.72, 0.36, 0.12, 0.16, C.drab2).each([-0.9, -0.4, 0.1], (p, x) => p.box(x, 0.125, 0.86, 0.28, 0.012, 0.05, C.brass, { b: 0 }).box(x, 0.125, -0.76, 0.28, 0.012, 0.05, C.brass, { b: 0 }));
       return def([{ g: b.done() }], 1.9);
     },
     bunker: () => {
@@ -287,13 +287,31 @@
   };
 
   // ---- scenery ----
+  // Trees are loose triangles over a dark core. The triangles borrow the normal of the shape they sit on, so the crown is lit as one soft mass with a ragged edge.
+  function loose(tris) { // [[a, b, c, normal, colour], ...]
+    const p = P(); for (const [a, b, c, n, col] of tris) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([...n, ...n, ...n], 3)); p.add(g, 0, 0, 0, col); } return p;
+  }
+  const tint = (c, k) => new THREE.Color(c).multiplyScalar(k);
   function pine(snow) {
-    const p = P().cyl(0, 0, 0, 0.06, 0.04, 0.35, 0x5a412c, { s: 6 }), g = snow ? [0x47685a, 0x6f8f84, 0xdfe9ea] : [0x2f5236, 0x3b613c, 0x4a7046];
-    [[0.2, 0.42, 0.55], [0.5, 0.33, 0.5], [0.8, 0.22, 0.45]].forEach((l, i) => { p.cyl(0, l[0], 0, l[1], 0.02, l[2], g[i], { s: 8, ry: i }); if (snow) p.cyl(0, l[0] + l[2] * 0.35, 0, l[1] * 0.66, 0.02, l[2] * 0.68, 0xeef4f5, { s: 8, ry: i }); }); return p.done();
+    const r = G.map.rng(snow ? 21 : 20), L = [], base = snow ? 0x54776a : 0x35603a, T = 5, K = 9;
+    for (let t = 0; t < T; t++) {
+      const f = t / (T - 1), R = 0.46 - f * 0.32, y0 = 0.16 + f * 0.72, y1 = y0 + 0.42 - f * 0.06, off = t * 0.35;
+      for (let i = 0; i < K; i++) { // each skirt is a ring of drooping boughs
+        const a0 = off + (i - 0.62) / K * 6.283, a1 = off + (i + 0.62) / K * 6.283, a = (a0 + a1) / 2, q = R * (0.85 + r() * 0.35), m = q * 0.52, n = new THREE.Vector3(Math.cos(a), 0.75, Math.sin(a)).normalize().toArray(), k = 0.72 + f * 0.45 + r() * 0.22;
+        const tip = [Math.cos(a) * q, y0 - 0.03 - r() * 0.05, Math.sin(a) * q], top = [0, y1, 0], l = [Math.cos(a0) * m, y0 + 0.1, Math.sin(a0) * m], e = [Math.cos(a1) * m, y0 + 0.1, Math.sin(a1) * m];
+        L.push([l, top, e, n, tint(base, k * 0.75)], [l, e, tip, n, snow && r() < 0.75 ? tint(0xe6eef0, 0.85 + r() * 0.15) : tint(base, k * 1.25)]);
+      }
+    }
+    return loose(L).cyl(0, 0, 0, 0.055, 0.035, 0.4, 0x4d3826, { s: 5 }).done(true);
   }
   function leafy(a, b) {
-    const p = P().cyl(0, 0, 0, 0.07, 0.05, 0.5, 0x6a4c30, { s: 6 });
-    [[0, 0.72, 0, 0.36, a], [0.2, 0.6, 0.12, 0.25, b], [-0.2, 0.62, 0.08, 0.26, a], [0.02, 0.62, -0.2, 0.27, b], [0.05, 0.95, 0.02, 0.24, b]].forEach(q => p.add(new THREE.IcosahedronGeometry(q[3], 1), q[0], q[1], q[2], q[4])); return p.done();
+    const r = G.map.rng(a & 1023), L = [], blobs = [[0, 0.74, 0, 0.32, a], [0.21, 0.6, 0.12, 0.23, b], [-0.2, 0.62, 0.1, 0.24, a], [0.02, 0.6, -0.21, 0.25, b], [0.05, 0.96, 0.02, 0.22, b]];
+    for (const [x, y, z, R, c] of blobs) { const n = Math.round(R * 125); for (let i = 0; i < n; i++) {
+      const v = 1 - (i + 0.5) / n * 1.7, h = Math.sqrt(Math.max(0, 1 - v * v)), t = i * 2.4 + r(), d = new THREE.Vector3(Math.cos(t) * h, v, Math.sin(t) * h), u = new THREE.Vector3(-d.z, 0.3 * (r() - 0.5), d.x).normalize(), w = new THREE.Vector3().crossVectors(d, u), o = d.clone().multiplyScalar(R * (0.92 + r() * 0.2)).add(new THREE.Vector3(x, y, z)), s = 0.1 + r() * 0.06, g = r() * 6.3;
+      const at = k => { const e = g + k * 2.094; return o.clone().addScaledVector(u, Math.cos(e) * s).addScaledVector(w, Math.sin(e) * s).addScaledVector(d, -0.035 + r() * 0.05).toArray(); }, A = at(0), B = at(1), C = at(2), cr = new THREE.Vector3().subVectors(new THREE.Vector3(...B), new THREE.Vector3(...A)).cross(new THREE.Vector3().subVectors(new THREE.Vector3(...C), new THREE.Vector3(...A)));
+      const nn = d.clone().multiplyScalar(0.75).add(new THREE.Vector3(x, (y - 0.6) * 1.2 + 0.25, z)).normalize().toArray(), col = tint(c, (0.7 + r() * 0.5) * (0.72 + 0.5 * Math.min(1, Math.max(0, (o.y - 0.4) / 0.7)))); L.push(cr.dot(d) > 0 ? [A, B, C, nn, col] : [A, C, B, nn, col]);
+    } }
+    const p = loose(L).cyl(0, 0, 0, 0.065, 0.045, 0.55, 0x5d4430, { s: 5 }); for (const [x, y, z, R, c] of blobs) p.add(new THREE.IcosahedronGeometry(R * 0.9, 0), x, y, z, tint(c, 0.5)); return p.done(true);
   }
   function cactus() { const g = 0x5f7d48; return P().cyl(0, 0, 0, 0.09, 0.08, 0.8, g, { s: 8 }).sph(0, 0.8, 0, 0.08, g, { s: 8, v: 5 }).cyl(0.13, 0.35, 0, 0.055, 0.055, 0.2, g, { ax: 'x', s: 7 }).cyl(0.23, 0.33, 0, 0.055, 0.05, 0.3, g, { s: 7 }).cyl(-0.12, 0.5, 0, 0.05, 0.05, 0.18, g, { ax: 'x', s: 7 }).cyl(-0.21, 0.48, 0, 0.05, 0.045, 0.22, g, { s: 7 }).done(); }
   function tuft(theme) { // a few blades of grass, or dry scrub
@@ -317,9 +335,23 @@
     const p = P().box(0, -0.12, 0, len, 0.16, w, C.conc2).box(0, 0.03, 0, len, 0.03, w * 0.82, 0x6d675c, { b: 0 }); for (const s of [-1, 1]) { p.box(0, 0.04, s * (w / 2 - 0.1), len, 0.16, 0.14, C.conc); for (let i = 0; i <= 6; i++) p.box(-len / 2 + 0.1 + i * (len - 0.2) / 6, 0.04, s * (w / 2 - 0.1), 0.18, 0.32, 0.2, C.conc); for (const x of [-len / 4, 0, len / 4]) p.box(x, -1.3, s * w * 0.3, 0.4, 1.2, 0.5, C.conc2); }
     return p.done();
   }
+  // What is left of a building: broken slabs, bent beams and wall stumps on its footprint.
+  function rubble(w, h) {
+    const r = G.map.rng(w * 7 + h), p = P(), n = Math.round(w * h * 5), J = k => (r() - 0.5) * k; p.box(0, -0.06, 0, w - 0.2, 0.09, h - 0.2, 0x4a443c, { b: 0.02 });
+    for (let i = 0; i < n; i++) { const s = 0.14 + r() * 0.3; p.box(J(w - 0.6), 0.01 + r() * 0.05, J(h - 0.6), s, 0.05 + r() * 0.12, s * (0.5 + r() * 0.7), [C.conc2, 0x6f685c, 0x4c4741, C.rust][r() * 4 | 0], { rx: J(0.9), ry: r() * 6, rz: J(0.9), b: 0 }); }
+    for (let i = 0; i < w * h; i++) { const x = J(w - 0.7), z = J(h - 0.7); p.bar([x, 0.03, z], [x + J(0.8), 0.1 + r() * 0.4, z + J(0.8)], 0.018, 0.018, i & 1 ? C.dark : C.rust, { s: 4 }); }
+    for (const [x, z, a] of [[-1, -1, 0], [1, -1, 1], [-1, 1, 1], [1, 1, 0]]) if (w * h > 1) p.box(x * (w / 2 - 0.3), 0, z * (h / 2 - 0.3), a ? 0.1 : 0.4, 0.15 + r() * 0.35, a ? 0.4 : 0.1, C.conc2, { b: 0, rz: J(0.2) });
+    return p.done();
+  }
+  // Poles and planks round a building going up. One unit in size: the view stretches it to fit.
+  function scaffold() {
+    const p = P(); for (const x of [-0.5, 0, 0.5]) for (const z of [-0.5, 0, 0.5]) if (x || z) p.box(x, 0, z, 0.02, 1, 0.02, C.brass, { b: 0 });
+    for (const y of [0.33, 0.66, 0.97]) for (const s of [-0.5, 0.5]) p.box(0, y, s, 1, 0.02, 0.035, C.wood, { b: 0 }).box(s, y, 0, 0.035, 0.02, 1, C.wood, { b: 0 });
+    return p.done(true);
+  }
   const shell = () => P().cyl(0, 0, 0, 0.04, 0.015, 0.24, C.brass, { ax: 'x', s: 6, g: 1 }).done();
   const missile = () => P().cyl(0, 0, 0, 0.045, 0.045, 0.3, C.cream, { ax: 'x', s: 8 }).cyl(0.19, 0, 0, 0.045, 0.005, 0.1, C.red, { ax: 'x', s: 8 }).box(-0.13, -0.09, 0, 0.09, 0.18, 0.012, C.dark, { b: 0 }).box(-0.13, -0.006, 0, 0.09, 0.012, 0.18, C.dark, { b: 0 }).done();
   const nuke = () => P().cyl(0, -0.55, 0, 0.24, 0.24, 1.0, C.cream, { s: 14 }).cyl(0, 0.45, 0, 0.24, 0.02, 0.55, C.red, { s: 14 }).box(0, -0.6, 0, 0.72, 0.3, 0.03, C.dark, { b: 0 }).box(0, -0.6, 0, 0.03, 0.3, 0.72, C.dark, { b: 0 }).done();
 
-  G.models = { make, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, C };
+  G.models = { make, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

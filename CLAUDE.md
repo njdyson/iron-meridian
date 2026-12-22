@@ -10,6 +10,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/sim.js`: the whole battle at 20 ticks a second. `js/ai.js`: computer opponent, which gives the same commands as a player.
 - `js/snap.js`: freezes and thaws a Sim as JSON. `js/demo.js` (generated): a mid-battle moment per map for the title screen.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
+- `js/models2.js`: the same for the units and buildings that came with the factions, plus the parachute.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
 - `js/preview.js`: map pictures for the title screen. The map shown is the one you play: `ui.js` picks the seed when the picture is made (`roll`).
 - `js/audio.js`: synthesised sound. `js/ui.js`: page, input, menus, saves, main loop.
