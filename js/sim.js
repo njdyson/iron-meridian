@@ -250,16 +250,27 @@
       return best;
     }
     // Distance-to-goal map shared by everything heading to the same place.
-    field(goal, hov) {
-      const key = hov ? goal + 0.5 : goal, f = this.fields.get(key);
-      if (f && f.ver === this.ver) { f.used = this.tick; return f.c; }
-      const c = new Int32Array(NN).fill(INF);
-      // A ring of buckets, one per distance. No step costs more than 19, so 20 are enough.
-      const block = hov ? this.blockH : this.block, occ = this.occ, edges = this.walls(hov), bk = this.ring || (this.ring = Array.from({ length: 20 }, () => [])); let left = 0;
-      const put = (i, v) => { c[i] = v; bk[v % 20].push(i); left++; };
-      const g = goal < 0 ? this.get(-goal) : null;
-      if (g) { for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) put((g.cy + y) * N + g.cx + x, 0); } else put(goal, 0);
-      for (let v = 0; left > 0; v++) {
+    // Worked out only as far as the cell that asks (`here`), and carried on from there if a farther one asks later. Every cell nearer than `here` is
+    // final and the rest read as farther or INF, so only ever walk downhill from `here`: the way it goes is then the same as with the whole map done.
+    field(goal, hov, here) {
+      const key = hov ? goal + 0.5 : goal; let f = this.fields.get(key);
+      if (!f || f.ver !== this.ver) {
+        // A ring of buckets, one per distance. No step costs more than 19, so 20 are enough.
+        const c = new Int32Array(NN).fill(INF), bk = Array.from({ length: 20 }, () => []), g = goal < 0 ? this.get(-goal) : null, put = i => { c[i] = 0; bk[0].push(i); };
+        if (g) { for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) put((g.cy + y) * N + g.cx + x); } else put(goal);
+        if (this.fields.size > 90) {
+          let old = null, ot = INF; for (const [k, q] of this.fields) if (q.ver !== this.ver || q.used < ot) { old = k; ot = q.ver !== this.ver ? -1 : q.used; }
+          this.fields.delete(old);
+        }
+        f = { c, ver: this.ver, used: 0, bk, v: 0, left: bk[0].length }; this.fields.set(key, f);
+      }
+      f.used = this.tick; if (f.left && f.c[here] > f.v) this.spread(f, hov, here);
+      return f.c;
+    }
+    spread(f, hov, here) {
+      const { c, bk } = f, block = hov ? this.blockH : this.block, occ = this.occ, edges = this.walls(hov); let { v, left } = f;
+      const put = (i, t) => { c[i] = t; bk[t % 20].push(i); left++; };
+      for (; left > 0 && c[here] > v; v++) {
         const l = bk[v % 20];
         for (let k = 0; k < l.length; k++) {
           const i = l[k]; if (c[i] !== v) continue;
@@ -278,12 +289,7 @@
         }
         left -= l.length; l.length = 0;
       }
-      if (this.fields.size > 90) {
-        let old = null, ot = INF; for (const [k, q] of this.fields) if (q.ver !== this.ver || q.used < ot) { old = k; ot = q.ver !== this.ver ? -1 : q.used; }
-        this.fields.delete(old);
-      }
-      this.fields.set(key, { c, ver: this.ver, used: this.tick });
-      return c;
+      f.v = v; f.left = left; if (!left) f.bk = null;
     }
     walls(hov) { // cells beside a wall cost a little more, so nobody scrapes along it
       if (this.edgeVer !== this.ver) {
@@ -335,7 +341,7 @@
       if (!inside && (!u.wp || (this.tick + u.id) % 4 === 0)) {
         if (g.k >= 0 && this.clear(u.x, u.y, g.x, g.y, hov)) u.wp = { x: g.x, y: g.y, end: 1 };
         else {
-          const f = this.field(g.k, hov); let i = here, far = null;
+          const f = this.field(g.k, hov, here); let i = here, far = null;
           if (f[i] >= INF) { this.go(u, g.x, g.y); if (!u.goal || f[i] >= INF && u.goal.k === g.k) { u.goal = null; return; } }
           for (let s = 0; s < 9; s++) {
             const x = i % N, y = (i / N) | 0; let bi = -1, bc = f[i];

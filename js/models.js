@@ -9,7 +9,9 @@
   };
 
   // The close-up versions of the models come from the same recipes with HI set: rounder shapes, rivets, faces, fingers.
-  let HI = 0;
+  // The far versions (LO) drop what would be smaller than a few pixels: tiny parts, bevels on small boxes, extra sides on round things.
+  let HI = 0, LO = 0;
+  const sides = n => HI ? Math.ceil(n * 1.6) : LO ? Math.max(5, Math.round(n * 0.5)) : n;
   const RIVETED = new Set([0x7a775c, 0x605e47, 0x7f8a8c, 0x3c4245, 0x8fa3a6, 0x66777b]); // painted or bare metal
   class Part {
     constructor() { this.p = []; this.n = []; this.c = []; this.m = []; }
@@ -26,6 +28,7 @@
     }
     // box with a bevelled edge; y is the bottom
     box(x, y, z, w, h, d, col, o = {}) {
+      if (LO) { const [, m, l] = [w, h, d].sort((p, q) => p - q); if (l < 0.075 || (m < 0.05 && l < 0.3)) return this; if (m < 0.4) o = Object.assign({}, o, { b: 0 }); }
       const b = Math.min(o.b === undefined ? 0.025 : o.b, w / 3, h / 3, d / 3);
       let g;
       if (b < 0.008) g = new THREE.BoxGeometry(w, h, d);
@@ -42,19 +45,21 @@
     }
     // side silhouette [[x,y],...] pulled out to a width along z
     prof(pts, z, w, col, o = {}) {
-      const b = o.b === undefined ? 0.03 : o.b, s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
+      const b = LO && w < 0.4 ? 0 : o.b === undefined ? 0.03 : o.b, s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
       const g = new THREE.ExtrudeGeometry(s, { depth: w - 2 * b, bevelEnabled: b > 0, bevelSize: b, bevelOffset: -b, bevelThickness: b, bevelSegments: HI ? 2 : 1, steps: 1, curveSegments: 6 });
       g.translate(0, 0, -(w / 2 - b)); return this.add(g, o.x || 0, o.y || 0, z, col, Object.assign({ edge: 1 }, o));
     }
     cyl(x, y, z, r1, r2, h, col, o = {}) { // y axis, bottom at y; ax:'x'|'z' lays it down, centred
-      const g = new THREE.CylinderGeometry(r2, r1, h, HI && !o.ry && !(o.s < 5) ? Math.ceil((o.s || 12) * 1.6) : o.s || 12, 1, !!o.open);
+      if (LO && (Math.max(r1, r2) < 0.012 || Math.max(r1, r2, h / 2) < 0.03)) return this;
+      const g = new THREE.CylinderGeometry(r2, r1, h, o.ry || o.s < 5 ? o.s : sides(o.s || 12), 1, !!o.open || (LO === 1 && Math.max(r1, r2) < 0.045 && h > 0.1));
       if (o.ax === 'x') g.rotateZ(-Math.PI / 2); else if (o.ax === 'z') g.rotateX(Math.PI / 2); else g.translate(0, h / 2, 0);
       return this.add(g, x, y, z, col, o);
     }
-    sph(x, y, z, r, col, o = {}) { return this.add(new THREE.SphereGeometry(r, Math.ceil((o.s || 12) * (HI ? 1.6 : 1)), Math.ceil((o.v || 8) * (HI ? 1.5 : 1)), 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI), x, y, z, col, o); }
-    ring(x, y, z, r, t, col, o = {}) { const g = new THREE.TorusGeometry(r, t, HI ? 10 : 6, (o.s || 18) * (HI ? 2 : 1)); g.rotateX(Math.PI / 2); return this.add(g, x, y, z, col, o); }
+    sph(x, y, z, r, col, o = {}) { return this.add(new THREE.SphereGeometry(r, sides(o.s || 12), HI ? Math.ceil((o.v || 8) * 1.5) : LO ? Math.max(3, Math.round((o.v || 8) * 0.5)) : o.v || 8, 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI), x, y, z, col, o); }
+    ring(x, y, z, r, t, col, o = {}) { const g = new THREE.TorusGeometry(r, t, HI ? 10 : LO ? 4 : 6, HI ? (o.s || 18) * 2 : LO ? 10 : o.s || 18); g.rotateX(Math.PI / 2); return this.add(g, x, y, z, col, o); }
     bar(a, b, r1, r2, col, o = {}) { // a rod from point a to point b
-      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), g = new THREE.CylinderGeometry(r2, r1, l, HI && !(o.s < 5) ? (o.s || 6) * 2 : o.s || 6, 1); g.translate(0, l / 2, 0);
+      if (LO && Math.max(r1, r2) < 0.012) return this;
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), g = new THREE.CylinderGeometry(r2, r1, l, HI && !(o.s < 5) ? (o.s || 6) * 2 : LO ? Math.min(5, o.s || 6) : o.s || 6, 1, LO === 1); g.translate(0, l / 2, 0);
       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return this.add(g, a[0], a[1], a[2], col, o);
     }
     each(list, f) { list.forEach(v => f(this, v)); return this; }
@@ -375,5 +380,6 @@
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aTip', new THREE.Float32BufferAttribute(h, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); return g;
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
-  G.models = { make, hi, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
+  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

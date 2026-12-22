@@ -8,7 +8,7 @@
   };
 
   // uniforms shared by every material in the scene
-  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uNear: { value: 0 }, uGrit: { value: 0 }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
+  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uNear: { value: 0 }, uGrit: { value: 0 }, uShad: { value: null }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
   const FOG = `uniform sampler2D uFog; uniform float uFogOn; float shroud(vec2 p){ float f=texture2D(uFog,p/${N}.0).r; return mix(1.0, f, uFogOn); }
     vec3 grade(vec3 c){ float l=dot(c,vec3(0.3,0.59,0.11)); c=mix(vec3(l),c,0.86); return c*mix(vec3(0.9,0.94,1.0),vec3(1.05,1.0,0.93),smoothstep(0.02,0.5,l)); }`;
 
@@ -40,11 +40,13 @@
     const f = new THREE.DataTexture(d, n, n, THREE.RedFormat); f.wrapS = f.wrapT = THREE.RepeatWrapping; f.magFilter = THREE.LinearFilter; f.minFilter = THREE.LinearMipmapLinearFilter; f.generateMipmaps = true; f.unpackAlignment = 1; f.needsUpdate = true; return f;
   }
 
-  // Shadow edges from four reads blended by position, where three.js uses seventeen. The shadow map is sharp enough not to need more.
-  THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )
-      vec2 st=shadowCoord.xy*shadowMapSize-0.5, sf=fract(st), sb=(floor(st)+0.5)/shadowMapSize, se=1.0/shadowMapSize;
-      shadow=mix(mix(texture2DCompare(shadowMap,sb,shadowCoord.z),texture2DCompare(shadowMap,sb+vec2(se.x,0.0),shadowCoord.z),sf.x),mix(texture2DCompare(shadowMap,sb+vec2(0.0,se.y),shadowCoord.z),texture2DCompare(shadowMap,sb+se,shadowCoord.z),sf.x),sf.y);
+  // Shadow edges are blended from four points of the shadow map. The graphics chip does that itself in one read when it is given the depth picture, where three.js uses seventeen.
+  THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('float getShadow(', 'uniform highp sampler2DShadow uShad;\n\tfloat getShadow(').replace('#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )
+      shadow=texture(uShad,shadowCoord.xyz);
     #elif defined( SHADOWMAP_TYPE_PCF_OLD )`);
+
+  // Ground and bridges leave a mark in the stencil where they show. Tyre tracks and rings (fx.js) are drawn after them and only there.
+  const SHOWS = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
 
   // The one material used by every unit, building and prop.
   function solid(o = {}) {
@@ -165,7 +167,7 @@
       });
       const flat = new THREE.Mesh(g, paint), room = new THREE.Scene(), eye = new THREE.Camera(); flat.frustumCulled = false; room.add(flat);
       this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, this.wh.value]; this.sp = d;
-      const mat = new THREE.MeshLambertMaterial();
+      const mat = new THREE.MeshLambertMaterial(Object.assign({}, SHOWS)); // drawn after everything that stands on it, so hidden ground is never painted
       mat.onBeforeCompile = s => {
         Object.assign(s.uniforms, U, { uGnd: { value: rt.texture } });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;');
@@ -180,7 +182,7 @@
       for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
         const k = new THREE.BufferGeometry(), q = new ix.constructor(Q * Q * 6), b = new THREE.Box3(), v = new THREE.Vector3(); for (let y = 0; y < Q; y++) { const f = ((j * Q + y) * (HN - 1) + i * Q) * 6; q.set(ix.subarray(f, f + Q * 6), y * Q * 6); }
         k.setAttribute('position', p); k.setAttribute('normal', g.attributes.normal); k.setIndex(new THREE.BufferAttribute(q, 1)); for (const n of q) b.expandByPoint(v.fromBufferAttribute(p, n)); k.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
-        const me = new THREE.Mesh(k, mat); me.receiveShadow = me.castShadow = true; me.renderOrder = -10; this.root.add(me);
+        const me = new THREE.Mesh(k, mat); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; this.root.add(me);
       }
     }
 
@@ -254,7 +256,7 @@
     }
     scenery(th) {
       const m = this.map, r = G.map.rng(m.seed + 5), M = G.models, tree = [[], [], []], rock = [], th_ = m.theme;
-      const mat = solid({ sway: th.sway, mat: { specular: 0x0a0a0a, shininess: 8 } }), hard = solid({ mat: { specular: 0x101010, shininess: 10 } });
+      const mat = solid({ sway: th.sway, mat: { specular: 0x0a0a0a, shininess: 8 } }), hard = solid({ mat: { specular: 0x101010, shininess: 10 } }), deck = solid({ mat: Object.assign({ specular: 0x101010, shininess: 10 }, SHOWS) });
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         const t = m.type[y * N + x];
         if (t === T.TREE) { const n = 1 + (r() < 0.55); for (let k = 0; k < n; k++) { const px = x + 0.2 + r() * 0.6, py = y + 0.2 + r() * 0.6; const kind = th_ === 'temperate' ? (r() < 0.45 ? 0 : 1) : th_ === 'snow' ? 0 : r() < 0.5 ? 0 : 1; (kind ? tree[1 + (r() < 0.4)] : tree[0]).push([px, this.raw(px, py) - 0.04, py, (th_ === 'desert' ? 0.7 : 0.95) + r() * 0.5, r() * 6.3]); } }
@@ -269,7 +271,7 @@
       const tuft = [], bits = []; for (let k = 0; k < N * N; k++) { const x = r() * N, y = r() * N, c = (y | 0) * N + (x | 0); if (m.type[c] !== T.GROUND || m.ore[c]) continue; const road = m.roadD(x, y) < 1.7; if (k % 3 === 0) bits.push([x, this.raw(x, y) - 0.01, y, 0.05 + r() * 0.09, r() * 6.3]); else if (!road && !m.starts.some(s => Math.hypot(x - s.x, y - s.y) < 5)) tuft.push([x, this.raw(x, y) - 0.02, y, 0.6 + r() * 0.7, r() * 6.3]); }
       const tm = this.inst(M.tuft(th_), tuft, mat), bm = this.inst(M.pebble(th.rock), bits, hard); for (const q of [tm, bm]) if (q) { q.castShadow = false; this.props.find(e => e.m === q).extra = true; }
       for (let k = 0; k < 3; k++) this.inst(M.house(k, th_ === 'snow'), m.decor.filter(d => d.k === k).map(d => [d.x, this.raw(d.x, d.y), d.y, 1.05, d.rot * Math.PI / 2 + 0.05]), hard);
-      for (const b of m.bridges) this.inst(M.bridge(b.len, b.w), [[b.x, 0, b.y, 1, -G.map.angle(b)]], hard, true);
+      for (const b of m.bridges) this.inst(M.bridge(b.len, b.w), [[b.x, 0, b.y, 1, -G.map.angle(b)]], deck, true).renderOrder = 1;
     }
     oreMesh() {
       this.oreSets = [0, 1].map(k => {
@@ -287,7 +289,11 @@
     }
     light(th, q) {
       this.hemi = new THREE.HemisphereLight(th.sky, th.gnd, th.hemi * 2.3); this.root.add(this.hemi);
-      const s = this.sun = new THREE.DirectionalLight(th.sun, th.sunI); s.castShadow = true; s.shadow.mapSize.set(q, q); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03; this.root.add(s, s.target);
+      const s = this.sun = new THREE.DirectionalLight(th.sun, th.sunI); s.castShadow = true; this.shadows(q); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03; this.root.add(s, s.target);
+    }
+    shadows(q) { // our own shadow map, so that its depth picture can be read directly
+      const s = this.sun.shadow, d = new THREE.DepthTexture(q, q, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
+      if (s.map) { s.map.depthTexture.dispose(); s.map.dispose(); } s.mapSize.set(q, q); s.map = new THREE.WebGLRenderTarget(q, q, { depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); U.uShad.value = d; this.fresh = true;
     }
     aimSun(x, z, r) { // keep the shadow map over what the camera sees, snapped to its texels
       const s = this.sun, c = s.shadow.camera, d = U.uSun.value; r = Math.ceil(r);
@@ -301,7 +307,7 @@
       for (let i = 0; i < N * N; i++) { const t = P.vis[i] ? 1 : P.expl[i] ? 0.46 : 0; f[i] += (t - f[i]) * k; d[i] = f[i] * 255; }
       this.fogTex.needsUpdate = true;
     }
-    dispose() { this.scene.remove(this.root); for (const p of this.props) { p.lo.dispose(); if (p.hi) p.hi.dispose(); } this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map && this.sun.shadow.map.dispose(); this.fogTex.dispose(); for (const t of this.trash) t.dispose(); }
+    dispose() { this.scene.remove(this.root); for (const p of this.props) { p.lo.dispose(); if (p.hi) p.hi.dispose(); } this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map.depthTexture.dispose(); this.sun.shadow.map.dispose(); this.fogTex.dispose(); for (const t of this.trash) t.dispose(); }
   }
   G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES; G.grain = grain;
 })(globalThis.G = globalThis.G || {});
