@@ -386,7 +386,7 @@
   }
 
   // what js/online.js needs from the page
-  G.page = { opt, keep, note, preview: lobbyMap, maps: () => mapIds().filter(k => !maps[k].stop.length), mapOf: id => ({ id, map: docOf(id) || id, seed: maps[id].m.seed }), get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { demo(); pick(); }, hidden() { if (document.hidden && net && mode === 'play') catchUp(80); } };
+  G.page = { opt, keep, note, preview: lobbyMap, maps: () => mapIds().filter(k => !maps[k].stop.length), mapOf: id => ({ id, map: docOf(id) || id, seed: maps[id].m.seed }), get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { demo(); pick(); }, hidden() { if ((document.hidden || performance.now() - prev > 700) && net && mode === 'play') catchUp(80); /* covered windows may stop drawing without saying they are hidden */ } };
   G.debug = { get net() { return net; }, get me() { return ME; }, get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
   G.editor.init({
     view, start, colors: () => [hex(opt.color), hex(foe())],
