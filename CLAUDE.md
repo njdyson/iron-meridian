@@ -41,6 +41,10 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Vehicles are drab with the player's colour on top surfaces, so sides can be told apart from above.
 
 - A player's side is `players[i].fac` in the setup (`league`, `coast` or `volta`). `fac` on a unit or building in `data.js` keeps it to one side. A new unit also needs a model, a sound in `SND` (ui.js), and a weight in `AI.train` so the computer builds it.
+- How fast everything goes is set by `PACE` in `data.js`, which multiplies the plain numbers in the tables once at load. Nick asked for slow, considered battles, with tanks taking much longer than soldiers: about 33 minutes between two normal computers. Change `PACE` for the feel and the tables for balance. Any number that acts over time (healing, digging, income) must follow it too.
+- Vehicles take up room (`Sim.needs`, `room`, `fits`): five at the headquarters, five for each depot, aircraft four to an airfield. A full side's vehicle waits in the queue with `full` set.
+- Engineers lay wire, tank traps and mines (`LAY` in `data.js`, `Sim.obs`, one to a cell). They only ever act on enemies and never block a cell, so paths and areas ignore them and nobody can be walled in. Show a mine only to players whose bit is in `seen`.
+- Computers gather short of the target before they attack (`AI.gather`) and dig in at home (`AI.dig`). Without the first, slow battles end in stalemate.
 - Never compare owners to find an enemy: ask `sim.foe(a, b)` or `sim.ally(a, b)`. Neutral things (`p` is -1) are neither, and a player is their own ally. Players with the same `team` in the setup are allies: they share sight, can't hurt each other on purpose and win together. A player's base is `starts[P.start]`, not `starts[P.id]`.
 - Everyone for themselves, each computer hunts the next enemy round the map (`AI.prey`). Without that, all of them turn on whoever sits between them.
 - Hover units (`u.hov`) have their own passable cells, areas and distance fields. Pass `hov` through to `pass`, `nearest`, `field` and `clear`.
