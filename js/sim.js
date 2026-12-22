@@ -502,7 +502,7 @@
       const q = P.q[d.q]; for (let i = q.length - 1; i >= 0; i--) if (q[i].type === type) { P.credits += q[i].paid; q.splice(i, 1); return; }
     }
     produce(P) {
-      const slow = P.low ? Math.max(0.4, P.supply / P.drain) : 1;
+      const slow = P.low ? Math.max(0.4, P.supply / P.drain) : 1 + (FAC[P.fac].boost || 0) * Math.min(1, (P.supply - P.drain) / 250);
       const advance = (it, d, n) => {
         const k = Math.min(1 - it.prog, DT / d.time * slow * P.rate * (1 + 0.4 * Math.min(3, n - 1)));
         const due = Math.min(d.cost - it.paid, Math.ceil(d.cost * (it.prog + k)) - it.paid);

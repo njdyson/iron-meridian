@@ -4,13 +4,13 @@
 
   // damage multiplier by target armour
   const WARHEAD = {
-    bullet: { inf: 1, light: 0.55, heavy: 0.2, bldg: 0.22, air: 0.5 },
-    shell: { inf: 0.4, light: 1, heavy: 1, bldg: 0.65, air: 0 },
+    bullet: { inf: 1, light: 0.5, heavy: 0.1, bldg: 0.22, air: 0.5 },
+    shell: { inf: 0.55, light: 1, heavy: 1, bldg: 0.65, air: 0 },
     rocket: { inf: 0.3, light: 1, heavy: 1, bldg: 0.6, air: 1.1 },
     flak: { inf: 1, light: 0.45, heavy: 0.15, bldg: 0.12, air: 1.3 },
     arc: { inf: 1.5, light: 1, heavy: 1, bldg: 0.5, air: 0 },
     he: { inf: 1.1, light: 0.75, heavy: 0.55, bldg: 1.3, air: 0 },
-    fire: { inf: 1.4, light: 0.6, heavy: 0.3, bldg: 1.1, air: 0 },
+    fire: { inf: 1.4, light: 0.55, heavy: 0.2, bldg: 1.1, air: 0 },
     snipe: { inf: 1, light: 0.12, heavy: 0.04, bldg: 0.03, air: 0 },
     beam: { inf: 0.5, light: 1.1, heavy: 1.1, bldg: 0.9, air: 0 },
   };
@@ -20,9 +20,9 @@
   const W = {
     rifle: { dmg: 14, cd: 0.55, range: 5, head: 'bullet', v: 0 },
     rocket: { dmg: 46, cd: 2.2, range: 6.5, head: 'rocket', v: 11, air: 1 },
-    mg: { dmg: 13, cd: 0.24, range: 5.5, head: 'bullet', v: 0 },
+    mg: { dmg: 15, cd: 0.24, range: 5.5, head: 'bullet', v: 0 },
     cannon: { dmg: 65, cd: 2, range: 6, head: 'shell', v: 20 },
-    twin: { dmg: 92, cd: 1.7, range: 6.5, head: 'shell', v: 20 },
+    twin: { dmg: 98, cd: 1.7, range: 6.5, head: 'shell', v: 20 },
     flak: { dmg: 17, cd: 0.36, range: 5.5, airRange: 8.5, head: 'flak', v: 0, air: 1 },
     howitzer: { dmg: 150, cd: 5, range: 12, min: 3, head: 'he', v: 8, splash: 1.7, arc: 1 },
     pods: { dmg: 42, cd: 1.5, range: 5.5, head: 'rocket', v: 13 },
@@ -31,29 +31,30 @@
     arc: { dmg: 210, cd: 2.8, range: 8, head: 'arc', v: 0 },
     sam: { dmg: 70, cd: 1.3, range: 10.5, head: 'rocket', v: 15, air: 1, airOnly: 1 },
     flame: { dmg: 17, cd: 0.25, range: 2.8, head: 'fire', v: 0 },
-    snipe: { dmg: 130, cd: 3, range: 8.5, head: 'snipe', v: 0 },
-    coil: { dmg: 75, cd: 1.8, range: 4.2, head: 'arc', v: 0 },
+    snipe: { dmg: 130, cd: 2.5, range: 8.5, head: 'snipe', v: 0 },
+    coil: { dmg: 70, cd: 1.8, range: 4.2, head: 'arc', v: 0 },
     hail: { dmg: 42, cd: 5.5, range: 10, min: 3.5, head: 'he', v: 11, splash: 1.1, arc: 1, burst: 6, gap: 0.2, scatter: 1 },
-    skim: { dmg: 52, cd: 1.6, range: 5.8, head: 'shell', v: 20 },
+    skim: { dmg: 58, cd: 1.6, range: 5.8, head: 'shell', v: 20 },
     bomb: { dmg: 260, cd: 0.8, range: 1, head: 'he', v: 5, splash: 1.8 },
     lance: { dmg: 150, cd: 2.6, range: 8, head: 'beam', v: 0 },
-    jam: { dmg: 12, cd: 4, range: 6.5, head: 'beam', v: 0, stun: 2.5 },
+    jam: { dmg: 12, cd: 3.6, range: 7, head: 'beam', v: 0, stun: 2.5 },
     battery: { dmg: 42, cd: 1.1, range: 8.5, head: 'rocket', v: 14, air: 1 },
     bastion: { dmg: 190, cd: 4, range: 10.5, min: 2, head: 'shell', v: 22, splash: 1.1 },
     barrage: { dmg: 120, cd: 0, range: 99, head: 'he', v: 14, splash: 1.6, arc: 1 },
   };
 
   // Each side has the shared units and buildings, plus the ones marked with its key, a lasting bonus and a support power.
+  // boost speeds up all production by up to that much, in step with spare power, full at 250 spare.
   // hp and speed multiply the health of vehicles and the speed of everything; power multiplies what power plants make.
   const FAC = {
     league: { name: 'Iron League', hp: 1.1, speed: 1, power: 1, support: 'barrage', tip: 'Heavy armour and heavy guns. Vehicles have 10% more health.' },
     coast: { name: 'Free Coast', hp: 1, speed: 1.1, power: 1, support: 'paras', tip: 'Fast raiders. Units move 10% faster, and hover tanks cross water.' },
-    volta: { name: 'Volta Union', hp: 1, speed: 1, power: 1.3, support: 'pulse', tip: 'Beams and lightning that shut machines down. Power plants make 30% more.' },
+    volta: { name: 'Volta Union', hp: 1, speed: 1, power: 1.2, boost: 0.25, support: 'pulse', tip: 'Beams and lightning that shut machines down. Spare power speeds up production by up to a quarter.' },
   };
   // Support powers need a working radar station. time = seconds to charge.
   const POWERS = {
     barrage: { name: 'Barrage', time: 200, shells: 14, r: 3.4, tip: 'Heavy shells fall on an area you can see.' },
-    paras: { name: 'Paratroops', time: 200, drop: ['rifle', 'rifle', 'rifle', 'rifle', 'rocket', 'rocket', 'rocket'], tip: 'Seven soldiers land anywhere you have explored.' },
+    paras: { name: 'Paratroops', time: 220, drop: ['rifle', 'rifle', 'rifle', 'rifle', 'rocket', 'rocket', 'rocket'], tip: 'Seven soldiers land anywhere you have explored.' },
     pulse: { name: 'Pulse', time: 180, r: 4.5, stun: 7, tip: 'Freezes enemy vehicles and defences in an area for 7 seconds.' },
   };
   // Research at the armoury: one at a time, lasts all battle.
@@ -70,19 +71,19 @@
     engineer: { name: 'Engineer', cost: 500, time: 8, hp: 80, armor: 'inf', speed: 1.8, r: 0.23, sight: 5, q: 'inf', req: ['barracks'], tip: 'Captures enemy buildings and oil derricks, or fully repairs one of yours. Used up when it enters.' },
     medic: { name: 'Medic', cost: 350, time: 7, hp: 110, armor: 'inf', speed: 1.8, r: 0.23, sight: 5, q: 'inf', req: ['barracks', 'refinery'], heal: { inf: 1, r: 3, rate: 9 }, tip: 'Heals soldiers standing nearby. Unarmed.' },
     flame: { name: 'Flame trooper', cost: 400, time: 7, hp: 165, armor: 'inf', speed: 1.8, r: 0.23, sight: 6, w: 'flame', q: 'inf', fac: 'league', req: ['barracks', 'factory'], tip: 'Burns infantry and buildings up close. Poor against tanks.' },
-    marks: { name: 'Marksman', cost: 500, time: 9, hp: 90, armor: 'inf', speed: 1.8, r: 0.23, sight: 9, w: 'snipe', q: 'inf', fac: 'coast', req: ['barracks', 'factory'], tip: 'Kills a soldier with one shot from far away. Useless against vehicles.' },
-    coil: { name: 'Coil gunner', cost: 500, time: 9, hp: 180, armor: 'inf', speed: 1.6, r: 0.23, sight: 6, w: 'coil', q: 'inf', fac: 'volta', req: ['barracks', 'factory'], tip: 'Short-range lightning that hurts everything on the ground.' },
+    marks: { name: 'Marksman', cost: 450, time: 8, hp: 90, armor: 'inf', speed: 1.8, r: 0.23, sight: 9, w: 'snipe', q: 'inf', fac: 'coast', req: ['barracks', 'factory'], tip: 'Kills a soldier with one shot from far away. Useless against vehicles.' },
+    coil: { name: 'Coil gunner', cost: 500, time: 9, hp: 200, armor: 'inf', speed: 1.6, r: 0.23, sight: 6, w: 'coil', q: 'inf', fac: 'volta', req: ['barracks', 'factory'], tip: 'Short-range lightning that hurts everything on the ground.' },
     harvester: { name: 'Harvester', cost: 1400, time: 14, hp: 1000, armor: 'heavy', speed: 2.3, r: 0.6, sight: 4, q: 'veh', req: ['factory', 'refinery'], turn: 3, crush: 1, tip: 'Collects ore and brings it to a refinery.' },
-    buggy: { name: 'Scout car', cost: 600, time: 8, hp: 250, armor: 'light', speed: 4.6, r: 0.5, sight: 9, w: 'mg', q: 'veh', req: ['factory'], turn: 5, turret: 6, tip: 'Fast scout with a machine gun. Shreds infantry.' },
+    buggy: { name: 'Scout car', cost: 600, time: 8, hp: 310, armor: 'light', speed: 4.6, r: 0.5, sight: 9, w: 'mg', q: 'veh', req: ['factory'], turn: 5, turret: 6, tip: 'Fast scout with a machine gun. Shreds infantry.' },
     tank: { name: 'Battle tank', cost: 800, time: 12, hp: 430, armor: 'heavy', speed: 2.9, r: 0.55, sight: 7, w: 'cannon', q: 'veh', req: ['factory'], turn: 3.4, turret: 3.5, crush: 1, tip: 'The backbone of an army. Runs over infantry.' },
     flak: { name: 'Flak truck', cost: 600, time: 9, hp: 300, armor: 'light', speed: 3.6, r: 0.55, sight: 8, w: 'flak', q: 'veh', req: ['factory'], turn: 4, turret: 6, tip: 'Rapid fire against aircraft and infantry.' },
     fixer: { name: 'Repair truck', cost: 800, time: 11, hp: 320, armor: 'light', speed: 3, r: 0.55, sight: 5, q: 'veh', req: ['factory', 'radar'], turn: 3.6, heal: { inf: 0, r: 3.5, rate: 16 }, tip: 'Repairs vehicles standing nearby, slowly while they are under fire. Unarmed.' },
-    hail: { name: 'Hail launcher', cost: 1100, time: 15, hp: 230, armor: 'light', speed: 2.8, r: 0.58, sight: 7, w: 'hail', q: 'veh', fac: 'league', req: ['factory', 'radar'], turn: 3, tip: 'Six rockets at a time over a wide area. Breaks up crowds.' },
-    skim: { name: 'Skimmer', cost: 950, time: 13, hp: 340, armor: 'light', speed: 3.9, r: 0.55, sight: 8, w: 'skim', q: 'veh', fac: 'coast', req: ['factory', 'radar'], turn: 3.8, turret: 4, hover: 1, tip: 'Hover tank. Crosses water, so it can attack from any side.' },
+    hail: { name: 'Hail launcher', cost: 1000, time: 14, hp: 240, armor: 'light', speed: 2.8, r: 0.58, sight: 7, w: 'hail', q: 'veh', fac: 'league', req: ['factory', 'radar'], turn: 3, tip: 'Six rockets at a time over a wide area. Breaks up crowds.' },
+    skim: { name: 'Skimmer', cost: 900, time: 13, hp: 400, armor: 'light', speed: 3.9, r: 0.55, sight: 8, w: 'skim', q: 'veh', fac: 'coast', req: ['factory', 'radar'], turn: 3.8, turret: 4, hover: 1, tip: 'Hover tank. Crosses water, so it can attack from any side.' },
     jam: { name: 'Jammer', cost: 850, time: 12, hp: 270, armor: 'light', speed: 3.3, r: 0.5, sight: 8, w: 'jam', q: 'veh', fac: 'volta', req: ['factory', 'radar'], turn: 4, turret: 5, tip: 'Freezes a vehicle or defence for a moment. Cannot touch infantry or aircraft.' },
     howitzer: { name: 'Howitzer', cost: 1200, time: 16, hp: 240, armor: 'light', speed: 2.1, r: 0.55, sight: 7, w: 'howitzer', q: 'veh', req: ['factory', 'radar'], turn: 2.6, tip: 'Outranges every defence. Cannot hit anything close.' },
-    heavy: { name: 'Behemoth', cost: 1750, time: 21, hp: 950, armor: 'heavy', speed: 1.9, r: 0.68, sight: 7, w: 'twin', q: 'veh', fac: 'league', req: ['factory', 'lab'], turn: 2.2, turret: 2.6, crush: 1, tip: 'Twin guns and very thick armour.' },
-    lance: { name: 'Lancer', cost: 1600, time: 20, hp: 520, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', fac: 'volta', req: ['factory', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim.' },
+    heavy: { name: 'Behemoth', cost: 1750, time: 21, hp: 1100, armor: 'heavy', speed: 1.9, r: 0.68, sight: 7, w: 'twin', q: 'veh', fac: 'league', req: ['factory', 'lab'], turn: 2.2, turret: 2.6, crush: 1, tip: 'Twin guns and very thick armour.' },
+    lance: { name: 'Lancer', cost: 1600, time: 20, hp: 560, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', fac: 'volta', req: ['factory', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim.' },
     mcv: { name: 'Mobile HQ', cost: 3000, time: 32, hp: 1000, armor: 'heavy', speed: 1.8, r: 0.65, sight: 6, q: 'veh', req: ['factory', 'radar'], turn: 2.4, crush: 1, tip: 'Unpacks into a new headquarters. Select it and press D.' },
     gunship: { name: 'Gunship', cost: 1200, time: 16, hp: 310, armor: 'air', speed: 5, r: 0.65, sight: 8, w: 'pods', q: 'air', req: ['airpad'], turn: 4, fly: 1, tip: 'Flies over everything. Only rockets, flak and missile sites can touch it.' },
     bomber: { name: 'Kestrel', cost: 1500, time: 19, hp: 340, armor: 'air', speed: 6, r: 0.75, sight: 7, w: 'bomb', q: 'air', fac: 'coast', req: ['airpad', 'lab'], turn: 5, fly: 1, ammo: 3, tip: 'Drops three heavy bombs, then flies back to an airfield for more. Best against buildings.' },
