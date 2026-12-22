@@ -50,3 +50,12 @@ dialog { border: 0; border-radius: 5px; background: var(--steel); color: var(--c
 @media (prefers-reduced-motion: reduce) { #super.go { animation: none; } }
 
 #fps { position: fixed; left: 10px; bottom: 10px; z-index: 5; padding: 2px 8px; background: #14140fcc; color: #e4d9bd; font-size: 15px; pointer-events: none; }
+
+/* online play */
+.poster > .go.alt { margin-top: 8px; }
+#lobby p { margin: 0 0 12px; font-size: 17px; min-height: 1.4em; } #lobby input { font: inherit; color: var(--cream); background: var(--ink); border: 0; border-radius: 3px; height: 42px; padding: 0 10px; box-shadow: inset 0 2px 4px #000a; user-select: text; -webkit-user-select: text; }
+#l-link { display: flex; gap: 8px; margin-bottom: 14px; } #l-link input { flex: 1; } #l-link button { height: 42px; padding: 0 16px; background: var(--gold); color: #2a1a08; }
+#l-seats { display: grid; gap: 6px; margin-bottom: 12px; } #l-seats div { display: flex; align-items: center; gap: 10px; background: #26312f; border-radius: 3px; padding: 8px 10px; } #l-seats i { width: 22px; height: 22px; border-radius: 3px; flex: none; } #l-seats b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #l-seats span { font-size: 15px; opacity: .85; }
+#l-named { display: flex; align-items: center; gap: 10px; } #l-named input { flex: 1; } #l-cols { display: flex; gap: 8px; margin: 10px 0; } #l-cols button { flex: 1; height: 34px; } #l-cols .on { box-shadow: 0 0 0 3px var(--cream); }
+#l-maps button { height: auto; padding: 0 0 5px; overflow: hidden; font-size: 15px; } #l-maps canvas { width: 100%; margin-bottom: 4px; } #l-maps button:disabled { cursor: default; } #l-maps button:disabled:not(.on) { display: none; } #lobby .go:disabled { filter: grayscale(.7) brightness(.7); cursor: default; }
+#hold { position: fixed; left: calc(50% - var(--side) / 2); top: 22%; transform: translateX(-50%); z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; max-width: calc(100vw - var(--side) - 24px); padding: 12px 18px; background: #26312ff2; border-radius: 4px; box-shadow: 0 0 0 2px var(--gold); font-size: 19px; text-align: center; } #hold button { height: 40px; padding: 0 14px; background: var(--gold); color: #2a1a08; }

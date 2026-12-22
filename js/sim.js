@@ -153,7 +153,7 @@
       const air = us.filter(u => u.fly), gr = us.filter(u => !u.fly);
       air.forEach((u, i) => {
         const r = i ? 0.75 * Math.sqrt(i) * 1.2 : 0, a = i * 2.4;
-        this.order(u, { t, x: Math.min(N - 1, Math.max(1, x + Math.cos(a) * r)), y: Math.min(N - 1, Math.max(1, y + Math.sin(a) * r)) });
+        this.order(u, { t, x: Math.min(N - 1, Math.max(1, x + G.num.cos(a) * r)), y: Math.min(N - 1, Math.max(1, y + G.num.sin(a) * r)) });
       });
       if (!gr.length) return;
       if (gr.length === 1) { this.order(gr[0], { t, x, y, fx: x, fy: y }); return; }
@@ -297,7 +297,7 @@
       if (u.fly) {
         const dx = g.x - u.x, dy = g.y - u.y, l = hyp(dx, dy);
         if (l < 0.25) { u.goal = null; u.sp = 0; return; }
-        if (!u.tgt) u.a = turnTo(u.a, Math.atan2(dy, dx), d.turn * DT);
+        if (!u.tgt) u.a = turnTo(u.a, G.num.atan2(dy, dx), d.turn * DT);
         const s = Math.min(l, d.speed * DT * Math.min(1, 0.25 + l / 2.5));
         u.x += dx / l * s; u.y += dy / l * s; u.sp = s; return;
       }
@@ -338,15 +338,15 @@
         if (wp.end) { u.goal = null; u.sp = 0; return; }
         u.wp = null; return;
       }
-      const want = Math.atan2(dy, dx); let sp = d.speed * DT;
+      const want = G.num.atan2(dy, dx); let sp = d.speed * DT;
       if (d.turn) {
         u.a = turnTo(u.a, want, d.turn * DT);
-        const off = Math.abs(wrap(want - u.a)); sp *= off > 1.2 ? 0.08 : Math.cos(off);
+        const off = Math.abs(wrap(want - u.a)); sp *= off > 1.2 ? 0.08 : G.num.cos(off);
         if (l < 0.6) sp *= 0.55;
       } else u.a = turnTo(u.a, want, 14 * DT);
       sp = Math.min(sp, l);
       const ox = u.x, oy = u.y;
-      const dirx = d.turn ? Math.cos(u.a) : dx / l, diry = d.turn ? Math.sin(u.a) : dy / l;
+      const dirx = d.turn ? G.num.cos(u.a) : dx / l, diry = d.turn ? G.num.sin(u.a) : dy / l;
       this.shift(u, dirx * sp, diry * sp);
       u.sp = hyp(u.x - ox, u.y - oy);
       // progress check: give up politely in a crowd
@@ -634,7 +634,7 @@
     // ---------- per-entity thinking ----------
     engage(u, w, t, chase) {
       const d = this.gap(u, t), D = U[u.type], R = this.reach(w, t);
-      const turret = D.turret, aim = Math.atan2(t.y - u.y, t.x - u.x);
+      const turret = D.turret, aim = G.num.atan2(t.y - u.y, t.x - u.x);
       if (d <= R && d >= (w.min || 0)) {
         if (chase) u.goal = null;
         let ok;
@@ -789,7 +789,7 @@
       if (t && this.gap(b, t) > this.reach(w, t)) t = null;
       if (!t && (this.tick + b.id) % 6 === 0) t = this.scan(b, w, 0, false);
       b.tgt = t ? t.id : 0; if (!t) return;
-      const aim = Math.atan2(t.y - b.y, t.x - b.x);
+      const aim = G.num.atan2(t.y - b.y, t.x - b.x);
       if (D.turret) b.ta = turnTo(b.ta, aim, D.turret * DT * (b.off ? 0.4 : 1)); else b.ta = aim;
       if (b.cd <= 0 && Math.abs(wrap(aim - b.ta)) < 0.15) { this.fire(b, w, t); if (b.off) b.cd *= 2; }
     }

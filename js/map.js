@@ -73,15 +73,15 @@
       return k;
     };
     const uv = (x, y) => [(x + y - N) * R2, (x - y) * R2];
-    const roadD = (x, y) => { const [u, v] = uv(x, y); return Math.abs(u - (M.river ? 5 * smooth(5, 13, Math.abs(v)) : 5) * Math.sin(v * 0.13)); };
+    const roadD = (x, y) => { const [u, v] = uv(x, y); return Math.abs(u - (M.river ? 5 * smooth(5, 13, Math.abs(v)) : 5) * G.num.sin(v * 0.13)); };
     const crossings = M.river ? [-34, 0, 34] : [];
-    const riverMid = u => 4.5 * Math.sin(u * 0.11);
+    const riverMid = u => 4.5 * G.num.sin(u * 0.11);
     // < 0 is under water
     const waterD = (x, y) => {
       let d = 9;
       if (M.river) {
         const [u, v] = uv(x, y);
-        d = Math.abs(v - riverMid(u)) - (2.9 + 0.8 * Math.cos(u * 0.17));
+        d = Math.abs(v - riverMid(u)) - (2.9 + 0.8 * G.num.cos(u * 0.17));
       }
       if (M.lakes) {
         const k = sym(n3, x, y, 0.075) * (0.35 + 0.65 * open(x, y)) - (roadD(x, y) < 6 ? (6 - roadD(x, y)) * 0.05 : 0);
@@ -111,7 +111,7 @@
       } else if (mesaK(cx, cy) > 0) type[i] = T.CLIFF;
     }
     for (const c of crossings) {
-      const v = riverMid(c), hw = 2.9 + 0.8 * Math.cos(c * 0.17);
+      const v = riverMid(c), hw = 2.9 + 0.8 * G.num.cos(c * 0.17);
       bridges.push({ x: (c + v) * R2 + N / 2, y: (c - v) * R2 + N / 2, len: hw * 2 + 3.4, w: 4.8 });
     }
     // A bridge is entered from its ends only: deck cells are clear, and a strip along each railing is closed.
