@@ -203,7 +203,21 @@
       const g = this.fx.gnd, w = this.world, c = this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12]; for (const i of this.plot.cells) { const x = i % N + 0.5, z = (i / N | 0) + 0.5; g.put(x, w.at(x, z) + 0.1, z, 1, 0, 6, ...c, 0.85, 0.2); }
     }
 
+    // How far things reach. With several selected, one line goes round all of them together. fire: weapons, else sight
+    ring(list, fire) {
+      const g = this.fx.gnd, w = this.world, c = fire ? [1, 0.55, 0.15] : [0.5, 0.8, 1], step = Math.max(0.45, this.dist * 0.022), size = Math.max(0.16, this.dist * 0.009);
+      for (const a of list) { const n = Math.max(12, Math.round(a.r * 6.283 / step)); for (let i = 0; i < n; i++) {
+        if (!fire && i % 4 > 1) continue; const t = i / n * 6.283, x = a.x + Math.cos(t) * a.r, z = a.z + Math.sin(t) * a.r; if (x < 0.1 || z < 0.1 || x > N - 0.1 || z > N - 0.1 || Math.abs(x - this.x) + Math.abs(z - this.z) > this.focus.r * 2.6 || list.some(b => b !== a && (x - b.x) * (x - b.x) + (z - b.z) * (z - b.z) < b.r * b.r - 0.01)) continue;
+        g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, size, 0, 0, ...c, 0.95, 0.5);
+      } }
+    }
+    ranges(al) {
+      if (this.ride || !this.sel.size || this.sel.size > 40) return; const { W } = G.data, s = this.sim, L = [...this.sel].map(i => s.get(i)).filter(e => e && !e.dead && e.p >= 0 && this.seen(e)), at = (e, r) => ({ x: e.unit ? e.px + (e.x - e.px) * al : e.x, z: e.unit ? e.py + (e.y - e.py) * al : e.y, r });
+      const gun = e => W[e.unit ? e.w : e.wp]; this.ring(L.filter(gun).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; this.ring([at(e, e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
+    }
+
     marks(al) { // selection rings, rally points
+      this.ranges(al);
       const g = this.fx.gnd, s = this.sim, w = this.world;
       for (const id of this.sel) {
         const e = s.get(id); if (!e || !this.seen(e)) continue; const mine = e.p === this.viewer, pal = !mine && this.viewer >= 0 && s.ally && s.ally(this.viewer, e.p), c = mine ? [0.75, 1, 0.55] : pal ? [0.45, 0.75, 1] : e.p < 0 ? [1, 0.95, 0.7] : [1, 0.35, 0.25];
@@ -217,6 +231,7 @@
       const { type, x, y, ok } = this.ghost, d = B[type], g = this.fx.gnd, w = this.world, h = w.raw(x + d.w / 2, y + d.h / 2);
       for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) g.put(x + i + 0.5, h + 0.14, y + j + 0.5, 1, 0, 6, ok ? 0.45 : 1, ok ? 1 : 0.2, ok ? 0.4 : 0.12, 0.85, 0.2);
       if (ok) this.model(type, this.base(x + d.w / 2, h + 0.06, y + d.h / 2, 0), { ta: -0.7, team: this.color(this.viewer), hit: 0.05, seed: 0 });
+      if (d.w1 || d.reach) this.ring([{ x: x + d.w / 2, z: y + d.h / 2, r: d.sight + (d.w > 1 ? 1 : 0) }], false);
       if (d.w1) { const R = G.data.W[d.w1].range; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283 + this.t * 0.1, X = x + 0.5 + Math.cos(a) * R, Z = y + 0.5 + Math.sin(a) * R; g.put(X, w.at(X, Z) + 0.1, Z, 0.3, 0, 0, 1, 1, 0.6, 0.9, 0.6); } }
     }
     muzzle(ev) {

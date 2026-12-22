@@ -44,6 +44,7 @@
         const spare = P.supply - P.drain;
         if (air && this.n('sam') < Math.min(3, d.def / 3) && s.allowed(P.id, 'sam')) this.cmd({ t: 'build', type: 'sam' });
         else if (d.tier > 1 && P.credits > 5500 && s.allowed(P.id, 'silo') && spare > 130) this.cmd({ t: 'build', type: 'silo' });
+        else if (this.n('tower') < Math.min(2, d.tier) && sec > 170 && P.credits > 700 && s.allowed(P.id, 'tower')) this.cmd({ t: 'build', type: 'tower' }); // sees trouble coming
         else if (have < Math.min(d.def, sec / (d.def > 5 ? 60 : 130)) && P.credits > 900) {
           const best = { league: 'bastion', coast: 'battery', volta: 'arc' }[P.fac], t = d.tier > 1 && s.allowed(P.id, best) && spare > 90 && s.rnd() < 0.5 ? best : s.rnd() < 0.5 ? 'bunker' : 'turret';
           if (t === 'bunker' || spare > 20) this.cmd({ t: 'build', type: t });
@@ -83,7 +84,8 @@
       for (let y = Math.max(2, (h.y | 0) - 20); y < Math.min(N - 4, h.y + 20); y++) for (let x = Math.max(2, (h.x | 0) - 20); x < Math.min(N - 4, h.x + 20); x++) {
         const cx = x + D.w / 2, cy = y + D.h / 2; let sc;
         const dh = hyp(cx - h.x, cy - h.y);
-        if (D.w1) {
+        if (D.reach) { const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = Math.abs(dh - 15) - f * 0.5; for (const b of own) if (b.type === type) sc += Math.max(0, 14 - hyp(b.x - cx, b.y - cy)); }
+        else if (D.w1) {
           const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = -f + Math.abs(dh - 8) * 0.5;
           for (const b of own) if (b.wp) { const q = hyp(b.x - cx, b.y - cy); if (q < 4.5) sc += (4.5 - q) * 3; }
         } else sc = ore ? hyp(cx - ore.x, cy - ore.y) + dh * 0.3 : dh;

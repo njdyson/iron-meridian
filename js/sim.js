@@ -621,7 +621,7 @@
       for (const b of this.blds) if (B[b.type].front && !b.dead) for (let x = 0; x < b.w; x++) for (let y = 0; y < 2; y++) if (b.cy + b.h + y < N) this.rsv[(b.cy + b.h + y) * N + b.cx + x] = 1;
     }
     canPlace(p, type, cx, cy) {
-      const d = B[type]; if (cx < 1 || cy < 1 || cx + d.w > N - 1 || cy + d.h > N - 1 || !this.nearBase(p, cx, cy, d.w, d.h)) return false; // the test that rules out most places comes first: the computer tries hundreds
+      const d = B[type]; if (cx < 1 || cy < 1 || cx + d.w > N - 1 || cy + d.h > N - 1 || !this.nearBase(p, cx, cy, d.w, d.h, d.reach || 4)) return false; // the test that rules out most places comes first: the computer tries hundreds
       const rows = d.h + (d.front ? 1 : 0), P = this.players[p];
       for (let y = 0; y < rows; y++) for (let x = 0; x < d.w; x++) {
         const i = (cy + y) * N + cx + x;
@@ -631,11 +631,11 @@
       for (const u of this.units) if (!u.fly && u.p !== p && !u.dead && u.x > cx && u.x < cx + d.w && u.y > cy && u.y < cy + d.h) return false;
       return true;
     }
-    nearBase(p, cx, cy, w, h) {
+    nearBase(p, cx, cy, w, h, far) {
       for (const b of this.blds) {
-        if (b.p !== p || b.dead || b.type === 'derrick' || b.wp) continue;
+        if (b.p !== p || b.dead || b.type === 'derrick' || b.wp || B[b.type].reach) continue;
         const gx = Math.max(b.cx - (cx + w), cx - (b.cx + b.w), 0), gy = Math.max(b.cy - (cy + h), cy - (b.cy + b.h), 0);
-        if (Math.max(gx, gy) <= 4) return true;
+        if (Math.max(gx, gy) <= far) return true;
       }
       return false;
     }
