@@ -17,7 +17,7 @@
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) { this.models[k] = G.models.make[k](); }
-      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.rub = {}; this.chunkG = this.chunk();
+      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.rub = {}; this.chunkG = this.chunk();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
@@ -167,8 +167,9 @@
       }
       if (this.t - (this.lastGc || 0) > 5) { this.lastGc = this.t; for (const k of this.anim.keys()) if (!s.ents.has(k)) this.anim.delete(k); }
       for (const q of s.shots) this.shot(q, al, dt);
+      this.obstacles(near);
       this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
-      this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts();
+      this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) this.laying();
       if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
       this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd) || this.world.fresh; this.world.fresh = false; this.r.render(this.scene, this.cam);
     }
@@ -187,6 +188,20 @@
       L.length = w;
     }
     state(id, live) { live.add(id); let a = this.anim.get(id); if (!a) this.anim.set(id, a = { walk: 0, mv: 0, a: 0, b: 0, m: 0 }); return a; }
+
+    // Wire, traps and mines. Hidden mines are only drawn for those who know of them, and wire turns to join the next piece.
+    obstacles(near) {
+      const { obs, map } = this.sim, w = this.world, o = this.o, g = this.fx.gnd; if (!obs.size) return;
+      for (const q of obs.values()) {
+        if (this.viewer >= 0 && !(q.seen >> this.viewer & 1)) continue; const X = q.i % N, Z = q.i / N | 0, x = X + 0.5, z = Z + 0.5; if (!near(x, z, 1)) continue;
+        let a = (q.i * 7 % 13) * 0.5; if (q.k === 'wire') { a = 0; for (const [d, r] of [[1, 0], [N, -Math.PI / 2], [N + 1, -Math.PI / 4], [N - 1, Math.PI / 4]]) if ([obs.get(q.i + d), obs.get(q.i - d)].some(e => e && e.k === 'wire')) { a = r; break; } }
+        const y = w.at(x, z) - (q.k === 'mine' ? 0.01 : (1 - q.hp / G.data.LAY[q.k].hp) * 0.15), k = q.k === 'wire' && a % (Math.PI / 2) ? 1.42 : 1; o.position.set(x, y, z); o.rotation.set(0, a, 0); o.scale.set(k, 1, 1); o.updateMatrix(); this.push(this.laid[q.k], o.matrix, NEUTRAL, 0, 0);
+        if (q.k === 'mine') { const c = this.color(q.p); g.put(x, y + 0.05, z, 0.75, 0, 7, c.r + 0.15, c.g + 0.15, c.b + 0.15, 0.8, 0.3); }
+      } void map;
+    }
+    laying() { // the line about to be laid
+      const g = this.fx.gnd, w = this.world, c = this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12]; for (const i of this.plot.cells) { const x = i % N + 0.5, z = (i / N | 0) + 0.5; g.put(x, w.at(x, z) + 0.1, z, 1, 0, 6, ...c, 0.85, 0.2); }
+    }
 
     marks(al) { // selection rings, rally points
       const g = this.fx.gnd, s = this.sim, w = this.world;
@@ -265,6 +280,8 @@
         }
         case 'bdie': { const team = this.color(e.p), n = e.w * e.h, rk = e.w + 'x' + e.h; this.fallen.push({ rub: this.rub[rk] || (this.rub[rk] = G.models.rubble(e.w, e.h)), x: e.x, z: e.y, w: e.w, h: e.h, team, t: 0, s: 0, life: 40 }); fx.blast(e.x, y + 0.3, e.y, 1 + n * 0.13, team); for (let i = 0; i < n; i++) { const X = e.x + (Math.random() - 0.5) * e.w, Z = e.y + (Math.random() - 0.5) * e.h; setTimeout(() => { if (this.world === w) { fx.blast(X, w.raw(X, Z) + 0.15, Z, 0.7 + Math.random() * 0.5, team); } }, 60 + i * 80 + Math.random() * 90); } for (let i = 0; i < n * 2; i++) fx.smoke(e.x + (Math.random() - 0.5) * e.w, y + 0.2, e.y + (Math.random() - 0.5) * e.h, 1, 1.1, 3.2, 0.28, 0.5); fx.mark(e.x, y + 0.03, e.y, Math.max(e.w, e.h) * 1.7, 4, 1, 120); break; }
         case 'power': if (e.k !== 'pulse') break; fx.wave(e.x, y + 0.12, e.y, e.r * 2.1, 0.7, [0.12, 0.3, 0.55]); fx.wave(e.x, y + 0.14, e.y, e.r * 1.4, 0.45, [0.2, 0.4, 0.6]); fx.glow(e.x, y, e.y, e.r * 2.6, [0.1, 0.22, 0.5], 0.5); fx.flash(e.x, y + 0.5, e.y, e.r * 0.7, [0.3, 0.55, 0.8], 0.25); for (let i = 0; i < 9; i++) { const a = i * 0.7 + Math.random() * 0.4, R = e.r * (0.55 + Math.random() * 0.4), X = e.x + Math.cos(a) * R, Z = e.y + Math.sin(a) * R; fx.bolt([e.x, y + 1.2, e.y], [X, w.at(X, Z) + 0.1, Z]); } break;
+        case 'laid': fx.smoke(e.x, y + 0.1, e.y, 3, 0.3, 0.7, 0.5, 0.3); break;
+        case 'unlaid': if (e.why === 'blow') fx.blast(e.x, y, e.y, 0.95); else if (e.k !== 'mine') { fx.sparks(e.x, y + 0.2, e.y, 6, 1.5); fx.smoke(e.x, y + 0.1, e.y, 2, 0.3, 0.7, 0.5, 0.3); } break;
         case 'sell': fx.smoke(e.x, y + 0.2, e.y, 14, 0.9, 1.3, 0.55, 0.4); break;
         case 'place': if (!e.instant) fx.wave(e.x, y + 0.1, e.y, 5, 0.5, [0.8, 0.75, 0.6]); break;
         case 'capture': case 'fixed': fx.wave(e.x, y + 0.2, e.y, 5, 0.7, [0.7, 1, 0.6]); fx.sparks(e.x, y + 0.8, e.y, 24, 2.6, [0.8, 1, 0.6]); break;

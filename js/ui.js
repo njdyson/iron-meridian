@@ -1,6 +1,6 @@
 // The page: title screen, sidebar, mouse/keyboard/touch, and the main loop.
 (function (G) {
-  const { U, B, W, X, FAC, POWERS, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS, nameOf } = G.map, LIB = G.library, { hyp } = G.simUtil, { KINDS } = G.roster;
+  const { U, B, W, X, FAC, POWERS, LAY, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS, nameOf } = G.map, LIB = G.library, { hyp } = G.simUtil, { KINDS } = G.roster;
   const $ = id => document.getElementById(id), body = document.body; let ME = 0, net = null; // which player this page is, and the link to the other machines in an online battle
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('im.' + k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('im.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del(k) { try { localStorage.removeItem('im.' + k); } catch (e) { /* ignore */ } } };
   let slow = 0, frames = 0, gfxWas = '', rose = false, wait = 900, spot3 = null, follow = true;
@@ -121,7 +121,7 @@
   function menu() {
     listMaps(); mine = swatches('col-', i => { opt.color = i; pick(); });
     $('facs').innerHTML = Object.keys(FAC).map(k => `<button id="fac-${k}" data-k="${k}">${FAC[k].name}</button>`).join(''); $('facs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.fac = b.dataset.k; pick(); });
-    $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['F', 'Support power'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+    $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['Z V M, then drag', 'Engineers: barbed wire, tank traps, mines'], ['N then click', 'Engineers: clear enemy obstacles'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['F', 'Support power'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
     $('kinds').innerHTML = Object.keys(KINDS).map(k => `<button id="kind-${k}" data-k="${k}">${KINDS[k].name}</button>`).join(''); $('kinds').querySelectorAll('button').forEach(b => b.onclick = () => setKind(b.dataset.k)); $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
     pick(); addEventListener('resize', () => { if (mode === 'menu') picture(); }); if (document.fonts) document.fonts.ready.then(picture); // names on the map wait for the font
   }
@@ -202,7 +202,9 @@
         case 'built': if (mine) drawGrid(); break;
         case 'unit': if (mine) { A.play('ready', 0.4); if (every('unit', 5000)) say('Unit ready.', { low: 1 }); } break;
         case 'place': if (mine && !e.instant) A.play('place', 0.9); break;
-        case 'deny': if (mine) { A.play('deny', 0.7); note(e.why === 'deploy' ? 'Not enough room to unpack here' : e.why === 'power' ? 'Pick a place you can see' : 'Cannot build there', 1); } break;
+        case 'deny': if (mine) { A.play('deny', 0.7); note(e.why === 'deploy' ? 'Not enough room to unpack here' : e.why === 'lay' ? 'Nothing can be laid there' : e.why === 'full' ? `You already have ${LAY[e.k].max} pieces of ${LAY[e.k].name.toLowerCase()}, the most allowed` : e.why === 'power' ? 'Pick a place you can see' : 'Cannot build there', 1); } break;
+        case 'laid': A.play('laid', 0.35 * v, pan); break;
+        case 'unlaid': if (e.why === 'blow') { A.play('boom', 0.8 * v, pan); if (mine && every('mineup', 12000)) note('One of our mines went off'); else if (v > 0 && sim.foe(ME, e.p) && every('mined', 12000)) note('Mines! Engineers can find and clear them', 1); } else if (e.k !== 'mine') A.play('hit', 0.3 * v, pan); break;
         case 'low': if (mine) { note('Low power. Build a power plant.', 1); if (every('low', 15000)) say('Low power.'); } break;
         case 'attacked': if (mine) { const base = !e.unit || e.type === 'harvester'; if (base) { alertAt = { x: e.x, y: e.y, t: performance.now() }; if (every('att', 22000)) { A.play('alert', 0.6); const h = e.type === 'harvester'; note(h ? 'Harvester under attack (Space to look)' : 'Our base is under attack (Space to look)', 1); say(h ? 'Harvester under attack.' : 'Our base is under attack.'); } } } break;
         case 'capture': if (mine) { note(`${B[e.type].name} captured`); say('Building captured.'); drawGrid(); } else if (e.old === ME) { note(`Enemy captured our ${B[e.type].name.toLowerCase()}`, 1); say('Building lost to the enemy.'); } break;
@@ -240,6 +242,7 @@
 
   // ---------- sidebar ----------
   function drawTabs() { $('tabs').innerHTML = TABS.map(t => `<button id="tab-${t[0]}" role="tab" title="${t[1]}" aria-label="${t[1]}"><svg viewBox="0 0 24 24"><path d="${t[2]}"/></svg></button>`).join(''); TABS.forEach(t => $('tab-' + t[0]).onclick = () => { tab = t[0]; G.audio.play('click', 0.5); drawGrid(); }); }
+  function rooms() { const el = $('cap'); el.hidden = tab !== 'veh'; if (el.hidden) return; const a = sim.room(ME), b = sim.room(ME, 1), t = `Vehicles ${a[0]} of ${a[1]}` + (b[1] ? `, aircraft ${b[0]} of ${b[1]}` : ''); if (el.textContent !== t) el.textContent = t; el.classList.toggle('full', a[0] >= a[1]); } // how much room is taken
   function drawGrid() {
     const g = $('grid'); g.innerHTML = itemsOf(tab).map(k => `<button class="item" id="it-${k}" data-k="${k}"><img src="${art[k] || ''}" alt=""><span class="clk"></span><span class="n"></span><em></em><b>${def(k).name}</b><span class="x" hidden title="Cancel">×</span></button>`).join('');
     TABS.forEach(t => $('tab-' + t[0]).classList.toggle('on', t[0] === tab));
@@ -250,12 +253,13 @@
   }
   function tip(k, el) {
     const d = def(k), t = $('tip'), need = d.req.filter(r => !sim.has(ME, r)).map(r => B[r].name.toLowerCase()); t.textContent = ''; const add = (tag, tx, c) => { const n = document.createElement(tag); n.textContent = tx; if (c) n.className = c; t.append(n); };
-    add('b', d.name); add('span', `$${d.cost}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); add('p', d.tip); if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
+    add('b', d.name); add('span', `$${d.cost}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); if (X[k] === undefined && U[k] && sim.needs(k)) add('span', `Takes ${sim.needs(k)} of ${sim.room(ME, d.fly)[1]} places`); add('p', d.tip); if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
   }
   function clickItem(k, n) {
     const d = def(k), P = me(); G.audio.init(); if (X[k]) { if (P.q.up) { G.audio.play('deny', 0.6); note(`Still researching ${X[P.q.up.type].name.toLowerCase()}`, 1); return; } cmd({ t: 'build', type: k }); G.audio.play('click'); say('Researching.', { low: 1 }); return; }
     if (B[k]) { const q = P.q[d.q]; if (q && q.type === k) { if (q.ready) { act = { t: 'place', type: k }; G.audio.play('click'); } return; } if (q) { G.audio.play('deny', 0.6); note(`Still busy with ${B[q.type].name.toLowerCase()}`, 1); return; } }
     if (!sim.allowed(ME, k)) { G.audio.play('deny', 0.6); const need = d.req.filter(r => !sim.has(ME, r)).map(r => B[r].name.toLowerCase()); if (need.length) note(`${d.name} needs ${need.join(' and ')}`, 1); return; }
+    if (U[k] && !sim.fits(ME, k) && every('room', 3000)) note(d.fly ? 'No room for more aircraft. It will wait for a place at an airfield.' : `No room for more vehicles. Build a vehicle depot${sim.count(ME, 'depot') >= B.depot.max ? ' is no longer possible, so it waits until you lose one' : ' to make some'}.`, 1);
     G.audio.play('click'); for (let i = 0; i < (U[k] ? n : 1); i++) cmd({ t: 'build', type: k }); if (every('bld', 1500)) say(B[k] ? 'Building.' : 'Training.', { low: 1 });
   }
   function cancelItem(k) { if (act && act.type === k) act = null; cmd({ t: 'cancel', type: k }); G.audio.play('click', 0.6); }
@@ -264,7 +268,7 @@
     for (const el of $('grid').children) {
       const k = el.dataset.k, d = def(k), q = P.q[d.q]; let it = null, n = 0; if (!U[k]) { if (q && q.type === k) it = q; } else { n = q.filter(i => i.type === k).length; if (q[0] && q[0].type === k) it = q[0]; }
       const ok = sim.allowed(ME, k), other = !U[k] && q && q.type !== k; el.classList.toggle('no', !it && !n && (!ok || !!other)); el.classList.toggle('busy', !!it); el.classList.toggle('ready', !!(it && it.ready));
-      const [, clk, nn, em, , x] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : ''; x.hidden = !it && !n;
+      const [, clk, nn, em, , x] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.full ? 'No room' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : ''; x.hidden = !it && !n;
       if (it && it.wait && every('funds', 25000)) { say('Insufficient funds.'); note('Insufficient funds', 1); }
     }
     for (const t of TABS) { const has = t[0] === 'veh' ? P.q.veh.length + P.q.air.length : t[0] === 'inf' ? P.q.inf.length : P.q[t[0]] && P.q[t[0]].ready; $('tab-' + t[0]).classList.toggle('hot', !!has && t[0] !== tab); }
@@ -273,7 +277,7 @@
   function sidebar() {
     const P = me(); shownCash = Math.abs(P.credits - shownCash) < 12 ? P.credits : Math.round(shownCash + (P.credits - shownCash) * 0.35); $('cash').textContent = shownCash.toLocaleString();
     const w = $('pow'), r = P.supply ? P.drain / P.supply : P.drain ? 2 : 0; w.className = r > 1 ? 'low' : r > 0.85 ? 'mid' : ''; w.firstChild.style.width = Math.min(1, r) * 100 + '%'; w.lastChild.textContent = `Power ${P.drain} of ${P.supply}` + (r > 1 ? ', low' : '');
-    items(); $('btn-fix').classList.toggle('on', !!act && act.t === 'repair'); $('btn-sell').classList.toggle('on', !!act && act.t === 'sell');
+    items(); rooms(); $('btn-fix').classList.toggle('on', !!act && act.t === 'repair'); $('btn-sell').classList.toggle('on', !!act && act.t === 'sell');
     const s = $('super'), has = sim.has(ME, 'silo'); s.hidden = !has; if (has) { const full = SUPER_TIME * TPS, go = P.sup >= full; s.className = go ? 'go' : ''; s.textContent = go ? (act && act.t === 'super' ? 'Pick a target' : 'Launch missile') : P.low ? 'Missile paused, low power' : `Missile in ${clock(full - P.sup)}`; }
     const sp = $('support'), pd = POWERS[FAC[P.fac].support], full = pd.time * TPS, rad = sim.has(ME, 'radar'); sp.hidden = !rad; if (rad) { const go = P.radar && P.pw >= full, on = act && act.t === 'power', tx = go ? (on ? 'Pick a target' : pd.name + ' ready') : P.radar ? `${pd.name} in ${clock(full - P.pw)}` : `${pd.name} paused, low power`; sp.className = go ? 'go' : ''; sp.title = pd.tip; if (sp.textContent !== tx) sp.textContent = tx; }
     minimap(); if (sel.size) infoStats();
@@ -304,15 +308,25 @@
     const el = $('info'), L = chosen(); if (!L.length) { el.hidden = true; return; } el.hidden = false; const mine = L[0].p === ME, us = L.filter(e => e.unit), c = {}; for (const e of L) c[e.type] = (c[e.type] || 0) + 1; const nm = k => (U[k] || B[k]).name;
     const title = L.length === 1 ? nm(L[0].type) : `${L.length} units`; const kinds = L.length > 1 ? Object.keys(c).map(k => `${c[k]} ${c[k] > 1 ? plural(nm(k).toLowerCase()) : nm(k).toLowerCase()}`).join(', ') : '';
     el.innerHTML = '<h3></h3><p></p><div class="row"></div>'; el.children[0].textContent = title; el.children[1].textContent = kinds; const row = el.children[2]; const btn = (t, k, f, id) => { const b = document.createElement('button'); b.textContent = t; b.id = id; if (k) { const q = document.createElement('kbd'); q.textContent = k; b.append(q); } b.onclick = () => { f(); b.blur(); }; row.append(b); };
-    if (!mine) return; if (us.length) { if (us.some(u => u.w)) btn('Attack-move', 'A', () => { act = { t: 'amove' }; }, 'c-am'); btn('Stop', 'S', stop, 'c-stop'); if (us.some(u => u.type === 'mcv')) btn('Unpack', 'D', deploy, 'c-dep'); if (touchy) btn('Deselect', '', () => { sel.clear(); info(); }, 'c-none'); }
+    if (!mine) return; if (us.length) { if (us.some(u => u.w)) btn('Attack-move', 'A', () => { act = { t: 'amove' }; }, 'c-am'); btn('Stop', 'S', stop, 'c-stop'); if (us.some(u => u.type === 'mcv')) btn('Unpack', 'D', deploy, 'c-dep'); if (us.some(u => u.type === 'engineer')) { for (const [k, key] of LAYS) btn(`${LAY[k].name} $${LAY[k].cost}`, key.toUpperCase(), () => aimLay(k), 'c-' + k); btn('Clear', 'N', () => aimLay('clear'), 'c-clear'); for (const [k] of LAYS) $('c-' + k).title = `${LAY[k].tip} Drag a line. $${LAY[k].cost} apiece`; $('c-clear').title = 'Finds and removes enemy obstacles round the place you click'; } if (touchy) btn('Deselect', '', () => { sel.clear(); info(); }, 'c-none'); }
     else { const b = L[0]; btn('Repair', '', () => cmd({ t: 'repair', id: b.id }), 'c-fix'); btn('Sell', '', () => cmd({ t: 'sell', id: b.id }), 'c-sell'); if (['barracks', 'factory', 'airpad'].includes(b.type)) btn('Make primary', '', () => { cmd({ t: 'primary', id: b.id }); note(`Primary ${B[b.type].name.toLowerCase()} set`); }, 'c-pri'); }
     infoStats();
   }
   function infoStats() {
-    const L = chosen(); if (L.length !== sel.size) { for (const i of [...sel]) if (!sim.get(i)) sel.delete(i); info(); return; } if (L.length !== 1) return; const e = L[0], p = $('info').children[1]; if (!p) return; let t = `${Math.ceil(Math.max(0, e.hp))} / ${e.max} health`; if (e.rank) t += e.rank > 1 ? ', elite' : ', veteran'; if (e.type === 'harvester' && e.p === ME) t += `, carrying $${e.cargo}`; if (e.ammo !== undefined && U[e.type] && U[e.type].ammo && e.p === ME) t += e.rearm ? ', rearming' : `, ${e.ammo} bombs left`; if (e.stun > sim.tick) t += ', frozen'; if (e.type === 'derrick') t += e.p < 0 ? '. Capture it with an engineer' : ', $10 a second'; if (!e.unit && e.p === ME && ['barracks', 'factory', 'airpad'].includes(e.type)) t += '. Right-click to set a rally point'; if (e.fix) t += ', repairing'; if (many() && e.p >= 0 && e.p !== ME) t = `${sim.ally(ME, e.p) ? 'Your ally' : 'Enemy'}, ${sim.players[e.p].name}. ` + t; p.textContent = t;
+    const L = chosen(); if (L.length !== sel.size) { for (const i of [...sel]) if (!sim.get(i)) sel.delete(i); info(); return; } if (L.length !== 1) return; const e = L[0], p = $('info').children[1]; if (!p) return; let t = `${Math.ceil(Math.max(0, e.hp))} / ${e.max} health`; if (e.rank) t += e.rank > 1 ? ', elite' : ', veteran'; if (e.type === 'harvester' && e.p === ME) t += `, carrying $${e.cargo}`; if (e.ammo !== undefined && U[e.type] && U[e.type].ammo && e.p === ME) t += e.rearm ? ', rearming' : `, ${e.ammo} bombs left`; if (e.stun > sim.tick) t += ', frozen'; if (e.drag < 1) t += ', held up'; if (e.type === 'engineer' && e.p === ME && e.ord.t === 'lay') t += e.ord.k === 'clear' ? ', clearing' : `, laying ${LAY[e.ord.k].name.toLowerCase()}, ${e.ord.todo.length} to go` + (e.ord.wait ? ', out of funds' : ''); if (e.type === 'derrick') t += e.p < 0 ? '. Capture it with an engineer' : ', $10 a second'; if (!e.unit && e.p === ME && ['barracks', 'factory', 'airpad'].includes(e.type)) t += '. Right-click to set a rally point'; if (e.fix) t += ', repairing'; if (many() && e.p >= 0 && e.p !== ME) t = `${sim.ally(ME, e.p) ? 'Your ally' : 'Enemy'}, ${sim.players[e.p].name}. ` + t; p.textContent = t;
   }
   const plural = s => /man$/.test(s) ? s.slice(0, -2) + 'en' : s + 's';
   const stop = () => { const u = army(); if (u.length) { cmd({ t: 'stop', ids: u.map(e => e.id) }); G.audio.play('order', 0.6); } }, deploy = () => { const u = army().filter(e => e.type === 'mcv'); if (u.length) cmd({ t: 'deploy', ids: u.map(e => e.id) }); };
+
+  // Engineers' work: pick what to lay, then drag a line on the ground
+  const LAYS = [['wire', 'z'], ['trap', 'v'], ['mine', 'm']], diggers = () => army().filter(u => u.type === 'engineer');
+  function aimLay(k) { if (!diggers().length) return; act = act && act.t === 'lay' && act.k === k ? null : { t: 'lay', k }; G.audio.play('click', 0.6); if (act && k !== 'clear' && every('drag', 60000)) note('Drag a line where you want it. Hold Shift to lay several.'); }
+  const run = () => { const d = mouse.drag, b = view.ground(mouse.x, mouse.y), a = d && d.b === 0 ? view.ground(d.x, d.y) : b; return a && b ? [a, b] : null; }; // the line being drawn
+  function lay(p, q, more) {
+    const a = view.ground(p.x, p.y), b = view.ground(q.x, q.y), ids = diggers().map(u => u.id), k = act.k; if (!a || !b) return; if (!ids.length) { act = null; return; }
+    if (k !== 'clear' && !sim.line(ME, k, a.x, a.y, b.x, b.y).length) { G.audio.play('deny', 0.6); if (every('cant', 1200)) note('Nothing can be laid there', 1); return; }
+    cmd(k === 'clear' ? { t: 'lay', ids, k, x: b.x, y: b.y } : { t: 'lay', ids, k, x: a.x, y: a.y, x2: b.x, y2: b.y }); view.order(b.x, b.y, 'use'); G.audio.play('order', 0.7); if (!more) act = null;
+  }
 
   // ---------- orders ----------
   function meaning(e) { // what a click on e would do with the current selection
@@ -369,13 +383,14 @@
     if (e.pointerType === 'touch') {
       const t = touches.get(e.pointerId); if (!t) return; const dx = e.clientX - t.x, dy = e.clientY - t.y; t.x = e.clientX; t.y = e.clientY; mouse.x = t.x; mouse.y = t.y; if (hyp(t.x - t.sx, t.y - t.sy) > 9) t.moved = true;
       if (touches.size === 2) { const [a, b] = [...touches.values()], d = hyp(a.x - b.x, a.y - b.y); if (pinch) view.tdist = Math.min(G.View.MAX, Math.max(G.View.MIN, view.tdist * pinch / d)); pinch = d; a.moved = b.moved = true; return; }
-      if (!t.moved) return; if (act && act.t === 'box') { mouse.drag = { x: t.sx, y: t.sy, b: 0 }; return; } if (act && act.t === 'place') return; const k = unit(); view.pan(-dx * k, -dy * k / Math.sin(view.pitch)); return;
+      if (!t.moved) return; if (act && (act.t === 'box' || (act.t === 'lay' && act.k !== 'clear'))) { mouse.drag = { x: t.sx, y: t.sy, b: 0 }; return; } if (act && act.t === 'place') return; const k = unit(); view.pan(-dx * k, -dy * k / Math.sin(view.pitch)); return;
     }
     if (mouse.drag && mouse.drag.b === 1) { const k = unit(); view.pan((mouse.drag.x - e.clientX) * k, (mouse.drag.y - e.clientY) * k / Math.sin(view.pitch)); mouse.drag.x = e.clientX; mouse.drag.y = e.clientY; }
   });
   cv.addEventListener('pointerup', e => {
-    if (e.pointerType === 'touch') { const t = touches.get(e.pointerId); touches.delete(e.pointerId); if (!t || !live()) return; if (act && act.t === 'box') { if (mouse.drag) boxSelect(mouse.drag, t); mouse.drag = null; act = null; return; } if (act && act.t === 'place') { leftClick(t.x, t.y); return; } if (!t.moved) tap(t.x, t.y); return; }
+    if (e.pointerType === 'touch') { const t = touches.get(e.pointerId); touches.delete(e.pointerId); if (!t || !live()) return; if (act && act.t === 'lay') { mouse.drag = null; if (!t.moved || act.k !== 'clear') lay({ x: t.sx, y: t.sy }, t); return; } if (act && act.t === 'box') { if (mouse.drag) boxSelect(mouse.drag, t); mouse.drag = null; act = null; return; } if (act && act.t === 'place') { leftClick(t.x, t.y); return; } if (!t.moved) tap(t.x, t.y); return; }
     const d = mouse.drag; mouse.drag = null; if (!d || !live()) return; const moved = hyp(e.clientX - d.x, e.clientY - d.y) > 6;
+    if (d.b === 0 && act && act.t === 'lay') { lay(d, { x: e.clientX, y: e.clientY }, e.shiftKey); return; }
     if (d.b === 0) { if (moved && !act) boxSelect(d, { x: e.clientX, y: e.clientY }, e.shiftKey); else { const n = performance.now(); leftClick(e.clientX, e.clientY, e.shiftKey, n - lastTap < 320); lastTap = n; } } else if (d.b === 2) rightClick(e.clientX, e.clientY);
   });
   cv.addEventListener('pointercancel', e => { touches.delete(e.pointerId); mouse.drag = null; });
@@ -387,7 +402,7 @@
     if (k === 'escape') { e.preventDefault(); if ($('pause').open) unpause(); else if (act) act = null; else if (sel.size) { sel.clear(); info(); } else pause(); return; } if ($('pause').open || e.repeat) return;
     const d = /^Digit([1-9])$/.exec(code); if (d) { const n = d[1]; if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { groups[n] = army().map(u => u.id); note(`Group ${n} set`); e.preventDefault(); } else if (groups[n]) { const L = groups[n].map(i => sim.get(i)).filter(Boolean); if (!L.length) return; const same = L.every(u => sel.has(u.id)) && sel.size === L.length; choose(L); if (same) view.look(L.reduce((a, u) => a + u.x, 0) / L.length, L.reduce((a, u) => a + u.y, 0) / L.length); } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const f = { a: () => { if (army().some(u => u.w)) act = { t: 'amove' }; }, s: stop, d: deploy, f: aimSupport, r: () => toggle('repair'), x: () => toggle('sell'), q: () => { tab = 'bld'; drawGrid(); }, w: () => { tab = 'def'; drawGrid(); }, e: () => { tab = 'inf'; drawGrid(); }, t: () => { tab = 'veh'; drawGrid(); }, h: () => { const b = sim.blds.find(q => q.p === ME && q.type === 'hq') || sim.blds.find(q => q.p === ME); if (b) view.look(b.x, b.y); }, ' ': () => { if (alertAt) view.look(alertAt.x, alertAt.y); }, p: pause }[k]; if (f) { f(); e.preventDefault(); }
+    const f = { a: () => { if (army().some(u => u.w)) act = { t: 'amove' }; }, s: stop, d: deploy, z: () => aimLay('wire'), v: () => aimLay('trap'), m: () => aimLay('mine'), n: () => aimLay('clear'), f: aimSupport, r: () => toggle('repair'), x: () => toggle('sell'), q: () => { tab = 'bld'; drawGrid(); }, w: () => { tab = 'def'; drawGrid(); }, e: () => { tab = 'inf'; drawGrid(); }, t: () => { tab = 'veh'; drawGrid(); }, h: () => { const b = sim.blds.find(q => q.p === ME && q.type === 'hq') || sim.blds.find(q => q.p === ME); if (b) view.look(b.x, b.y); }, ' ': () => { if (alertAt) view.look(alertAt.x, alertAt.y); }, p: pause }[k]; if (f) { f(); e.preventDefault(); }
   });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
@@ -417,7 +432,7 @@
   const CUR = { attack: cur(two('M16 3v8M16 21v8M3 16h8M21 16h8M16 7a9 9 0 100 18 9 9 0 000-18', '#ff5a40'), 16, 16, 'crosshair'), move: cur(two('M9 6l7 6 7-6M9 26l7-6 7 6', '#a8ee6a'), 16, 16, 'pointer'), enter: cur(two('M16 4v15M10 13l6 6 6-6M5 20v7h22v-7', '#f8cd5a'), 16, 19, 'pointer'), pick: 'pointer', no: 'not-allowed', sell: cur(two('M20 9c-2-3-9-3-9 1s10 3 10 8-8 5-11 1M16 4v24', '#f8cd5a'), 16, 16, 'pointer'), repair: cur(two('M6 26l11-11M15 9a6 6 0 018-4l-4 4 1 4 4 1 4-4a6 6 0 01-8 8', '#9fd0ff'), 6, 26, 'pointer') };
   function cursor() {
     if (!live() || touchy) return; let c = 'default'; const e = view.pick(mouse.x, mouse.y); hover = e ? e.id : null;
-    if (act) { c = act.t === 'place' ? 'default' : act.t === 'super' || act.t === 'amove' || act.t === 'power' ? CUR.attack : e && !e.unit && e.p === ME ? CUR[act.t] : CUR.no; } else { const m = meaning(e); if (e && e.p === ME && (!m || m === 'move')) c = CUR.pick; else if (m) c = m === 'attack' ? CUR.attack : m === 'move' ? CUR.move : CUR.enter; else if (e) c = CUR.pick; } if (cv.style.cursor !== c) cv.style.cursor = c;
+    if (act) { c = act.t === 'place' ? 'default' : act.t === 'lay' ? 'crosshair' : act.t === 'super' || act.t === 'amove' || act.t === 'power' ? CUR.attack : e && !e.unit && e.p === ME ? CUR[act.t] : CUR.no; } else { const m = meaning(e); if (e && e.p === ME && (!m || m === 'move')) c = CUR.pick; else if (m) c = m === 'attack' ? CUR.attack : m === 'move' ? CUR.move : CUR.enter; else if (e) c = CUR.pick; } if (cv.style.cursor !== c) cv.style.cursor = c;
   }
 
   // ---------- frame ----------
@@ -445,7 +460,7 @@
         if (net.lead(sim) > 60) catchUp(30); $('load').hidden = net.lead(sim) <= 60; if (!$('load').hidden) { acc = 0; $('load').querySelector('i').style.width = sim.tick / (net.have * G.net.TURN) * 100 + '%'; return; }
         acc += raw * net.pace(sim); let n = 0; while (acc >= 1 / TPS && n++ < 8) { if (!net.step(sim)) { acc = 1 / TPS; break; } acc -= 1 / TPS; events(); } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play') scroll(raw);
       } else if (!paused) { acc += raw * opt.speed; let n = 0; while (acc >= 1 / TPS && n++ < 8) { sim.step(); acc -= 1 / TPS; events(); if (mode !== 'play' && mode !== 'done') break; } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play') scroll(raw); }
-      view.ghost = null; view.aim = null; if (act && mode === 'play') { const g = mouse.x < innerWidth - side() || touchy ? view.ground(mouse.x, mouse.y) : null; if (g && act.t === 'place') { if (!me().q[B[act.type].q] || me().q[B[act.type].q].type !== act.type) act = null; else { const s = spot(act.type, g); view.ghost = { type: act.type, x: s.x, y: s.y, ok: sim.canPlace(ME, act.type, s.x, s.y) }; } } if (g && act && act.t === 'super') view.aim = g; if (g && act && act.t === 'power') view.aim = { x: g.x, y: g.y, r: POWERS[FAC[me().fac].support].r || 2 }; }
+      view.ghost = view.aim = view.plot = null; if (act && act.t === 'lay' && mode === 'play') { if (!diggers().length) act = null; else { const r = (mouse.x < innerWidth - side() || touchy) && run(); if (r && act.k === 'clear') view.aim = { x: r[1].x, y: r[1].y, r: 4 }; else if (r) { const L = sim.line(ME, act.k, r[0].x, r[0].y, r[1].x, r[1].y); view.plot = L.length ? { cells: L, ok: 1 } : { cells: [(r[1].y | 0) * N + (r[1].x | 0)], ok: 0 }; } } } if (act && mode === 'play') { const g = mouse.x < innerWidth - side() || touchy ? view.ground(mouse.x, mouse.y) : null; if (g && act.t === 'place') { if (!me().q[B[act.type].q] || me().q[B[act.type].q].type !== act.type) act = null; else { const s = spot(act.type, g); view.ghost = { type: act.type, x: s.x, y: s.y, ok: sim.canPlace(ME, act.type, s.x, s.y) }; } } if (g && act && act.t === 'super') view.aim = g; if (g && act && act.t === 'power') view.aim = { x: g.x, y: g.y, r: POWERS[FAC[me().fac].support].r || 2 }; }
     }
     view.draw(al, paused ? 0 : raw);
     if (mode !== 'watch') { overlay(); if ((uiT += raw) > 0.1) { uiT = 0; sidebar(); cursor(); } if (now - lastSave > 10000) { lastSave = now; save(); } }

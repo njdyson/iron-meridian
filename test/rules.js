@@ -21,7 +21,7 @@ for (const f in FAC) { const s = mk(f), L = ['power', 'barracks', 'refinery', 'f
 }
 { // bombers, medics, research
   const s = mk('coast'); site(s, 0, 'power'); const pad = site(s, 0, 'airpad'); const b = s.addUnit('bomber', 0, pad.x, pad.y, 0), foe = site(s, 1, 'refinery'); foe.seen = 3; s.issue(0, { t: 'attack', ids: [b.id], id: foe.id }); let out = 0, back = 0; for (let i = 0; i < 2400; i++) { s.step(); if (b.rearm) out = 1; if (out && b.ammo === U.bomber.ammo) back = 1; } ok(`a Kestrel bombs (${Math.round(foe.max - foe.hp)} damage), runs out and rearms`, foe.hp < foe.max && out && back);
-  const m = mk(), [x, y] = xy(near(m, 0, 7)), r = m.addUnit('rifle', 0, x, y, 0), a = m.addUnit('medic', 0, x + 1, y, 0); r.hp = 20; run(m, 200); ok(`a medic heals (20 to ${Math.round(r.hp)})`, r.hp > 60 && a.hp === a.max);
-  const t = mk(); site(t, 0, 'power'); site(t, 0, 'refinery'); site(t, 0, 'factory'); site(t, 0, 'radar'); site(t, 0, 'armoury'); run(t, 3); t.issue(0, { t: 'build', type: 'guns' }); const ev = run(t, 1300); ok('research finishes and counts', t.players[0].dmg === 1.15 && ev.some(e => e.t === 'tech') && !t.allowed(0, 'guns'));
+  const m = mk(), [x, y] = xy(near(m, 0, 7)), r = m.addUnit('rifle', 0, x, y, 0), a = m.addUnit('medic', 0, x + 1, y, 0); r.hp = 20; run(m, 440); ok(`a medic heals (20 to ${Math.round(r.hp)})`, r.hp > 60 && a.hp === a.max);
+  const t = mk(); site(t, 0, 'power'); site(t, 0, 'refinery'); site(t, 0, 'factory'); site(t, 0, 'radar'); site(t, 0, 'armoury'); run(t, 3); t.issue(0, { t: 'build', type: 'guns' }); const ev = run(t, 40 * TPS * 2 + 100); ok('research finishes and counts', t.players[0].dmg === 1.15 && ev.some(e => e.t === 'tech') && !t.allowed(0, 'guns'));
 }
 process.exitCode = bad ? 1 : 0; console.log(bad ? bad + ' problems' : 'all good');
