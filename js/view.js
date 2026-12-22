@@ -72,11 +72,13 @@
     }
     project(x, y, z) { const v = this.pv || (this.pv = new V3()); v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 }; }
     seen(e) { if (this.viewer < 0) return true; const P = this.sim.players[this.viewer]; if (e.p === this.viewer) return true; return e.unit ? P.vis[(e.y | 0) * N + (e.x | 0)] === 1 : (e.seen >> this.viewer & 1) === 1; }
-    alt(u) { return u.fly ? 2.3 * Math.min(1, (this.sim.tick - u.born) / 40) : u.land > this.sim.tick ? (u.land - this.sim.tick) * 0.13 : 0; } // paratroops float down
+    // The side and kind a unit appears as. An enemy spy passes for one of the viewer's own riflemen.
+    hid(u) { return this.viewer >= 0 && u.type === 'spy' && this.sim.hid(this.viewer, u); }
+    alt(u) { const D = U[u.type]; return D.jet || D.lands ? (D.jet ? 2.9 : 2.2) * u.alt : u.fly ? 2.3 * Math.min(1, (this.sim.tick - u.born) / 40) : u.land > this.sim.tick ? (u.land - this.sim.tick) * 0.13 : 0; } // paratroops float down
     floor(u, x, z) { const h = this.world.at(x, z); return u.hov ? Math.max(-0.34, h) + 0.1 : h; } // hover units ride on the water
     pick(px, py) {
       const s = this.sim; let best = null, bd = 1e9; const f = this.h / (2 * Math.tan(this.cam.fov * Math.PI / 360)) / this.dist;
-      for (const u of s.units) { if (u.dead || !this.seen(u)) continue; const p = this.project(u.x, this.floor(u, u.x, u.y) + this.alt(u) + (u.armor === 'inf' ? 0.3 : 0.25), u.y), d = hyp(p.x - px, p.y - py), R = Math.max(12, (u.r + 0.22) * f); if (d < R && d < bd) { bd = d; best = u; } }
+      for (const u of s.units) { if (u.dead || !this.seen(u) || this.hid(u)) continue; const p = this.project(u.x, this.floor(u, u.x, u.y) + this.alt(u) + (u.armor === 'inf' ? 0.3 : 0.25), u.y), d = hyp(p.x - px, p.y - py), R = Math.max(12, (u.r + 0.22) * f); if (d < R && d < bd) { bd = d; best = u; } }
       if (best) return best;
       const g = this.ground(px, py); if (!g) return null;
       for (const b of s.blds) { // the footprint, or the body standing above it
@@ -106,6 +108,7 @@
       const o = this.o, t = this.t;
       const alt = this.near ? this.hi : this.far ? this.lo : null; if (alt && !alt[type]) this.want = [alt, type]; // made one a frame, the first time each is needed
       for (const p of (alt && alt[type] || this.models[type]).parts) {
+        if (p.gear && !s.off) continue; // wheels, folded away in the air
         let x = p.x || 0, y = p.y || 0, z = p.z || 0; o.rotation.set(0, 0, p.rz || 0); o.scale.setScalar(1);
         if (p.turret) { const a = -(s.ta || 0), rc = p.recoil ? (s.recoil || 0) * p.recoil : 0, ox = x - rc; if (p.recoil !== undefined) { x = Math.cos(a) * ox; z = -Math.sin(a) * ox; } o.rotation.y = a; }
         else if (p.recoil) { x -= Math.cos(p.rz) * s.recoil * p.recoil; y -= Math.sin(p.rz) * s.recoil * p.recoil; }
@@ -150,15 +153,15 @@
         if (b.fix && Math.random() < dt * 8) fx.sparks(b.x + (Math.random() - 0.5) * b.w * 0.7, h + top * 0.5, b.y + (Math.random() - 0.5) * b.h * 0.7, 3, 1.2, [0.7, 0.85, 1]);
       }
       for (const u of s.units) {
-        if (u.dead || !this.seen(u)) continue; const x = lerp(u.px, u.x), z = lerp(u.py, u.y); if (!near(x, z, 2) || (this.ride && this.crowds(u, x, z))) continue; this.busy++;
-        const an = this.state(u.id, live), a = u.pa + wrap(u.a - u.pa) * al, ta = u.pt + wrap(u.ta - u.pt) * al, alt = this.alt(u), y = this.floor(u, x, z) + alt + (u.fly ? Math.sin(this.t * 1.8 + u.id) * 0.07 : 0);
+        if (u.dead || !this.seen(u)) continue; const mask = this.hid(u), type = mask ? 'rifle' : u.type, D = U[type], x = lerp(u.px, u.x), z = lerp(u.py, u.y); if (!near(x, z, 2) || (this.ride && this.crowds(u, x, z))) continue; this.busy++;
+        const an = this.state(u.id, live), a = u.pa + wrap(u.a - u.pa) * al, ta = u.pt + wrap(u.ta - u.pt) * al, alt = this.alt(u), rise = an.alt === undefined || Math.abs(an.alt - alt) > 1 ? alt : an.alt + (alt - an.alt) * Math.min(1, dt * 14), y = (u.home && u.low ? w.raw(x, z) + 0.1 : this.floor(u, x, z)) + rise + (u.fly && !u.low && !D.jet ? Math.sin(this.t * 1.8 + u.id) * 0.07 : 0); an.alt = rise;
         const mv = Math.min(1, u.sp / 0.05), d = hyp(x - (an.x === undefined ? x : an.x), z - (an.z === undefined ? z : an.z)); an.x = x; an.z = z; if (d < 1) an.walk += d * (u.armor === 'inf' ? 9 : 5); an.mv += (mv - an.mv) * Math.min(1, dt * 12);
         if (u.hs === 'dig') { an.walk += dt * 9; if (Math.random() < dt * 14) fx.add({ x: x + Math.cos(a) * 0.8, y: y + 0.15, z: z + Math.sin(a) * 0.8, vx: (Math.random() - 0.5) * 1.2, vy: 1.6, vz: (Math.random() - 0.5) * 1.2, k: 0, c: [1, 0.75, 0.25], s0: 0.13, s1: 0.05, life: 0.45, al: 0.9, g: 6 }); }
-        const inf = u.armor === 'inf', since = s.tick + al - (u.shot || -99), md = this.models[u.type]; if (inf) { const k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = (an.kn || 0) + ((md.kneel && since < 50 && u.sp < 0.01 ? 1 : 0) - (an.kn || 0)) * k; }
-        const bs = this.base(x, y, z, a, !u.fly && !inf && !(u.hov && w.map.type[(z | 0) * N + (x | 0)]), inf ? this.big : 1); if (u.fly) { const lean = Math.min(1, u.sp / 0.2) * 0.2; an.lean = (an.lean || 0) + (lean - (an.lean || 0)) * Math.min(1, dt * 4); bs.multiply(this.M2.makeRotationZ(-an.lean)); }
+        const inf = u.armor === 'inf', since = s.tick + al - (u.shot || -99), md = this.models[type]; if (inf) { const k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = (an.kn || 0) + ((md.kneel && since < 50 && u.sp < 0.01 ? 1 : 0) - (an.kn || 0)) * k; }
+        const bs = this.base(x, y, z, a, !u.fly && !inf && !(u.hov && w.map.type[(z | 0) * N + (x | 0)]), inf ? this.big : 1); if (D.jet) this.bank(u, an, a, bs, dt, x, y, z); else if (u.fly) { const lean = Math.min(1, u.sp / 0.2) * 0.2; an.lean = (an.lean || 0) + (lean - (an.lean || 0)) * Math.min(1, dt * 4); bs.multiply(this.M2.makeRotationZ(-an.lean)); }
         if (u.land > s.tick) { const o = this.o; o.position.set(x, y + 0.35, z); o.rotation.set(Math.sin(this.t * 1.6 + u.id) * 0.12, u.id, Math.cos(this.t * 1.3 + u.id) * 0.12); o.scale.setScalar(1.25); o.updateMatrix(); this.push(this.chuteG, o.matrix, this.color(u.p), 0, 0); }
         if (u.stun > s.tick && Math.random() < dt * 9) { const r = () => (Math.random() - 0.5) * u.r * 2, p = [x + r(), y + 0.15, z + r()], q = [x + r(), y + 0.45 + Math.random() * 0.2, z + r()]; fx.line({ a: p, b: q, w: 0.04, c: [0.45, 0.75, 1], life: 0.15, al: 1 }); fx.sparks(q[0], q[1], q[2], 2, 1, [0.6, 0.85, 1]); }
-        this.model(u.type, bs, { ta: ta - a, team: this.color(u.p), recoil: Math.max(0, 1 - (s.tick + al - (u.shot || -99)) / 7), walk: an.walk, move: an.mv, aim: an.aim, kneel: an.kn, load: u.cargo / G.data.LOAD, seed: u.id, hit: Math.max(0, 0.3 - (s.tick + al - u.hit) * 0.07) * (inf ? 0.4 : 0.55), dmg: u.armor !== 'inf' && u.hp < u.max * 0.6 ? 0.6 - u.hp / u.max * 0.6 : 0 });
+        this.model(type, bs, { ta: ta - a, off: u.low, team: this.color(mask ? this.viewer : u.p), recoil: Math.max(0, 1 - (s.tick + al - (u.shot || -99)) / 7), walk: an.walk, move: an.mv, aim: an.aim, kneel: an.kn, load: u.cargo / G.data.LOAD, seed: u.id, hit: Math.max(0, 0.3 - (s.tick + al - u.hit) * 0.07) * (inf ? 0.4 : 0.55), dmg: u.armor !== 'inf' && u.hp < u.max * 0.6 ? 0.6 - u.hp / u.max * 0.6 : 0 });
         an.a += dt; an.b += d;
         if (!u.fly && u.armor !== 'inf') {
           if (an.b > 0.42) { an.b = 0; if (w.map.type[(z | 0) * N + (x | 0)] === 0) { fx.mark(x - Math.cos(a) * 0.3, w.raw(x, z) + 0.02, z - Math.sin(a) * 0.3, (u.r + 0.12) * 1.3, 5, 0.42, 14, a + Math.PI / 2); if (Math.random() < 0.6) fx.add({ x: x - Math.cos(a) * 0.5, y: y + 0.08, z: z - Math.sin(a) * 0.5, vx: 0, vy: 0.25, vz: 0, k: 1, c: this.dust || (this.dust = [0.6, 0.52, 0.4]), s0: 0.25, s1: 0.75, life: 0.8, al: 0.28, vr: 0.4 }); } }
@@ -172,6 +175,11 @@
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) this.laying(this.plot.cells, this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12], 0.85); if (this.todo && this.todo.length) this.laying(this.todo, [0.95, 0.85, 0.45], 0.4);
       if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
       this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd) || this.world.fresh; this.world.fresh = false; this.r.render(this.scene, this.cam);
+    }
+    // Jets roll into their turns, lift their nose as they climb, and leave a hot glow behind them.
+    bank(u, an, a, M, dt, x, y, z) {
+      const k = Math.min(1, dt * 5), turn = dt > 0 ? wrap(a - (an.wasA === undefined ? a : an.wasA)) / dt : 0; if (dt > 0) an.wasA = a; an.roll = (an.roll || 0) + ((u.low ? 0 : Math.max(-1, Math.min(1, turn * 0.6))) - (an.roll || 0)) * k; const up = u.fs === 'roll' && u.alt > 0 && u.alt < 1 ? 0.28 : 0; an.lean = (an.lean || 0) + (up - (an.lean || 0)) * k;
+      M.multiply(this.M2.makeRotationZ(an.lean)).multiply(this.M2.makeRotationX(an.roll)); if (dt > 0 && u.v > 1 && u.fs !== 'final' && u.fs !== 'in') { this.fx.flash(x - Math.cos(a) * 0.8, y + 0.18, z - Math.sin(a) * 0.8, u.fs === 'roll' ? 0.7 : 0.45, [1, 0.6, 0.3], 0.07); if (!u.low && Math.random() < dt * 22) this.fx.smoke(x - Math.cos(a) * 0.9, y + 0.18, z - Math.sin(a) * 0.9, 1, 0.13, 0.6, 0.6, 0); }
     }
     // Fallen soldiers and burnt-out vehicles stay for a while, then sink. They are only pictures: the battle knows nothing of them.
     remains(dt, near) {
@@ -299,6 +307,8 @@
         case 'unlaid': if (e.why === 'blow') fx.blast(e.x, y, e.y, 0.95); else if (e.k !== 'mine') { fx.sparks(e.x, y + 0.2, e.y, 6, 1.5); fx.smoke(e.x, y + 0.1, e.y, 2, 0.3, 0.7, 0.5, 0.3); } break;
         case 'sell': fx.smoke(e.x, y + 0.2, e.y, 14, 0.9, 1.3, 0.55, 0.4); break;
         case 'place': if (!e.instant) fx.wave(e.x, y + 0.1, e.y, 5, 0.5, [0.8, 0.75, 0.6]); break;
+        case 'spied': fx.wave(e.x, y + 0.2, e.y, 6, 0.8, [1, 0.85, 0.4]); fx.sparks(e.x, y + 0.8, e.y, 20, 2.2, [1, 0.9, 0.5]); break;
+        case 'spotted': fx.wave(e.x, y + 0.1, e.y, 1.8, 0.5, [1, 0.4, 0.25]); break;
         case 'capture': case 'fixed': fx.wave(e.x, y + 0.2, e.y, 5, 0.7, [0.7, 1, 0.6]); fx.sparks(e.x, y + 0.8, e.y, 24, 2.6, [0.8, 1, 0.6]); break;
         case 'rank': fx.wave(e.x, y + 0.1, e.y, 2, 0.6, [1, 0.9, 0.4]); fx.sparks(e.x, y + 0.6, e.y, 14, 1.8, [1, 0.85, 0.35]); break;
         case 'launch': fx.smoke(e.x, y + 0.3, e.y, 24, 1.1, 2.6, 0.65, 0.3); fx.shake = Math.max(fx.shake, 0.25); break;
