@@ -8,7 +8,7 @@
   };
 
   // uniforms shared by every material in the scene
-  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uDet: { value: null }, uBmp: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
+  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
   const FOG = `uniform sampler2D uFog; uniform float uFogOn; float shroud(vec2 p){ float f=texture2D(uFog,p/${N}.0).r; return mix(1.0, f, uFogOn); }
     vec3 grade(vec3 c){ float l=dot(c,vec3(0.3,0.59,0.11)); c=mix(vec3(l),c,0.86); return c*mix(vec3(0.9,0.94,1.0),vec3(1.05,1.0,0.93),smoothstep(0.02,0.5,l)); }`;
 
@@ -31,6 +31,12 @@
     const n = t.image.width, s = t.image.data, d = new Uint8Array(n * n * 4), q = (x, y, k) => s[((y & n - 1) * n + (x & n - 1)) * 4 + k];
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let k = 0; k < 2; k++) { const i = (y * n + x) * 4 + k * 2, c = k ? 0 : 1; d[i] = 128 + (q(x + 1, y, c) - q(x - 1, y, c)) / 2; d[i + 1] = 128 + (q(x, y + 1, c) - q(x, y - 1, c)) / 2; }
     const b = new THREE.DataTexture(d, n, n); b.wrapS = b.wrapT = THREE.RepeatWrapping; b.magFilter = THREE.LinearFilter; b.minFilter = THREE.LinearMipmapLinearFilter; b.generateMipmaps = true; b.needsUpdate = true; return b;
+  }
+
+  function fine(t) { // the smallest grain, already lit from the side the sun is on; 0.5 changes nothing
+    const n = t.image.width, s = t.image.data, d = new Uint8Array(n * n), q = (x, y) => s[((y & n - 1) * n + (x & n - 1)) * 4], u = U.uSun.value;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) d[y * n + x] = Math.min(255, Math.max(0, 128 + (q(x, y) - 128) * 0.42 - ((q(x + 1, y) - q(x - 1, y)) * u.x + (q(x, y + 1) - q(x, y - 1)) * u.z) * 0.6));
+    const f = new THREE.DataTexture(d, n, n, THREE.RedFormat); f.wrapS = f.wrapT = THREE.RepeatWrapping; f.magFilter = THREE.LinearFilter; f.minFilter = THREE.LinearMipmapLinearFilter; f.generateMipmaps = true; f.unpackAlignment = 1; f.needsUpdate = true; return f;
   }
 
   // Shadow edges from four reads blended by position, where three.js uses seventeen. The shadow map is sharp enough not to need more.
@@ -81,13 +87,13 @@
   }
 
   class World {
-    constructor(scene, sim, quality) {
+    constructor(scene, sim, quality, renderer) {
       this.scene = scene; this.map = sim.map; this.sim = sim; this.root = new THREE.Group(); scene.add(this.root);
       const th = this.th = THEMES[sim.map.theme]; U.uMud.value.set(th.dirt); this.props = []; this.px = 1e9;
-      if (!U.uDet.value) { U.uDet.value = detail(); U.uBmp.value = slopes(U.uDet.value); }
+      if (!U.uDet.value) { U.uDet.value = detail(); U.uBmp.value = slopes(U.uDet.value); U.uFine.value = fine(U.uDet.value); }
       this.fog = new Float32Array(N * N); this.fogTex = new THREE.DataTexture(new Uint8Array(N * N), N, N, THREE.RedFormat);
       this.fogTex.magFilter = this.fogTex.minFilter = THREE.LinearFilter; this.fogTex.unpackAlignment = 1; this.fogTex.needsUpdate = true; U.uFog.value = this.fogTex;
-      this.heights(); this.ground(th); this.water(th); this.scenery(th); this.oreMesh(th); this.light(th, quality);
+      this.heights(); this.ground(th, renderer); this.water(th); this.scenery(th); this.oreMesh(th); this.light(th, quality);
     }
 
     heights() {
@@ -109,7 +115,8 @@
     }
     at(x, y) { for (const b of this.map.bridges) { const [a, c] = this.onBridge(b, x, y); if (Math.abs(a) < b.len / 2 && Math.abs(c) < b.w / 2) return 0.07; } return this.raw(x, y); }
 
-    ground(th) {
+    ground(th, r) {
+      const small = matchMedia('(pointer: coarse)').matches; // phones have less memory to spare
       const g = new THREE.PlaneGeometry(N, N, HN - 1, HN - 1); g.rotateX(-Math.PI / 2); g.translate(N / 2, 0, N / 2);
       const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, this.h[Math.round(p.getZ(i) * S) * HN + Math.round(p.getX(i) * S)]);
       g.computeVertexNormals();
@@ -125,14 +132,13 @@
       const tex = (a, f) => { const t = new THREE.DataTexture(a, n, n, f); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
       const splat = { value: tex(d, THREE.RGBAFormat) }; this.wh = { value: tex(wh, THREE.RedFormat) };
       const col = k => ({ value: new THREE.Color(th[k]) });
-      const mat = new THREE.MeshLambertMaterial();
-      mat.onBeforeCompile = s => {
-        Object.assign(s.uniforms, U, { uSplat: splat, gA: col('gA'), gB: col('gB'), cD: col('dirt'), cS: col('sand'), cR: col('rock'), cT: col('top') });
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed; vWn=normal;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vWp; varying vec3 vWn; uniform sampler2D uDet, uBmp, uSplat; uniform vec3 gA,gB,cD,cS,cR,cT; ${FOG}
-          vec2 bump; float ht;`)
-          .replace('#include <color_fragment>', `
+      // The colour of the ground, bumps included, never changes during a battle. So the costly mixing is done once here, into one picture of the whole map.
+      const size = Math.min(small ? 2048 : 4096, r.capabilities.maxTextureSize), rt = this.gnd = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      const paint = new THREE.ShaderMaterial({
+        depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: Object.assign({ uSplat: splat, gA: col('gA'), gB: col('gB'), cD: col('dirt'), cS: col('sand'), cR: col('rock'), cT: col('top') }, U),
+        vertexShader: `varying vec3 vWp, vWn; void main(){ vWp=position; vWn=normal; gl_Position=vec4(position.xz/${N}.0*2.0-1.0,0.0,1.0); }`,
+        fragmentShader: `varying vec3 vWp, vWn; uniform sampler2D uDet, uBmp, uSplat; uniform vec3 gA,gB,cD,cS,cR,cT,uSun;
+          void main(){
           vec2 p=vWp.xz; vec4 sp=texture2D(uSplat,p/${N}.0); vec4 a=texture2D(uDet,p*0.27), b=texture2D(uDet,p*0.071+0.3), c=texture2D(uDet,p*1.1);
           vec3 wn=normalize(vWn);
           vec3 grass=mix(gA,gB,smoothstep(0.28,0.72,b.a*0.55+sp.a*0.5))*(0.4+0.66*a.r+0.5*c.r); grass=mix(grass,cD*(0.5+0.5*c.g),smoothstep(0.55,0.8,b.g*0.6+a.a*0.45)*0.55);
@@ -145,9 +151,19 @@
           vec2 r1=vec2((p.x+p.y)*0.16,vWp.y*0.42), r2=vec2((p.x-p.y)*0.21,vWp.y*0.9+0.4); vec4 d1=vec4(dFdx(r1),dFdy(r1)), d2=vec4(dFdx(r2),dFdy(r2));
           if(wn.y<0.95){ float rs=textureGrad(uDet,r1,d1.xy,d1.zw).b, rt=textureGrad(uDet,r2,d2.xy,d2.zw).g; col=mix(col,cR*(0.42+0.75*rs+0.35*rt),smoothstep(0.88,0.7,wn.y+(a.r-0.5)*0.12)); }
           col=mix(col,cS*0.35,smoothstep(-0.25,-0.8,vWp.y));
-          diffuseColor.rgb=col*(0.7+0.55*b.a);
-          bump=(texture2D(uBmp,p*0.27).xy-0.5)*mix(0.9,1.1,wd)+(texture2D(uBmp,p*1.1).zw-0.5)*0.55;`)
-          .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(normalize(wn-vec3(bump.x,0.0,bump.y)*1.6),0.0)).xyz);')
+          vec2 bump=(texture2D(uBmp,p*0.27).xy-0.5)*mix(0.9,1.1,wd)+(texture2D(uBmp,p*1.1).zw-0.5)*0.55;
+          vec3 nb=normalize(wn-vec3(bump.x,0.0,bump.y)*1.6); float lit=(max(dot(nb,uSun),0.0)+0.22)/(max(dot(wn,uSun),0.0)+0.22);
+          gl_FragColor=vec4(sqrt(clamp(col*(0.7+0.55*b.a)*lit*0.5,0.0,1.0)),1.0); }`,
+      });
+      const flat = new THREE.Mesh(g, paint), room = new THREE.Scene(), eye = new THREE.Camera(); flat.frustumCulled = false; room.add(flat);
+      this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, this.wh.value];
+      const mat = new THREE.MeshLambertMaterial();
+      mat.onBeforeCompile = s => {
+        Object.assign(s.uniforms, U, { uGnd: { value: rt.texture } });
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vWp; uniform sampler2D uGnd, uFine; ${FOG}`)
+          .replace('#include <color_fragment>', `vec3 gc=texture2D(uGnd,vWp.xz/${N}.0).rgb; diffuseColor.rgb=gc*gc*2.0*(0.5+texture2D(uFine,vWp.xz*1.1).r); // the second read adds grain finer than the picture holds`)
           .replace('#include <opaque_fragment>', 'outgoingLight=grade(outgoingLight)*shroud(vWp.xz);\n#include <opaque_fragment>');
       };
       const Q = (HN - 1) / 6, ix = g.index.array; // 36 squares, so only the ones in view are drawn
@@ -245,7 +261,7 @@
       for (let i = 0; i < N * N; i++) { const t = P.vis[i] ? 1 : P.expl[i] ? 0.46 : 0; f[i] += (t - f[i]) * k; d[i] = f[i] * 255; }
       this.fogTex.needsUpdate = true;
     }
-    dispose() { this.scene.remove(this.root); this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map && this.sun.shadow.map.dispose(); this.fogTex.dispose(); }
+    dispose() { this.scene.remove(this.root); this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map && this.sun.shadow.map.dispose(); this.fogTex.dispose(); for (const t of this.trash) t.dispose(); }
   }
   G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES;
 })(globalThis.G = globalThis.G || {});

@@ -17,7 +17,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 ## Rules
 - `sim.js`, `ai.js` and `map.js` must stay deterministic: no DOM, no `Math.random`, no clock, and nothing read from the view. Saves are a seed plus a command log, and online play is meant to be lockstep: machines swap commands and each runs the same Sim. `Sim.sum()` gives a checksum for spotting drift.
 - Never let graphics settings affect the simulation.
-- Drawing cost: scenery is drawn only near the camera (`World.cull`) and the ground in 36 squares. The ground shader is the biggest cost, so keep texture reads there few. Materials are Phong and Lambert, not Standard, for the same reason.
+- Drawing cost: scenery is drawn only near the camera (`World.cull`) and the ground in 36 squares. The ground covers most pixels, so its colour is mixed once at load into one picture (`World.bake`) and only read back each frame: add ground detail to the bake, not to the per-frame shader. Materials are Phong and Lambert, not Standard, for the same reason.
 - `View.level(0..5)` steps detail down when frames are slow and back up when they are smooth. Lower sharpness last: small units blur first.
 - Soldiers are posed in `View.model` (legs, aim, kneel). Wrecks and fallen soldiers (`View.remains`) are pictures only and must never reach the simulation.
 - Vehicles are drab with the player's colour on top surfaces, so sides can be told apart from above.
