@@ -86,7 +86,7 @@
     addEventListener('mouseup', e => { guns &= ~(e.button === 0 ? 1 : e.button === 2 ? 2 : 0); });
     addEventListener('blur', () => { guns = 0; for (const k in keys) keys[k] = 0; });
     addEventListener('keyup', e => { if (KEY[e.code]) keys[KEY[e.code]] = 0; if (e.code === 'Space') guns &= ~1; });
-    addEventListener('wheel', e => { if (!R.on || !P.live()) return; const d = cam.dist * Math.exp(Math.sign(e.deltaY) * 0.12); if (cam.fp) { if (e.deltaY > 0) { cam.fp = false; cam.dist = 2.4; } } else if (d < 2.2) cam.fp = true; else cam.dist = Math.min(6.5, d); }, { passive: true });
+    addEventListener('wheel', e => { if (!R.on || !P.live()) return; const n = P.notch(e), d = cam.dist * Math.exp(n); if (cam.fp) { if (n > 0.02) { cam.fp = false; cam.dist = 2.4; } } else if (d < 2.2) cam.fp = true; else cam.dist = Math.min(6.5, d); }, { passive: true });
   };
   function turn(x, y) { if (Math.abs(x) > 400 || Math.abs(y) > 400) return; const k = 0.0022 * (cam.fp ? 0.8 : 1); cam.yaw = wrap(cam.yaw + x * k); cam.pitch = Math.max(-0.75, Math.min(0.4, cam.pitch - y * k)); } // some browsers report one huge jump when the mouse is caught
   const swap = () => { cam.fp = !cam.fp; if (!cam.fp) cam.dist = 3.6; };
