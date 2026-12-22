@@ -1,7 +1,7 @@
 // Computer opponent. It plays by the player's rules: same prices, same
 // prerequisites, and it only aims at things its own units can see.
 (function (G) {
-  const { TPS, U, B, DIFF, SUPER_TIME, W } = G.data;
+  const { TPS, U, B, X, FAC, POWERS, DIFF, SUPER_TIME } = G.data;
   const { N } = G.map;
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
 
@@ -19,6 +19,7 @@
       if (k % 15 === 0) { this.build(); this.train(); }
       if (k % 20 === 0) this.fight();
       if (k % 60 === 0) this.chores();
+      if (k % 40 === 0) this.support();
     }
 
     build() {
@@ -26,14 +27,15 @@
       if (q.bld && q.bld.ready) this.place('bld');
       if (q.def && q.def.ready) this.place('def');
       if (!q.bld) { const t = this.want(sec); if (t) this.cmd({ t: 'build', type: t }); }
+      if (!q.up && this.n('armoury') && P.credits > 2200) { const t = Object.keys(X).find(k => s.allowed(P.id, k)); if (t) this.cmd({ t: 'build', type: t }); }
       if (!q.def && this.n('refinery') && this.n('factory')) {
-        const have = this.n('bunker') + this.n('turret') + this.n('arc') + this.n('sam');
+        const have = ['bunker', 'turret', 'arc', 'sam', 'battery', 'bastion'].reduce((a, t) => a + this.n(t), 0);
         const air = s.units.some(u => u.fly && u.p !== P.id && u.p >= 0);
         const spare = P.supply - P.drain;
         if (air && this.n('sam') < Math.min(3, d.def / 3) && s.allowed(P.id, 'sam')) this.cmd({ t: 'build', type: 'sam' });
         else if (d.tier > 1 && P.credits > 5500 && s.allowed(P.id, 'silo') && spare > 130) this.cmd({ t: 'build', type: 'silo' });
         else if (have < Math.min(d.def, sec / (d.def > 5 ? 60 : 130)) && P.credits > 900) {
-          const t = d.tier > 1 && s.allowed(P.id, 'arc') && spare > 90 && s.rnd() < 0.5 ? 'arc' : s.rnd() < 0.5 ? 'bunker' : 'turret';
+          const best = { league: 'bastion', coast: 'battery', volta: 'arc' }[P.fac], t = d.tier > 1 && s.allowed(P.id, best) && spare > 90 && s.rnd() < 0.5 ? best : s.rnd() < 0.5 ? 'bunker' : 'turret';
           if (t === 'bunker' || spare > 20) this.cmd({ t: 'build', type: t });
         }
       }
@@ -49,9 +51,11 @@
       if (n('refinery') < Math.min(2, d.ref) && sec > 100) return 'refinery';
       if (!n('radar') && sec > 150) return spare < 60 ? 'power' : 'radar';
       if (d.tier > 1) {
+        if (!n('mill') && sec > 260 && P.credits > 1800 && n('factory')) return spare < 50 ? 'power' : 'mill';
         if (!n('lab') && sec > 330 && P.credits > 1200) return spare < 90 ? 'power' : 'lab';
         if (!n('airpad') && sec > 400 && P.credits > 1200) return 'airpad';
         if (n('refinery') < d.ref && sec > 300) return 'refinery';
+        if (!n('armoury') && sec > 420 && P.credits > 1800) return spare < 40 ? 'power' : 'armoury';
         if (n('lab') && !n('silo') && spare < 150) return 'power';
       }
       if (P.credits > 3500 && n('factory') < 2) return 'factory';
@@ -99,20 +103,25 @@
         else if (harv < wantH && s.allowed(id, 'harvester')) this.cmd({ t: 'build', type: 'harvester' });
         else if (P.credits > 500) {
           const l = [['tank', 5], ['buggy', 1], ['flak', s.units.some(u => u.fly && u.p !== id) ? 4 : 0.7]];
-          if (s.allowed(id, 'howitzer')) l.push(['howitzer', 1.2]);
-          if (s.allowed(id, 'heavy')) l.push(['heavy', 4]);
+          const seen = s.units.some(u => u.p >= 0 && u.p !== id && U[u.type].armor !== 'inf' && s.sees(id, u));
+          for (const [k, w] of [['howitzer', 1.2], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 1.4 : 0.6], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
+          if (s.allowed(id, 'fixer') && this.army().length > 9 && this.n('fixer') < 2) l.push(['fixer', 3]);
           if (d.mix === 1 || s.rnd() < d.mix) this.cmd({ t: 'build', type: pick(l) });
         }
       }
       if (q.inf.length < 1 && this.n('barracks')) {
         const free = s.blds.some(b => b.type === 'derrick' && b.p !== id);
         if (free && this.n('engineer') < 1 && s.tick > 90 * TPS && P.credits > 900 && s.rnd() < 0.2) this.cmd({ t: 'build', type: 'engineer' });
-        else if ((!saving || P.credits > 2600) && P.credits > 700 && this.n('rifle') + this.n('rocket') < 24 && s.rnd() < d.mix) this.cmd({ t: 'build', type: pick([['rifle', 3], ['rocket', 2]]) });
+        else if ((!saving || P.credits > 2600) && P.credits > 700 && this.foot() < 24 && s.rnd() < d.mix) {
+          const l = [['rifle', 3], ['rocket', 2]]; for (const [k, w] of [['flame', 1.3], ['marks', 1.2], ['coil', 2]]) if (s.allowed(id, k)) l.push([k, w]); if (s.allowed(id, 'medic') && this.foot() > 7 && this.n('medic') < 2) l.push(['medic', 1.5]);
+          this.cmd({ t: 'build', type: pick(l) });
+        }
       }
-      if (!q.air.length && this.n('airpad') && P.credits > 1800 && this.n('gunship') < 6 && s.rnd() < 0.4) this.cmd({ t: 'build', type: 'gunship' });
+      if (!q.air.length && this.n('airpad') && P.credits > 1800 && this.n('gunship') < 6 && s.rnd() < 0.4) this.cmd({ t: 'build', type: s.allowed(id, 'bomber') && this.n('bomber') < 3 && s.rnd() < 0.5 ? 'bomber' : 'gunship' });
     }
 
-    army() { return this.s.units.filter(u => u.p === this.P.id && u.w && !u.dead); }
+    foot() { let n = 0; for (const u of this.s.units) if (u.p === this.P.id && u.armor === 'inf' && u.w && !u.dead) n++; return n; }
+    army() { return this.s.units.filter(u => u.p === this.P.id && (u.w || U[u.type].heal) && !u.dead); }
     alarm(t, by) { if (!this.wave.has(t.id)) this.al = { x: by.x, y: by.y, at: this.s.tick }; }
     target() {
       const { s, P } = this, h = this.home; let best = null, bs = 1e9;
@@ -147,6 +156,22 @@
     }
     muster() { const h = this.home, f = this.s.map.starts[1 - this.P.id] || h, l = hyp(f.x - h.x, f.y - h.y) || 1; const r = () => (this.s.rnd() - 0.5) * 7; return { x: h.x + (f.x - h.x) / l * 10 + r(), y: h.y + (f.y - h.y) / l * 10 + r() }; }
 
+    // Use the support power on the best spot in sight, once it is worth spending.
+    support() {
+      const { s, P } = this, k = FAC[P.fac].support, d = POWERS[k]; if (!P.radar || P.pw < d.time * TPS) return;
+      let best = null, bs = k === 'paras' ? 0 : 1100;
+      if (k === 'paras') { // behind the lines, near something soft, or at home when the base is in trouble
+        if (this.al && s.tick - this.al.at < 60) best = this.al;
+        else for (const b of s.blds) if (b.p >= 0 && b.p !== P.id && (b.seen >> P.id & 1) && ['refinery', 'power', 'derrick', 'mill'].includes(b.type)) { let v = 5 + s.rnd() * 3; for (const c of s.blds) if (c.p === b.p && c.wp && hyp(c.x - b.x, c.y - b.y) < 8) v -= 2; if (v > bs) { bs = v; best = { x: b.x, y: b.cy + b.h + 2.5 }; } }
+      } else {
+        const L = s.units.filter(u => u.p >= 0 && u.p !== P.id && !u.fly && !u.dead && s.sees(P.id, u)).concat(s.blds.filter(b => b.p >= 0 && b.p !== P.id && s.sees(P.id, b)));
+        const worth = e => k === 'pulse' ? (e.armor === 'inf' || (!e.unit && !e.wp) ? 0 : (U[e.type] || B[e.type]).cost) : (U[e.type] || B[e.type]).cost * (e.unit ? 1 : 0.5);
+        for (const e of L) { let v = 0; for (const f of L) if (hyp(f.x - e.x, f.y - e.y) < d.r) v += worth(f); if (v > bs) { bs = v; best = e; } }
+        if (best && k === 'pulse' && !s.units.some(u => u.p === P.id && u.w && hyp(u.x - best.x, u.y - best.y) < 9)) best = null; // no use freezing them with nobody there to finish the job
+      }
+      if (best && s.canSupport(P, best.x, best.y)) this.cmd({ t: 'power', x: best.x, y: best.y });
+    }
+
     chores() {
       const { s, P } = this;
       for (const b of s.blds) if (b.p === P.id && !b.fix && b.hp < b.max * 0.75 && P.credits > 400) this.cmd({ t: 'repair', id: b.id });
@@ -165,5 +190,5 @@
       }
     }
   }
-  G.AI = AI; void U; void W;
+  G.AI = AI;
 })(globalThis.G = globalThis.G || {});

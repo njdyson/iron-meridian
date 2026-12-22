@@ -167,8 +167,8 @@
           .replace('#include <color_fragment>', `vec3 gc=texture2D(uGnd,vWp.xz/${N}.0).rgb; diffuseColor.rgb=gc*gc*2.0*(0.5+texture2D(uFine,vWp.xz*1.1).r); // the second read adds grain finer than the picture holds`)
           .replace('#include <opaque_fragment>', 'outgoingLight=grade(outgoingLight)*shroud(vWp.xz);\n#include <opaque_fragment>');
       };
-      const Q = (HN - 1) / 6, ix = g.index.array; // 36 squares, so only the ones in view are drawn
-      for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) {
+      const C = 8, Q = (HN - 1) / C, ix = g.index.array; // 64 squares, so only the ones in view are drawn
+      for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
         const k = new THREE.BufferGeometry(), q = new ix.constructor(Q * Q * 6), b = new THREE.Box3(), v = new THREE.Vector3(); for (let y = 0; y < Q; y++) { const f = ((j * Q + y) * (HN - 1) + i * Q) * 6; q.set(ix.subarray(f, f + Q * 6), y * Q * 6); }
         k.setAttribute('position', p); k.setAttribute('normal', g.attributes.normal); k.setIndex(new THREE.BufferAttribute(q, 1)); for (const n of q) b.expandByPoint(v.fromBufferAttribute(p, n)); k.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
         const me = new THREE.Mesh(k, mat); me.receiveShadow = me.castShadow = true; me.renderOrder = -10; this.root.add(me);
@@ -210,9 +210,10 @@
       geo.setAttribute('iTeam', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3).fill(1), 3)); geo.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
       m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.root.add(m); if (!all) this.props.push({ m, list, M }); return m;
     }
-    cull(x, z, r, force) {
-      if (!force && Math.abs(x - this.px) + Math.abs(z - this.pz) < 2 && Math.abs(r - this.pr) < 1) return; this.px = x; this.pz = z; this.pr = r; const R = r * 2 + 6;
-      for (const p of this.props) { if (p.extra && this.plain) { p.m.visible = false; continue; } let n = 0; const a = p.m.instanceMatrix.array; p.list.forEach((l, i) => { if (Math.abs(l[0] - x) + Math.abs(l[2] - z) < R) { a.set(p.M.subarray(i * 16, i * 16 + 16), n++ * 16); } }); p.m.count = n; p.m.visible = n > 0; p.m.instanceMatrix.needsUpdate = true; }
+    cull(x, z, b) { // b: what the screen covers, see View.sees(). The margin holds tall things, their shadows, and the distance moved before the next update.
+      const r = b[1] - b[0] + b[3] - b[2]; if (Math.abs(x - this.px) + Math.abs(z - this.pz) < 2 && Math.abs(r - this.pr) < 2) return; this.px = x; this.pz = z; this.pr = r;
+      const M = 9, u0 = x - z + b[0] - M, u1 = x - z + b[1] + M, v0 = x + z + b[2] - M, v1 = x + z + b[3] + M;
+      for (const p of this.props) { if (p.extra && this.plain) { p.m.visible = false; continue; } let n = 0; const a = p.m.instanceMatrix.array, L = p.list; for (let i = 0; i < L.length; i++) { const l = L[i], u = l[0] - l[2], v = l[0] + l[2]; if (u > u0 && u < u1 && v > v0 && v < v1) { const f = i * 16, t = n++ * 16; for (let k = 0; k < 16; k++) a[t + k] = p.M[f + k]; } } p.m.count = n; p.m.visible = n > 0; p.m.instanceMatrix.needsUpdate = true; }
     }
     scenery(th) {
       const m = this.map, r = G.map.rng(m.seed + 5), M = G.models, tree = [[], [], []], rock = [], th_ = m.theme;
@@ -227,7 +228,7 @@
       else if (th_ === 'snow') this.inst(M.pine(1), tree[0], mat);
       else { this.inst(M.cactus(), tree[0], mat); this.inst(M.boulder(0xb06a42, 1), tree[1], hard); this.inst(M.leafy(0x8c8a48, 0xa39a55), tree[2], mat); }
       this.inst(M.boulder(th.rock, 2), rock, hard);
-      const tuft = [], bits = []; for (let k = 0; k < 9000; k++) { const x = r() * N, y = r() * N, c = (y | 0) * N + (x | 0); if (m.type[c] !== T.GROUND || m.ore[c]) continue; const road = m.roadD(x, y) < 1.7; if (k % 3 === 0) bits.push([x, this.raw(x, y) - 0.01, y, 0.05 + r() * 0.09, r() * 6.3]); else if (!road && !m.starts.some(s => Math.hypot(x - s.x, y - s.y) < 5)) tuft.push([x, this.raw(x, y) - 0.02, y, 0.6 + r() * 0.7, r() * 6.3]); }
+      const tuft = [], bits = []; for (let k = 0; k < N * N; k++) { const x = r() * N, y = r() * N, c = (y | 0) * N + (x | 0); if (m.type[c] !== T.GROUND || m.ore[c]) continue; const road = m.roadD(x, y) < 1.7; if (k % 3 === 0) bits.push([x, this.raw(x, y) - 0.01, y, 0.05 + r() * 0.09, r() * 6.3]); else if (!road && !m.starts.some(s => Math.hypot(x - s.x, y - s.y) < 5)) tuft.push([x, this.raw(x, y) - 0.02, y, 0.6 + r() * 0.7, r() * 6.3]); }
       const tm = this.inst(M.tuft(th_), tuft, mat), bm = this.inst(M.pebble(th.rock), bits, hard); for (const q of [tm, bm]) if (q) { q.castShadow = false; this.props.find(e => e.m === q).extra = true; }
       for (let k = 0; k < 3; k++) this.inst(M.house(k, th_ === 'snow'), m.decor.filter(d => d.k === k).map(d => [d.x, this.raw(d.x, d.y), d.y, 1.05, d.rot * Math.PI / 2 + 0.05]), hard);
       for (const b of m.bridges) this.inst(M.bridge(b.len, b.w), [[b.x, 0, b.y, 1, Math.PI / 4]], hard, true);
