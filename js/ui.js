@@ -25,20 +25,20 @@
   const many = () => sim.players.length > 2, foes = () => sim.players.filter(p => sim.foe(ME, p.id)), mates = () => sim.players.filter(p => p.id !== ME && sim.ally(ME, p.id));
   const list = l => l.join(', ').replace(/, ([^,]*)$/, ' and $1'), whose = p => many() ? sim.players[p].name + "'s" : 'Enemy'; // how to speak of another player's things
   let out = false, watching = false; // our base is gone while others fight on, and whether we stayed to watch
-  function begin(s, log, link) { // link: an online battle, and which seat we have
-    net = link || null; ME = net ? s.players.findIndex(p => p.seat === net.side) : 0; out = watching = false; setup = s; const old = sim; sim = newSim(s); void old;
-    const go = () => { mode = 'play'; shownCash = me().credits; body.className = ''; paused = false; acc = 0; groups = {}; act = null; view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); icons(); drawTabs(); drawGrid(); info(); sidebar(); };
+  function begin(s, log, link, then) { // then: what to do once a battle joined part-way is ready // link: an online battle, and which seat we have
+    G.ride.stop(); net = link || null; ME = net ? s.players.findIndex(p => p.seat === net.side) : 0; out = watching = false; setup = s; const old = sim; sim = newSim(s); void old;
+    const go = () => { mode = 'play'; shownCash = me().credits; body.className = s.drill ? 'drill' : ''; paused = false; acc = 0; groups = {}; act = null; view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); icons(); drawTabs(); drawGrid(); info(); sidebar(); };
     if (!log) { if (!s.test && !net) store.del('save'); go(); say('Establishing battlefield control. Stand by.'); note(`${nameOf(s.map)}. You lead the ${FAC[me().fac].name} against ${list(foes().map(p => many() ? p.name : `the ${FAC[p.fac].name}` + (net ? ', led by ' + p.name : '')))}.`); if (mates().length) note(`Your ally is ${mates()[0].name}.`); note('Build a power plant first, then a refinery.'); return; }
-    $('load').querySelector('p').textContent = 'Restoring your battle'; $('load').hidden = false; mode = 'load'; let k = 0;
+    $('load').querySelector('p').textContent = then ? 'Skipping ahead to the fighting' : 'Restoring your battle'; $('load').hidden = false; mode = 'load'; let k = 0;
     const chunk = () => {
       const t0 = performance.now();
-      while (sim.tick < log.tick && performance.now() - t0 < 30) { while (k < log.log.length && log.log[k][0] === sim.tick + 1) { sim.issue(log.log[k][1], log.log[k][2]); k++; } sim.step(); sim.ev.length = 0; }
-      $('load').querySelector('i').style.width = sim.tick / log.tick * 100 + '%'; if (sim.tick < log.tick) setTimeout(chunk, 0); else { go(); note('Battle restored.'); }
+      while (sim.tick < log.tick && performance.now() - t0 < 30) { if (log.soon && sim.tick > log.from && sim.tick % 20 === 0 && log.soon()) { log.tick = sim.tick; break; } while (k < log.log.length && log.log[k][0] === sim.tick + 1) { sim.issue(log.log[k][1], log.log[k][2]); k++; } sim.step(); sim.ev.length = 0; }
+      $('load').querySelector('i').style.width = sim.tick / log.tick * 100 + '%'; if (sim.tick < log.tick) setTimeout(chunk, 0); else { go(); if (then) then(); else note('Battle restored.'); }
     }; chunk();
   }
-  function save() { if (mode !== 'play' || sim.over || out || net || setup.test) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log }); }
+  function save() { if (mode !== 'play' || sim.over || out || net || setup.test || setup.drill) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log }); }
   function home() { // the setup screen. Nothing is running behind it
-    mode = 'menu'; net = null; ME = 0; sim = null; body.className = 'menu'; sel.clear(); act = null; $('watch').hidden = true; layout(); resumeCard(); picture();
+    G.ride.stop(); mode = 'menu'; net = null; ME = 0; sim = null; body.className = 'menu'; sel.clear(); act = null; $('watch').hidden = true; layout(); resumeCard(); picture();
   }
   // Computers fight the chosen battle on the chosen ground, joined a few minutes in, when the shooting starts.
   const AHEAD = 270 * TPS;
@@ -49,6 +49,16 @@
       $('load').querySelector('i').style.width = sim.tick / AHEAD * 100 + '%'; if (sim.tick < AHEAD && !sim.over) { setTimeout(chunk, 0); return; }
       mode = 'watch'; body.className = 'menu look'; acc = 0; view.load(sim, -1); if (!spot3) spot3 = { x: N / 2, y: N / 2 }; view.look(spot3.x, spot3.y); view.dist = view.tdist = 25; $('load').hidden = true; $('watch').hidden = false; $('w-follow').hidden = true; watchBar(); layout(); prev = performance.now();
     }; chunk();
+  }
+  // Straight into a tank: a battle some minutes old, with a computer running your side while you drive.
+  function drill() {
+    const s = plan(); s.players[0].ai = s.players[1].ai; s.drill = 1; prev = performance.now(); begin(s, { from: 210 * TPS, tick: 540 * TPS, log: [], soon: () => gap(nextTank()) < 13 }, null, () => { // joined when one of our tanks is close to the enemy
+      const id = nextTank(); if (id) G.ride.enter(id, false); else { G.ride.wait = true; if (document.pointerLockElement) document.exitPointerLock(); note('Waiting for your side to build a tank.'); } });
+    $('p-quit').textContent = $('e-menu').textContent = 'Main menu';
+  }
+  const gap = id => { const u = sim.get(id); let d = 1e9; if (u) for (const e of sim.units) if (sim.foe(ME, e.p)) d = Math.min(d, hyp(u.x - e.x, u.y - e.y)); return d; };
+  function nextTank(x, y) { // the tank nearest the enemy, or nearest to a point
+    let best = 0, bd = 1e9; for (const u of sim.units) { if (!G.ride.can(u) || u.out) continue; const d = x !== undefined ? hyp(u.x - x, u.y - y) : gap(u.id); if (d < bd) { bd = d; best = u.id; } } return best;
   }
   function watchBar() { const o = sim.over, t = o ? (o.winner < 0 ? 'Nobody won' : `${list(sim.players.filter(p => sim.ally(o.winner, p.id)).map(p => COLORS[p.color].name))} won`) + ` after ${clock(o.tick)}` : `${nameOf(setup.map)}, ${clock(sim.tick)} in. Drag to look round`; if ($('w-say').textContent !== t) $('w-say').textContent = t; }
   function resumeCard() { const s = store.get('save'); const ok = s && s.v === VERSION && s.tick > 200; $('resume').hidden = !ok; if (ok) $('resume').querySelector('small').textContent = `${nameOf(s.setup.map)}, ${s.setup.players.length > 2 ? KINDS[G.roster.kindOf(s.setup.kind)].name + ', ' : ''}${DIFF[s.setup.players[1].ai].name.toLowerCase()}, ${clock(s.tick)} in`; }
@@ -121,7 +131,7 @@
   function menu() {
     listMaps(); mine = swatches('col-', i => { opt.color = i; pick(); });
     $('facs').innerHTML = Object.keys(FAC).map(k => `<button id="fac-${k}" data-k="${k}">${FAC[k].name}</button>`).join(''); $('facs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.fac = b.dataset.k; pick(); });
-    $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['F', 'Support power'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+    $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['C', 'Take control of a battle tank'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['F', 'Support power'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
     $('kinds').innerHTML = Object.keys(KINDS).map(k => `<button id="kind-${k}" data-k="${k}">${KINDS[k].name}</button>`).join(''); $('kinds').querySelectorAll('button').forEach(b => b.onclick = () => setKind(b.dataset.k)); $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
     pick(); addEventListener('resize', () => { if (mode === 'menu') picture(); }); if (document.fonts) document.fonts.ready.then(picture); // names on the map wait for the font
   }
@@ -129,7 +139,7 @@
   function pick() { // after any change: show what is chosen
     press($('kinds'), opt.kind); press($('facs'), opt.fac); press(mine, opt.color); $('kind-tip').textContent = KINDS[opt.kind].tip; about($('side-tip'), opt.fac, opt.color);
     const e = need(opt.map), L = cast(e.m.starts.length), pal = p => p.team && p.team === L[0].team; seats($('seats'), '', L.map((p, i) => ({ color: p.color, tag: p.team, mine: !i, name: !i ? 'You' : pal(p) ? 'Ally' : 'Enemy', bot: p.ai && { n: p.bot, ai: p.ai, fac: p.fac } })), (i, o) => { Object.assign(opt.bots[i], o); pick(); }, mine);
-    $('map-name').textContent = mapName(opt.map); $('blurb').textContent = blurb(opt.map); $('btn-new').hidden = !MAPS[opt.map]; $('btn-go').disabled = $('mv-go').disabled = $('btn-watch').disabled = e.stop.length > 0; cards($('maps'), 'map-', mapIds(), opt.map, m => marks(m), k => { if (opt.map === k) openMap(); else { opt.map = k; pick(); } }); picture(); store.set('opt', opt);
+    $('map-name').textContent = mapName(opt.map); $('blurb').textContent = blurb(opt.map); $('btn-new').hidden = !MAPS[opt.map]; $('btn-go').disabled = $('mv-go').disabled = $('btn-watch').disabled = $('btn-drive').disabled = e.stop.length > 0; cards($('maps'), 'map-', mapIds(), opt.map, m => marks(m), k => { if (opt.map === k) openMap(); else { opt.map = k; pick(); } }); picture(); store.set('opt', opt);
   }
   function plan(test) { // the battle as chosen. test: the id of a map being tried out from the editor
     const id = test ? 'my:' + test : opt.map, doc = docOf(id), kind = !test ? opt.kind : doc.bases === 4 ? (KINDS[opt.kind].n === 4 ? opt.kind : 'four') : 'duel';
@@ -172,7 +182,7 @@
   $('mv-go').onclick = () => { $('mapview').close(); $('btn-go').click(); };
   { const c = $('mv-oil'), k = 2; c.width = c.height = 22 * k; G.preview.derrick(c.getContext('2d'), 11 * k, 12 * k, k); }
   $('btn-go').onclick = () => { G.audio.init(); G.audio.play('click'); start(); };
-  $('btn-watch').onclick = () => { G.audio.init(); G.audio.play('click'); watch(); }; $('w-back').onclick = () => home(); $('w-play').onclick = () => { $('watch').hidden = true; G.audio.play('click'); start(); }; $('w-follow').onclick = () => { follow = true; $('w-follow').hidden = true; };
+  $('btn-watch').onclick = () => { G.audio.init(); G.audio.play('click'); watch(); }; $('w-back').onclick = () => home(); $('w-play').onclick = () => { $('watch').hidden = true; G.audio.play('click'); start(); }; $('btn-drive').onclick = () => { G.audio.init(); G.audio.play('click'); $('view').requestPointerLock && G.ride.lock(); drill(); }; $('w-follow').onclick = () => { follow = true; $('w-follow').hidden = true; };
   for (const t of ['pointerdown', 'wheel']) $('view').addEventListener(t, () => { if (mode === 'watch' && t === 'pointerdown') { follow = false; $('w-follow').hidden = false; } }, { passive: true });
   $('btn-how').onclick = () => $('how').showModal(); $('how-close').onclick = () => $('how').close();
   $('btn-resume').onclick = () => { G.audio.init(); const s = store.get('save'); if (s) { begin(s.setup, s); $('p-quit').textContent = $('e-menu').textContent = 'Main menu'; } };
@@ -187,11 +197,11 @@
 
   const SND = { rifle: ['rifle', 0.4], mg: ['mg', 0.45], bunker: ['mg', 0.5], cannon: ['cannon', 0.55], twin: ['big', 0.6], turret: ['cannon', 0.65], howitzer: ['big', 0.9], rocket: ['rocket', 0.5], pods: ['rocket', 0.5], sam: ['rocket', 0.6], flak: ['flak', 0.45], arc: ['arc', 0.8], coil: ['arc', 0.55], lance: ['beam', 0.7], jam: ['jam', 0.5], snipe: ['snipe', 0.6], flame: ['flame', 0.4], hail: ['rocket', 0.5], skim: ['cannon', 0.5], battery: ['rocket', 0.6], bastion: ['big', 0.9] };
   function hear(e) { // loudness falls off away from the middle of the screen
-    if (e.x === undefined) return [1, 0]; if (mode === 'play' && view.viewer >= 0 && !me().vis[(e.y | 0) * N + (e.x | 0)]) return [0, 0]; const dx = e.x - view.x, dy = e.y - view.z, d = hyp(dx, dy), v = Math.max(0, 1 - d / (view.dist * 1.1)) * Math.min(1, 27 / view.dist + 0.2); return [v, (dx - dy) / view.dist * 0.9];
+    if (e.x === undefined) return [1, 0]; if (view.ride) { const c = view.ride, dx = e.x - c.x, dy = e.y - c.z, d = hyp(dx, dy); if (d > 12 && !me().vis[(e.y | 0) * N + (e.x | 0)]) return [Math.max(0, 0.35 - d / 80), 0]; return [Math.max(0, 1 - d / 30), (dy * Math.cos(c.yaw) - dx * Math.sin(c.yaw)) / Math.max(4, d) * 0.8]; } if (mode === 'play' && view.viewer >= 0 && !me().vis[(e.y | 0) * N + (e.x | 0)]) return [0, 0]; const dx = e.x - view.x, dy = e.y - view.z, d = hyp(dx, dy), v = Math.max(0, 1 - d / (view.dist * 1.1)) * Math.min(1, 27 / view.dist + 0.2); return [v, (dx - dy) / view.dist * 0.9];
   }
   function events() {
     for (const e of sim.ev) {
-      view.event(e); if (mode !== 'play') { if (e.t === 'fire') seek(e); continue; }
+      view.event(e); G.ride.event(e); if (mode !== 'play') { if (e.t === 'fire') seek(e); continue; }
       const [v, pan] = hear(e), mine = e.p === ME, A = G.audio;
       switch (e.t) {
         case 'fire': { const s = SND[e.k]; if (s) A.play(s[0], s[1] * v, pan); break; }
@@ -222,12 +232,12 @@
     sim.ev.length = 0;
   }
   function fallen() { // we are out, but the battle goes on
-    out = true; act = null; sel.clear(); info(); if (mates().some(p => p.alive)) { note('Your forces are gone. Your ally fights on.', 1); say('Our forces have been defeated. Our ally fights on.', { top: 1 }); return; }
+    G.ride.stop(); out = true; act = null; sel.clear(); info(); if (mates().some(p => p.alive)) { note('Your forces are gone. Your ally fights on.', 1); say('Our forces have been defeated. Our ally fights on.', { top: 1 }); return; }
     view.viewer = -1; finish({ winner: -1, tick: sim.tick }); // nothing left to spy for, so the whole map opens up
   }
   function finish(o) {
     if (out && !sim.over && watching) return; if (!setup.test && !net) store.del('save'); const win = o.winner >= 0 && sim.ally(ME, o.winner), on = () => !sim.over; setTimeout(() => {
-      const d = $('end'); if (mode !== 'play' && !(mode === 'done' && d.open)) return; mode = 'done'; const a = sim.players, L = [a[ME], ...a.filter(p => p.id !== ME)]; d.className = win ? '' : 'lost'; d.querySelector('h2').textContent = win ? 'Victory' : 'Defeat';
+      const d = $('end'); if (mode !== 'play' && !(mode === 'done' && d.open)) return; mode = 'done'; G.ride.stop(); const a = sim.players, L = [a[ME], ...a.filter(p => p.id !== ME)]; d.className = win ? '' : 'lost'; d.querySelector('h2').textContent = win ? 'Victory' : 'Defeat';
       const with_ = many() ? KINDS[G.roster.kindOf(setup.kind)].name + (sim.over && !win && o.winner >= 0 ? `, won by ${list(a.filter(p => sim.ally(o.winner, p.id)).map(p => p.name))}` : '') : net ? 'against ' + a[1 - ME].name : DIFF[setup.players[1].ai].name.toLowerCase() + ' opponent';
       d.querySelector('p').textContent = `${nameOf(setup.map)}, ${with_}, ${clock(o.tick)}`; $('e-watch').hidden = !on(); $('e-again').hidden = !!net && on(); $('e-menu').textContent = net && on() ? 'Leave battle' : setup.test ? 'Back to editor' : 'Main menu';
       const T = d.querySelector('table'); T.innerHTML = '<tr><th></th>' + L.map(() => '<th></th>').join('') + '</tr>' + [['Units built', 'built'], ['Units destroyed', 'killed'], ['Buildings destroyed', 'razed'], ['Losses', 'lost'], ['Credits earned', 'mined']].map(r => `<tr><td>${r[0]}</td>${L.map(p => `<td>${p.stat[r[1]].toLocaleString()}</td>`).join('')}</tr>`).join('');
@@ -236,7 +246,7 @@
     }, 2600);
   }
   $('e-watch').onclick = () => { $('end').close(); mode = 'play'; watching = true; note('Watching. The menu takes you out.'); };
-  $('e-again').onclick = () => { $('end').close(); if (net) G.online.again(); else start(setup.test); }; $('e-menu').onclick = () => { $('end').close(); if (net) G.online.leave(); leave(); };
+  $('e-again').onclick = () => { $('end').close(); if (net) G.online.again(); else if (setup.drill) drill(); else start(setup.test); }; $('e-menu').onclick = () => { $('end').close(); if (net) G.online.leave(); leave(); };
 
   // ---------- sidebar ----------
   function drawTabs() { $('tabs').innerHTML = TABS.map(t => `<button id="tab-${t[0]}" role="tab" title="${t[1]}" aria-label="${t[1]}"><svg viewBox="0 0 24 24"><path d="${t[2]}"/></svg></button>`).join(''); TABS.forEach(t => $('tab-' + t[0]).onclick = () => { tab = t[0]; G.audio.play('click', 0.5); drawGrid(); }); }
@@ -304,13 +314,14 @@
     const el = $('info'), L = chosen(); if (!L.length) { el.hidden = true; return; } el.hidden = false; const mine = L[0].p === ME, us = L.filter(e => e.unit), c = {}; for (const e of L) c[e.type] = (c[e.type] || 0) + 1; const nm = k => (U[k] || B[k]).name;
     const title = L.length === 1 ? nm(L[0].type) : `${L.length} units`; const kinds = L.length > 1 ? Object.keys(c).map(k => `${c[k]} ${c[k] > 1 ? plural(nm(k).toLowerCase()) : nm(k).toLowerCase()}`).join(', ') : '';
     el.innerHTML = '<h3></h3><p></p><div class="row"></div>'; el.children[0].textContent = title; el.children[1].textContent = kinds; const row = el.children[2]; const btn = (t, k, f, id) => { const b = document.createElement('button'); b.textContent = t; b.id = id; if (k) { const q = document.createElement('kbd'); q.textContent = k; b.append(q); } b.onclick = () => { f(); b.blur(); }; row.append(b); };
-    if (!mine) return; if (us.length) { if (us.some(u => u.w)) btn('Attack-move', 'A', () => { act = { t: 'amove' }; }, 'c-am'); btn('Stop', 'S', stop, 'c-stop'); if (us.some(u => u.type === 'mcv')) btn('Unpack', 'D', deploy, 'c-dep'); if (touchy) btn('Deselect', '', () => { sel.clear(); info(); }, 'c-none'); }
+    if (!mine) return; if (us.length) { if (us.some(u => u.w)) btn('Attack-move', 'A', () => { act = { t: 'amove' }; }, 'c-am'); btn('Stop', 'S', stop, 'c-stop'); if (canDrive()) btn('Take control', 'C', drive, 'c-drive'); if (us.some(u => u.type === 'mcv')) btn('Unpack', 'D', deploy, 'c-dep'); if (touchy) btn('Deselect', '', () => { sel.clear(); info(); }, 'c-none'); }
     else { const b = L[0]; btn('Repair', '', () => cmd({ t: 'repair', id: b.id }), 'c-fix'); btn('Sell', '', () => cmd({ t: 'sell', id: b.id }), 'c-sell'); if (['barracks', 'factory', 'airpad'].includes(b.type)) btn('Make primary', '', () => { cmd({ t: 'primary', id: b.id }); note(`Primary ${B[b.type].name.toLowerCase()} set`); }, 'c-pri'); }
     infoStats();
   }
   function infoStats() {
     const L = chosen(); if (L.length !== sel.size) { for (const i of [...sel]) if (!sim.get(i)) sel.delete(i); info(); return; } if (L.length !== 1) return; const e = L[0], p = $('info').children[1]; if (!p) return; let t = `${Math.ceil(Math.max(0, e.hp))} / ${e.max} health`; if (e.rank) t += e.rank > 1 ? ', elite' : ', veteran'; if (e.type === 'harvester' && e.p === ME) t += `, carrying $${e.cargo}`; if (e.ammo !== undefined && U[e.type] && U[e.type].ammo && e.p === ME) t += e.rearm ? ', rearming' : `, ${e.ammo} bombs left`; if (e.stun > sim.tick) t += ', frozen'; if (e.type === 'derrick') t += e.p < 0 ? '. Capture it with an engineer' : ', $10 a second'; if (!e.unit && e.p === ME && ['barracks', 'factory', 'airpad'].includes(e.type)) t += '. Right-click to set a rally point'; if (e.fix) t += ', repairing'; if (many() && e.p >= 0 && e.p !== ME) t = `${sim.ally(ME, e.p) ? 'Your ally' : 'Enemy'}, ${sim.players[e.p].name}. ` + t; p.textContent = t;
   }
+  const canDrive = () => !net && !touchy && army().some(u => G.ride.can(u)), drive = () => { const u = canDrive() && army().find(u => G.ride.can(u)); if (u) { act = null; mouse.drag = null; for (const k in keys) keys[k] = false; G.audio.init(); G.ride.enter(u.id); } };
   const plural = s => /man$/.test(s) ? s.slice(0, -2) + 'en' : s + 's';
   const stop = () => { const u = army(); if (u.length) { cmd({ t: 'stop', ids: u.map(e => e.id) }); G.audio.play('order', 0.6); } }, deploy = () => { const u = army().filter(e => e.type === 'mcv'); if (u.length) cmd({ t: 'deploy', ids: u.map(e => e.id) }); };
 
@@ -358,7 +369,7 @@
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true; } });
   document.addEventListener('pointerleave', () => { mouse.in = false; }); addEventListener('blur', () => { mouse.in = false; for (const k in keys) keys[k] = false; });
-  const live = () => mode === 'play' && !paused;
+  const live = () => mode === 'play' && !paused && !G.ride.on;
   cv.addEventListener('pointerdown', e => {
     if (!live()) return; G.audio.init(); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* synthetic */ }
     if (e.pointerType === 'touch') { touchy = true; touches.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false }); mouse.x = e.clientX; mouse.y = e.clientY; pinch = 0; return; }
@@ -384,17 +395,18 @@
 
   addEventListener('keydown', e => {
     if (mode === 'watch' && e.key === 'Escape') { home(); return; } if (!['play', 'look', 'watch'].includes(mode) || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return; const k = e.key.toLowerCase(), code = e.code; if (/^arrow/.test(k)) { keys[k] = true; e.preventDefault(); return; } if (mode === 'look' && k === 'escape') G.editor.back(); if (mode !== 'play') return;
+    if (G.ride.on && !$('pause').open) { G.ride.key(e); return; }
     if (k === 'escape') { e.preventDefault(); if ($('pause').open) unpause(); else if (act) act = null; else if (sel.size) { sel.clear(); info(); } else pause(); return; } if ($('pause').open || e.repeat) return;
     const d = /^Digit([1-9])$/.exec(code); if (d) { const n = d[1]; if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { groups[n] = army().map(u => u.id); note(`Group ${n} set`); e.preventDefault(); } else if (groups[n]) { const L = groups[n].map(i => sim.get(i)).filter(Boolean); if (!L.length) return; const same = L.every(u => sel.has(u.id)) && sel.size === L.length; choose(L); if (same) view.look(L.reduce((a, u) => a + u.x, 0) / L.length, L.reduce((a, u) => a + u.y, 0) / L.length); } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const f = { a: () => { if (army().some(u => u.w)) act = { t: 'amove' }; }, s: stop, d: deploy, f: aimSupport, r: () => toggle('repair'), x: () => toggle('sell'), q: () => { tab = 'bld'; drawGrid(); }, w: () => { tab = 'def'; drawGrid(); }, e: () => { tab = 'inf'; drawGrid(); }, t: () => { tab = 'veh'; drawGrid(); }, h: () => { const b = sim.blds.find(q => q.p === ME && q.type === 'hq') || sim.blds.find(q => q.p === ME); if (b) view.look(b.x, b.y); }, ' ': () => { if (alertAt) view.look(alertAt.x, alertAt.y); }, p: pause }[k]; if (f) { f(); e.preventDefault(); }
+    const f = { a: () => { if (army().some(u => u.w)) act = { t: 'amove' }; }, s: stop, d: deploy, c: drive, f: aimSupport, r: () => toggle('repair'), x: () => toggle('sell'), q: () => { tab = 'bld'; drawGrid(); }, w: () => { tab = 'def'; drawGrid(); }, e: () => { tab = 'inf'; drawGrid(); }, t: () => { tab = 'veh'; drawGrid(); }, h: () => { const b = sim.blds.find(q => q.p === ME && q.type === 'hq') || sim.blds.find(q => q.p === ME); if (b) view.look(b.x, b.y); }, ' ': () => { if (alertAt) view.look(alertAt.x, alertAt.y); }, p: pause }[k]; if (f) { f(); e.preventDefault(); }
   });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
   // ---------- pause and options ----------
   function pause() { // online, the menu opens but the battle goes on
     if (mode !== 'play' || $('pause').open) return; paused = !net; save(); options(); $('pause').querySelector('h2').textContent = net ? 'Menu' : 'Paused'; $('pause').querySelector('.note').textContent = net ? 'The battle carries on while this is open. ' + (out ? 'You can leave without changing it.' : many() ? 'Leaving destroys your forces.' : 'Leaving gives your friend the win.') : 'Your battle saves itself in this browser every few seconds.'; $('p-hold').hidden = !net; $('p-hold').textContent = many() ? 'Pause for everyone' : 'Pause for both'; $('p-quit').textContent = net ? (out ? 'Leave battle' : 'Surrender') : setup.test ? 'Back to editor' : 'Main menu'; $('pause').showModal(); }
-  function unpause() { paused = false; $('pause').close(); prev = performance.now(); }
+  function unpause() { paused = false; $('pause').close(); prev = performance.now(); if (G.ride.on) G.ride.lock(); }
   $('btn-menu').onclick = pause; $('p-go').onclick = unpause; $('pause').addEventListener('cancel', e => { e.preventDefault(); unpause(); }); $('p-quit').onclick = () => { if (net) { if (!out) cmd({ t: 'resign' }); G.online.leave(); } save(); unpause(); leave(); }; $('p-hold').onclick = () => { unpause(); if (net) net.say({ t: 'pause', on: true }); }; $('p-full').onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => note('Full screen is not available here', 1)); };
   function options() {
     const rows = [net ? null : ['Game speed', 'speed', [[0.7, 'Slow'], [1, 'Normal'], [1.5, 'Fast']]], ['Orders', 'classic', [[false, 'Right-click'], [true, 'Classic left-click']]], ['Graphics', 'gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]], ['Frame rate', 'fps', [[false, 'Hide'], [true, 'Show']]], ['Edge scrolling', 'edge', [[true, 'On'], [false, 'Off']]], ['Voices', 'voice', [[true, 'On'], [false, 'Off']]]].filter(Boolean);
@@ -405,8 +417,8 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else prev = performance.now(); });
 
   // ---------- overlay: health bars, drag box ----------
-  function overlay() {
-    const k = over.width / view.w; oc.setTransform(k, 0, 0, k, 0, 0); oc.clearRect(0, 0, view.w, view.h); const s = view.h / (2 * Math.tan(view.cam.fov * Math.PI / 360)) / view.dist, w = view.world, P = me();
+  function overlay(dt) {
+    const k = over.width / view.w; oc.setTransform(k, 0, 0, k, 0, 0); oc.clearRect(0, 0, view.w, view.h); if (G.ride.on) { G.ride.hud(oc, dt); return; } const s = view.h / (2 * Math.tan(view.cam.fov * Math.PI / 360)) / view.dist, w = view.world, P = me();
     const bar = (x, y, wd, f, c, h = 5) => { oc.fillStyle = '#0b100fd0'; oc.fillRect(x - wd / 2 - 1, y - 1, wd + 2, h + 2); oc.fillStyle = c; oc.fillRect(x - wd / 2, y, Math.max(0, wd * f), h); }, hc = f => f > 0.6 ? '#8fdc4f' : f > 0.3 ? '#f2bd45' : '#ee4b32';
     for (const e of sim.units) { if (e.dead) continue; const on = sel.has(e.id), rank = e.rank && e.p === ME; if (!on && hover !== e.id && !rank) continue; if (!view.seen(e)) continue; const p = view.project(e.x, view.floor(e, e.x, e.y) + view.alt(e) + view.models[e.type].top, e.y); if (p.x < -40 || p.x > view.w + 40) continue; const wd = Math.max(18, e.r * 2 * s); if (on || hover === e.id) { bar(p.x, p.y - 6, wd, e.hp / e.max, hc(e.hp / e.max)); if (e.type === 'harvester' && e.p === ME) bar(p.x, p.y + 1, wd, e.cargo / G.data.LOAD, '#f2bd45', 3); } if (rank) { oc.strokeStyle = '#ffd95a'; oc.lineWidth = 2; for (let i = 0; i < e.rank; i++) { oc.beginPath(); oc.moveTo(p.x + wd / 2 - 1, p.y + 9 - i * 5); oc.lineTo(p.x + wd / 2 + 4, p.y + 5 - i * 5); oc.lineTo(p.x + wd / 2 + 9, p.y + 9 - i * 5); oc.stroke(); } } }
     for (const b of sim.blds) { const on = sel.has(b.id) || hover === b.id || (act && (act.t === 'repair' || act.t === 'sell') && b.p === ME); if (!on && !b.fix || !view.seen(b)) continue; const p = view.project(b.x, view.models[b.type].top + 0.25, b.y), wd = b.w * s * 0.9; bar(p.x, p.y - 8, wd, b.hp / b.max, hc(b.hp / b.max), 6); if (b.fix && b.p === ME) { oc.fillStyle = '#bfe0ff'; oc.font = '600 14px "Barlow Semi Condensed",sans-serif'; oc.textAlign = 'center'; oc.fillText('Repairing', p.x, p.y - 13); } if (b.prime && sel.has(b.id)) { oc.fillStyle = '#fff'; oc.font = '600 14px "Barlow Semi Condensed",sans-serif'; oc.textAlign = 'center'; oc.fillText('Primary', p.x, p.y - 13); } }
@@ -421,7 +433,7 @@
   }
 
   // ---------- frame ----------
-  const side = () => mode === 'menu' || mode === 'look' || mode === 'watch' ? 0 : $('side').offsetWidth;
+  const side = () => mode === 'menu' || mode === 'look' || mode === 'watch' || G.ride.on || body.classList.contains('drill') ? 0 : $('side').offsetWidth;
   function layout() { const w = innerWidth, h = innerHeight; view.resize(w, h, true); cv.style.width = w + 'px'; cv.style.height = h + 'px'; const r = Math.min(2, devicePixelRatio || 1); over.width = w * r; over.height = h * r; over.style.width = w + 'px'; over.style.height = h + 'px'; const mw = Math.max(100, side() - 22); mini.width = mw * r; mini.height = Math.round(mw * 0.74) * r; mini.style.height = Math.round(mw * 0.74) + 'px'; // keep the point of interest in the part of the canvas you can see
     const off = side() / 2; view.cam.setViewOffset(w, h, off, 0, w, h); }
   addEventListener('resize', layout);
@@ -444,11 +456,11 @@
       if (net) {
         if (net.lead(sim) > 60) catchUp(30); $('load').hidden = net.lead(sim) <= 60; if (!$('load').hidden) { acc = 0; $('load').querySelector('i').style.width = sim.tick / (net.have * G.net.TURN) * 100 + '%'; return; }
         acc += raw * net.pace(sim); let n = 0; while (acc >= 1 / TPS && n++ < 8) { if (!net.step(sim)) { acc = 1 / TPS; break; } acc -= 1 / TPS; events(); } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play') scroll(raw);
-      } else if (!paused) { acc += raw * opt.speed; let n = 0; while (acc >= 1 / TPS && n++ < 8) { sim.step(); acc -= 1 / TPS; events(); if (mode !== 'play' && mode !== 'done') break; } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play') scroll(raw); }
+      } else if (!paused) { acc += raw * (G.ride.on ? 1 : opt.speed); let n = 0; while (acc >= 1 / TPS && n++ < 8) { G.ride.tick(); sim.step(); acc -= 1 / TPS; events(); if (mode !== 'play' && mode !== 'done') break; } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play' && !G.ride.on) scroll(raw); if (G.ride.wait) { const id = setup.drill && mode === 'play' ? nextTank() : -1; if (id) G.ride.wait = false; if (id > 0) G.ride.enter(id, true); } G.ride.frame(raw); }
       view.ghost = null; view.aim = null; if (act && mode === 'play') { const g = mouse.x < innerWidth - side() || touchy ? view.ground(mouse.x, mouse.y) : null; if (g && act.t === 'place') { if (!me().q[B[act.type].q] || me().q[B[act.type].q].type !== act.type) act = null; else { const s = spot(act.type, g); view.ghost = { type: act.type, x: s.x, y: s.y, ok: sim.canPlace(ME, act.type, s.x, s.y) }; } } if (g && act && act.t === 'super') view.aim = g; if (g && act && act.t === 'power') view.aim = { x: g.x, y: g.y, r: POWERS[FAC[me().fac].support].r || 2 }; }
     }
-    view.draw(al, paused ? 0 : raw);
-    if (mode !== 'watch') { overlay(); if ((uiT += raw) > 0.1) { uiT = 0; sidebar(); cursor(); } if (now - lastSave > 10000) { lastSave = now; save(); } }
+    view.draw(al, paused ? 0 : raw); G.ride.look();
+    if (mode !== 'watch') { overlay(paused ? 0 : raw); if ((uiT += raw) > 0.1) { uiT = 0; if (!G.ride.on) { sidebar(); cursor(); } } if (now - lastSave > 10000) { lastSave = now; save(); } }
     // Give the machine less to draw if it is struggling, and try more again once it has been smooth for a while.
     if (raw < 0.2) {
       slow = slow * 0.95 + raw * 0.05; frames++; const lv = view.lv || 0, set = n => { view.level(n); frames = 0; slow = 0.016; layout(); };
@@ -463,6 +475,8 @@
   // what js/online.js needs from the page
   G.page = { opt, keep, note, kind: setKind, preview: lobbyMap, seats, about, swatches, press, cards, maps: playable, fresh: id => { delete maps[id]; }, mapOf: id => ({ id, map: docOf(id) || id, seed: need(id).m.seed }), get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { home(); pick(); }, hidden() { if ((document.hidden || performance.now() - prev > 700) && net && (mode === 'play' || (mode === 'done' && !sim.over))) catchUp(80); /* covered windows may stop drawing without saying they are hidden */ } };
   G.debug = { get net() { return net; }, get me() { return ME; }, get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
+  G.ride.init({ view, cmd, canvas: cv, note, pause, face: u => { let a = u.a, bd = 25; if (setup.drill) for (const e of sim.units) if (sim.foe(ME, e.p)) { const d = hyp(u.x - e.x, u.y - e.y); if (d < bd) { bd = d; a = Math.atan2(e.y - u.y, e.x - u.x); } } return a; }, sim: () => sim, me: () => ME, live: () => (mode === 'play' || mode === 'done') && !paused, next: (x, y) => setup.drill ? nextTank(x, y) : undefined,
+    changed(id) { cv.style.cursor = G.ride.on ? 'none' : 'default'; hover = null; layout(); if (!sim || mode !== 'play') return; if (id && sim.get(id)) choose([sim.get(id)]); else info(); if (id && setup.drill) note('Select a tank and press C to drive it. The computer runs your side.'); } });
   G.editor.init({
     view, start, colors: () => G.roster.cast('four', [{ color: opt.color }]).map(p => hex(p.color)),
     changed(id) { if (id) opt.map = 'my:' + id; for (const k in maps) if (!MAPS[k]) delete maps[k]; listMaps(); if (id || mode === 'menu') pick(); },

@@ -16,6 +16,8 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/models2.js`: the same for the units and buildings that came with the factions, plus the parachute.
 - `js/models2.js`: models for the later units and buildings, including each side's own.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
+- `js/ride.js`: driving a battle tank yourself (select it, press C, or **Drive a tank here** on the setup screen, where a computer runs your side). Camera, sky, controls and sight. The rules are `board`, `helm` and `glide` in `sim.js`, with the numbers in `CREW`: the page sends `crew` and `helm` commands like any other order, once a tick and only when the controls change, so saves replay. Not offered online or on touch screens yet.
+- From a tank, `uRide` is 1: what you can't see fades into haze (`veil` in `world.js`) instead of black, scenery comes from `World.cone`, and detail goes by distance (`View.fine`).
 - `js/preview.js`: map pictures. The map shown is the one you play: `ui.js` picks the seed when a layout is first needed (`need`, `roll`).
 - The setup screen (`#title`) has no battle behind it and `sim` is null there: keep it that way, so the page opens quickly and idles at no cost. **Watch a battle here** (`watch` in `ui.js`) runs computers on the chosen map, joined a few minutes in. The online lobby shares its parts (`cards`, `show`, `seats`, `about`), so a change to one shows in both.
 - `js/audio.js`: synthesised sound. `js/ui.js`: page, input, menus, saves, main loop.
@@ -51,6 +53,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
 - `node test/many.js`: maps and rules for three and four, and allies. `node test/many.js three|four|teams [n]`: computers against each other, to see that every base wins its share, and how long steps take with 160 units.
 - `node test/party.js`: the same on the real page, with watching after a defeat and a four-base map in the editor.
+- `node test/ride.js [map]`: driving a tank on the real page, with a replay check.
 - `node test/crowd.js [map] [seed]`: how much fighting units overlap. Badly overlapped should stay near or under 1%.
 - `node test/bridge.js [seed]`: units stay between the railings (`Sim.deck`).
 - `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.

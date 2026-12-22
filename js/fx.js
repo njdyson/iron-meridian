@@ -29,7 +29,7 @@
           float k=iMis.y; vUv=(vec2(mod(k,4.0),floor(k/4.0))+position.xy*0.98+0.5)/vec2(4.0,2.0); vC=iCol; vAdd=iMis.z; vP=iPos.xz;
           ${flat ? 'vec4 mv=viewMatrix*vec4(iPos.x+q.x*(1.0+iMis.w), iPos.y, iPos.z+q.y*(1.0+iMis.w), 1.0); gl_Position=projectionMatrix*mv; gl_Position.z-=0.0025*gl_Position.w;' : 'vec4 mv=viewMatrix*vec4(iPos.xyz,1.0); mv.xy+=q; gl_Position=projectionMatrix*mv;'} }`,
         fragmentShader: `varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec2 vP; uniform sampler2D uTex; ${G.FOG}
-          void main(){ vec4 t=texture2D(uTex,vUv); float a=t.a*vC.a; if(a<0.004) discard; float f=shroud(vP); vec4 o=vec4(t.rgb*vC.rgb*f,a); o=linearToOutputTexel(o); gl_FragColor=vec4(o.rgb*a, a*(1.0-vAdd)); }`,
+          void main(){ vec4 t=texture2D(uTex,vUv); float a=t.a*vC.a; if(a<0.004) discard; float f=shroud(vP); if(uRide>0.5){ a*=clearness(vP); f=1.0; if(a<0.004) discard; } vec4 o=vec4(t.rgb*vC.rgb*f,a); o=linearToOutputTexel(o); gl_FragColor=vec4(o.rgb*a, a*(1.0-vAdd)); }`,
       });
       this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.renderOrder = order; scene.add(this.m); this.g = g;
     }

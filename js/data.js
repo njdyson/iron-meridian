@@ -40,6 +40,7 @@
     jam: { dmg: 12, cd: 3.6, range: 7, head: 'beam', v: 0, stun: 2.5 },
     battery: { dmg: 42, cd: 1.1, range: 8.5, head: 'rocket', v: 14, air: 1 },
     bastion: { dmg: 190, cd: 4, range: 10.5, min: 2, head: 'shell', v: 22, splash: 1.1 },
+    coax: { dmg: 8, cd: 0.15, range: 7, head: 'bullet', v: 0 }, // the machine gun beside the cannon, only for a tank driven by a person
     barrage: { dmg: 120, cd: 0, range: 99, head: 'he', v: 14, splash: 1.6, arc: 1 },
   };
 
@@ -117,10 +118,17 @@
     hard: { name: 'Hard', rate: 1.1, income: 1.25, first: 180, gap: 65, wave: 9, grow: 6, maxWave: 45, harv: 6, def: 11, ref: 3, tier: 2, mix: 1 },
   };
 
+  // Units a person can get into and drive, and what changes while they do. speed: times the normal top speed, and back: in reverse.
+  // turn: radians/s. pull and brake: cells/s gained or lost each second. range: how far a shell flies. cd: seconds to reload. take: share of
+  // the damage that gets through. sight: extra cells seen. A shell from the side or from behind does side or rear times the damage.
+  const CREW = {
+    tank: { speed: 1.25, back: 0.6, turn: 1.9, pull: 4, brake: 8, range: 11, cd: 1.6, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.8 },
+  };
+
   const COLORS = [
     { name: 'Crimson', hex: 0xd12a1c }, { name: 'Cobalt', hex: 0x2a62d9 }, { name: 'Gold', hex: 0xe8a80c },
     { name: 'Teal', hex: 0x129a8c }, { name: 'Violet', hex: 0x8a3fc4 }, { name: 'Orange', hex: 0xee6a12 },
   ];
 
-  G.data = { TPS, WARHEAD, W, U, B, X, FAC, POWERS, DIFF, COLORS, SUPER_TIME: 240, START_CREDITS: 7500, LOAD: 1000, VERSION: 7 };
+  G.data = { TPS, WARHEAD, W, U, B, X, FAC, POWERS, DIFF, CREW, COLORS, SUPER_TIME: 240, START_CREDITS: 7500, LOAD: 1000, VERSION: 7 };
 })(globalThis.G = globalThis.G || {});
