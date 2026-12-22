@@ -1,6 +1,6 @@
 // Map generator. Every map is point-symmetric so both sides get the same ground.
 (function (G) {
-  const N = 96;
+  const N = 128; // cells along each side
   const T = { GROUND: 0, WATER: 1, CLIFF: 2, TREE: 3, BRIDGE: 4, HOUSE: 5 };
 
   const MAPS = {
@@ -50,14 +50,14 @@
     // average a point with its mirror image, then stretch the contrast back
     const sym = (f, x, y, s) => ((f(x * s, y * s) + f((N - x) * s, (N - y) * s)) / 2 - 0.5) * 1.35 + 0.5;
 
-    const starts = [{ x: 17, y: 78 }, { x: 79, y: 18 }];
+    const starts = [{ x: 25, y: 102 }, { x: 103, y: 26 }];
     const half = [
-      { x: 31, y: 84, r: 4.6 }, { x: 12, y: 60, r: 4.2 }, { x: 38, y: 64, r: 3.6 },
-      { x: 55, y: 85, r: 4.2 }, { x: 11, y: 36, r: 3.8, gem: 1 },
+      { x: 39, y: 109, r: 4.6 }, { x: 19, y: 84, r: 4.2 }, { x: 47, y: 87, r: 3.8 },
+      { x: 71, y: 113, r: 4.4 }, { x: 13, y: 54, r: 4, gem: 1 }, { x: 96, y: 114, r: 4.2 },
     ];
     const mir = o => Object.assign({}, o, { x: N - o.x, y: N - o.y });
     const ores = half.concat(half.map(mir));
-    const der = [{ x: 27, y: 58 }, { x: 46, y: 77 }];
+    const der = [{ x: 36, y: 77 }, { x: 60, y: 102 }];
     const derricks = der.concat(der.map(d => ({ x: N - d.x - 2, y: N - d.y - 2 })));
     const clear = [
       ...starts.map(s => ({ x: s.x, y: s.y, r: 13 })),
@@ -74,7 +74,7 @@
     };
     const uv = (x, y) => [(x + y - N) * R2, (x - y) * R2];
     const roadD = (x, y) => { const [u, v] = uv(x, y); return Math.abs(u - (M.river ? 5 * smooth(5, 13, Math.abs(v)) : 5) * Math.sin(v * 0.13)); };
-    const crossings = M.river ? [-34, 0, 34] : [];
+    const crossings = M.river ? [-44, 0, 44] : [];
     const riverMid = u => 4.5 * Math.sin(u * 0.11);
     // < 0 is under water
     const waterD = (x, y) => {
@@ -127,7 +127,7 @@
       for (const i of [y * N + x, j]) if (type[i] === T.GROUND) { ore[i] = amt; gem[i] = o.gem ? 1 : 0; }
     }
     // villages beside the road
-    for (const h of [[36, 54], [39, 51], [33, 57.5], [41, 57], [44, 54.5]]) {
+    for (const h of [[52, 70], [55, 67], [49, 73.5], [57, 73], [60, 70.5], [76, 94], [80, 96], [75, 98]]) {
       const x = Math.round(h[0]), y = Math.round(h[1]);
       const spots = [[x, y], [N - x - 2, N - y - 2]];
       const ok = spots.every(([a, b]) => [0, 1].every(dy => [0, 1].every(dx => {
