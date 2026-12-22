@@ -147,7 +147,7 @@
         this.model(b.type, this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), { ta: b.pt + wrap(b.ta - b.pt) * al, team: this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.type === 'silo' && b.p >= 0 ? s.players[b.p].sup / (G.data.SUPER_TIME * TPS) : 0 });
         an.a += dt;
         if (up < 1) { const o = this.o; o.position.set(b.x, h, b.y); o.rotation.set(0, 0, 0); o.scale.set(b.w - 0.1, Math.min(1, 1.6 * (1 - up) + 0.25) * (top * 0.8 + 0.1), b.h - 0.1); o.updateMatrix(); this.push(this.scafG, o.matrix, NEUTRAL, 0, 0); if (Math.random() < dt * 5) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + e * top, b.y + b.h * 0.45, 3, 1, [0.7, 0.85, 1]); if (an.a > 0.05) { an.a = 0; const q = Math.random() * 6.3; fx.smoke(b.x + Math.cos(q) * b.w * 0.55, h + 0.1, b.y + Math.sin(q) * b.h * 0.55, 1, 0.5, 0.8, 0.5, 0.25); } continue; }
-        const md = this.models[b.type]; if (md.smoke && !(b.p >= 0 && s.players[b.p].low) && an.a > 0.16) { an.a = 0; const q = md.smoke[Math.random() * md.smoke.length | 0]; fx.smoke(b.x + q[0], h + q[1], b.y + q[2], 1, 0.26, 2.2, 0.72, 0.55); }
+        const md = this.models[b.type]; if (b.men.length && md.floor && (this.viewer < 0 || s.players[this.viewer].vis[b.cy * N + b.cx])) this.crew(b, h + 0.03 + md.floor, al, live, dt); if (md.smoke && !(b.p >= 0 && s.players[b.p].low) && an.a > 0.16) { an.a = 0; const q = md.smoke[Math.random() * md.smoke.length | 0]; fx.smoke(b.x + q[0], h + q[1], b.y + q[2], 1, 0.26, 2.2, 0.72, 0.55); }
         if (b.stun > s.tick && Math.random() < dt * 7) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + top * 0.6, b.y + (Math.random() - 0.5) * b.h, 3, 1.4, [0.6, 0.8, 1]);
         an.b += dt; if (hp < 0.6 && an.b > 0.1) { an.b = 0; const sx = b.x + Math.sin(b.id * 5) * b.w * 0.28, sz = b.y + Math.cos(b.id * 3) * b.h * 0.28; fx.smoke(sx, h + top * 0.55, sz, 1, 0.45, 1.8, 0.1, 1); if (hp < 0.4) { fx.fire(sx, h + top * 0.45, sz, 1, 0.36, 0.5); fx.fire(b.x - Math.sin(b.id * 5) * b.w * 0.25, h + top * 0.35, b.y + 0.3, 1, 0.3, 0.5); } }
         if (b.fix && Math.random() < dt * 8) fx.sparks(b.x + (Math.random() - 0.5) * b.w * 0.7, h + top * 0.5, b.y + (Math.random() - 0.5) * b.h * 0.7, 3, 1.2, [0.7, 0.85, 1]);
@@ -221,7 +221,7 @@
     }
     ranges(al) {
       if (this.ride || !this.sel.size || this.sel.size > 40) return; const { W } = G.data, s = this.sim, L = [...this.sel].map(i => s.get(i)).filter(e => e && !e.dead && e.p >= 0 && this.seen(e)), at = (e, r) => ({ x: e.unit ? e.px + (e.x - e.px) * al : e.x, z: e.unit ? e.py + (e.y - e.py) * al : e.y, r });
-      const gun = e => W[e.unit ? e.w : e.wp]; this.ring(L.filter(gun).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; this.ring([at(e, e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
+      const gun = e => e.men.length && s.defOf(e).ports ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : W[e.unit ? e.w : e.wp]; this.ring(L.filter(gun).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; this.ring([at(e, e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
     }
 
     marks(al) { // selection rings, rally points
@@ -242,9 +242,17 @@
       if (d.w1 || d.reach) this.ring([{ x: x + d.w / 2, z: y + d.h / 2, r: d.sight + (d.w > 1 ? 1 : 0) }], false);
       if (d.w1) { const R = G.data.W[d.w1].range; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283 + this.t * 0.1, X = x + 0.5 + Math.cos(a) * R, Z = y + 0.5 + Math.sin(a) * R; g.put(X, w.at(X, Z) + 0.1, Z, 0.3, 0, 0, 1, 1, 0.6, 0.9, 0.6); } }
     }
+    perch(u) { const e = u && u.in && this.sim.get(u.in); return e ? this.models[e.type].floor || 0 : 0; } // how far up a soldier inside something stands
+    // Soldiers up a tower, or on anything else whose model has a floor to stand on
+    crew(b, h, al, live, dt) {
+      const s = this.sim; for (const u of b.men) {
+        if (this.ride && this.ride.id === u.id) continue; const an = this.state(u.id, live), since = s.tick + al - (u.shot || -99), k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = 0;
+        this.model(u.type, this.base(u.x, h, u.y, u.pa + wrap(u.a - u.pa) * al, false, 0.95), { ta: 0, team: this.color(u.p), recoil: Math.max(0, 1 - since / 7), walk: 0, move: 0, aim: an.aim, kneel: 0, seed: u.id, hit: 0, dmg: 0 });
+      }
+    }
     muzzle(ev) {
       const e = this.sim.get(ev.id), m = this.models[e ? e.type : 'tank'], z = m.muz ? m.muz[(this.mz = (this.mz || 0) + 1) % m.muz.length] : [0.35, 0.42, 0.08], c = Math.cos(ev.a), s = Math.sin(ev.a);
-      if (e && e.armor === 'inf') { const k = this.big || 1, kn = this.anim.get(e.id); return [ev.x + (c * z[0] - s * z[2]) * k, this.world.at(ev.x, ev.y) + (z[1] - (kn && kn.kn || 0) * 0.17) * k, ev.y + (s * z[0] + c * z[2]) * k]; }
+      if (e && e.armor === 'inf') { const k = this.big || 1, kn = this.anim.get(e.id); return [ev.x + (c * z[0] - s * z[2]) * k, this.world.at(ev.x, ev.y) + this.perch(e) + (z[1] - (kn && kn.kn || 0) * 0.17) * k, ev.y + (s * z[0] + c * z[2]) * k]; }
       const h = (e && e.unit ? this.floor(e, ev.x, ev.y) : this.world.at(ev.x, ev.y)) + (e && e.fly ? this.alt(e) : 0), ox = e && e.type === 'flak' ? -0.24 : e && e.type === 'jam' ? -0.32 : 0; return [ev.x + c * (z[0] + ox) - s * z[2], h + z[1], ev.y + s * (z[0] + ox) + c * z[2]];
     }
     shot(q, al, dt) {
@@ -255,7 +263,7 @@
         o.position.set(px, py + 0.5, pz); o.rotation.set(down ? Math.PI : 0, 0, 0); o.scale.setScalar(1); o.updateMatrix(); this.push(this.nukeG, o.matrix, NEUTRAL, 0, 0);
         const k = down ? 1 : -1; for (let i = 0; i < 2; i++) { fx.fire(px, py + 0.4 + k * 0.7, pz, 1, 0.5, 0.3); fx.smoke(px, py + k * 1.1, pz, 1, 0.7, 2.4, 0.6, 0.1); } return;
       }
-      const e = q.at0 || (q.at0 = { h0: q.k === 'barrage' ? 9 : Math.max(-0.3, w.at(q.sx, q.sy)) + (q.air ? 2.3 : 0.5) }), l = hyp(q.tx - q.sx, q.ty - q.sy) || 1, t = Math.min(1, hyp(x - q.sx, z - q.sy) / l), h1 = Math.max(-0.3, w.at(q.tx, q.ty)) + (q.tair ? 2.3 : 0.25);
+      const e = q.at0 || (q.at0 = { h0: q.k === 'barrage' ? 9 : Math.max(-0.3, w.at(q.sx, q.sy)) + (q.air ? 2.3 : 0.5 + this.perch(this.sim.get(q.by))) }), l = hyp(q.tx - q.sx, q.ty - q.sy) || 1, t = Math.min(1, hyp(x - q.sx, z - q.sy) / l), h1 = Math.max(-0.3, w.at(q.tx, q.ty)) + (q.tair ? 2.3 : 0.25);
       const arc = q.w.arc ? l * 0.42 : q.w.head === 'rocket' ? Math.min(0.9, l * 0.12) : 0, y = e.h0 + (h1 - e.h0) * t + 4 * arc * t * (1 - t); const sl = (h1 - e.h0) / l + 4 * arc * (1 - 2 * t) / l;
       o.position.set(x, y, z); o.rotation.set(0, -Math.atan2(q.ty - q.sy, q.tx - q.sx), Math.atan(sl), 'YXZ'); o.scale.setScalar(q.w.arc ? 1.7 : 1); o.updateMatrix(); o.rotation.order = 'XYZ';
       const rk = q.w.head === 'rocket'; this.push(rk ? this.missileG : this.shellG, o.matrix, NEUTRAL, rk ? 0 : 0.6, 0);
