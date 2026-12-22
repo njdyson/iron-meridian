@@ -41,6 +41,18 @@ for (const f in FAC) { const s = mk(f), L = ['power', 'barracks', 'refinery', 'f
   { const [foe, own] = race('mine', 'tank'); ok(`a mine hurts an enemy tank (${Math.round(foe.max - foe.hp)}), not ours`, foe.hp < foe.max && foe.hp > 0 && own.hp === own.max && own.left === 7); }
   { const s = lab(); put(s, 'mine', 1, c + 4, c); const r = s.addUnit('rifle', 0, c + 2, c, 0); run(s, 30); const o = [...s.obs.values()][0]; const hid = !(o.seen & 1); const e = s.addUnit('engineer', 0, c + 1, c, 0); run(s, 20); ok('only an engineer spots a mine', hid && o.seen & 1 && r.hp === r.max); s.issue(0, { t: 'lay', ids: [e.id], k: 'clear', x: c + 4, y: c }); run(s, 200); ok('and clears it safely', s.obs.size === 0 && e.hp === e.max && e.ord.t === 'idle'); }
 }
+{ // a second line waits its turn, and depots mend
+  const { LAY } = G.data, s = mk(), h = s.map.starts[0]; s.players[0].expl.fill(1); const [x, y] = xy(near(s, 0, 8)), e = s.addUnit('engineer', 0, x, y, 0), free = []; for (let r = 1; r < 7; r++) for (let a = 0; a < 6.283; a += 0.4) { const q = [x + Math.cos(a) * r, y + Math.sin(a) * r]; if (s.line(0, 'wire', ...q).length) free.push(q); }
+  const lay = (k, q, add) => s.issue(0, { t: 'lay', ids: [e.id], k, x: q[0], y: q[1], add }); lay('wire', free[0], true); lay('trap', free[free.length - 1], true); run(s, 3); ok('a second line waits for the first', e.ord.t === 'lay' && e.ord.k === 'wire' && e.ord.next.length === 1); run(s, 900); ok('and then gets laid', s.laid(0, 'wire') === 1 && s.laid(0, 'trap') === 1 && e.ord.t === 'idle'); void LAY; void h;
+  lay('wire', free[2], true); lay('wire', free[3]); run(s, 3); ok('without add, a new line replaces the rest', !e.ord.next);
+}
+{
+  const s = mk(); site(s, 0, 'power'); site(s, 0, 'refinery'); const b = site(s, 0, 'depot'), [x, y] = xy(near(s, 0, 9)), t = s.addUnit('tank', 0, x, y, 0), v = s.addUnit('harvester', 0, x + 1.5, y, 0), r = s.addUnit('rifle', 0, x, y + 1.5, 0), foe = s.addUnit('tank', 1, ...xy(near(s, 1, 9)), 0); run(s, 3);
+  for (const u of [t, v, r, foe]) u.hp = u.max * 0.3; const was = s.players[0].credits; s.issue(0, { t: 'service', ids: [t.id, v.id, r.id, foe.id], id: b.id }); run(s, 3); ok('only our own damaged vehicles go for repairs', t.ord.t === 'service' && v.ord.t === 'service' && r.ord.t !== 'service' && foe.ord.t !== 'service');
+  let n = 0; while (n < 2400 && (t.hp < t.max || v.hp < v.max)) { run(s, 20); n += 20; } ok(`a depot mends them (${n / TPS} s)`, t.hp === t.max && v.hp === v.max && r.hp < r.max); run(s, 3); ok('then the tank stands by and the harvester goes back to work', t.ord.t === 'idle' && v.ord.t === 'harvest'); void was;
+  t.hp = t.max * 0.5; const broke = s.players[0]; broke.credits = 0; v.dead = 1; s.units.filter(u => u.type === 'harvester').forEach(u => { u.dead = 1; }); run(s, 200); ok('no money, no repairs', t.hp === t.max * 0.5); broke.credits = 5000; run(s, 200); ok('standing beside a depot is enough, and it costs money', t.hp > t.max * 0.5 && broke.credits < 5000);
+  t.hp = t.max * 0.5; s.issue(0, { t: 'service', ids: [t.id], id: 99999 }); run(s, 2); ok('a depot that is not there is ignored', t.ord.t === 'idle');
+}
 { // a tank driven by a person
   const s = mk('coast'), a = s.map.starts[0], [x, y] = xy(near(s, 0)), u = s.addUnit('tank', 0, x, y, 0), e = s.addUnit('tank', 1, x + 5, y, 0); e.stun = 1e9; run(s, 1); void a;
   s.issue(1, { t: 'crew', id: u.id }); run(s, 1); ok('nobody else can get in', !u.crew); s.issue(0, { t: 'crew', id: u.id }); run(s, 1); ok('taking control', !!u.crew);

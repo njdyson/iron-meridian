@@ -169,7 +169,7 @@
       for (const q of s.shots) this.shot(q, al, dt);
       this.obstacles(near);
       this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
-      this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) this.laying();
+      this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) this.laying(this.plot.cells, this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12], 0.85); if (this.todo && this.todo.length) this.laying(this.todo, [0.95, 0.85, 0.45], 0.4);
       if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
       this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd) || this.world.fresh; this.world.fresh = false; this.r.render(this.scene, this.cam);
     }
@@ -199,8 +199,8 @@
         if (q.k === 'mine') { const c = this.color(q.p); g.put(x, y + 0.05, z, 0.75, 0, 7, c.r + 0.15, c.g + 0.15, c.b + 0.15, 0.8, 0.3); }
       } void map;
     }
-    laying() { // the line about to be laid
-      const g = this.fx.gnd, w = this.world, c = this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12]; for (const i of this.plot.cells) { const x = i % N + 0.5, z = (i / N | 0) + 0.5; g.put(x, w.at(x, z) + 0.1, z, 1, 0, 6, ...c, 0.85, 0.2); }
+    laying(cells, c, a) { // lines about to be laid, and those an engineer still has to do
+      const g = this.fx.gnd, w = this.world; for (const i of cells) { const x = i % N + 0.5, z = (i / N | 0) + 0.5; g.put(x, w.at(x, z) + 0.1, z, 1, 0, 6, ...c, a, 0.2); }
     }
 
     // How far things reach. With several selected, one line goes round all of them together. fire: weapons, else sight
