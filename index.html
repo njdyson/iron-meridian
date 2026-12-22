@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Iron Meridian</title>
-<meta name="claude:search" content="Iron Meridian is a single-player real-time strategy war game in 3D, seen from above. You build a base, harvest ore, train infantry, tanks and gunships and fight a computer opponent across three maps. It looks like bright painted toy armour on a sunlit battlefield, with a command sidebar and minimap. In the vein of classic 1990s and 2000s base-building RTS games.">
+<meta name="claude:search" content="Iron Meridian is a real-time strategy war game in 3D, seen from above, for one to four players. You build a base, harvest ore, train infantry, tanks and gunships and fight computers or friends across nine maps. It looks like bright painted toy armour on a sunlit battlefield, with a command sidebar and minimap. In the vein of classic 1990s and 2000s base-building RTS games.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Saira+Stencil+One&display=swap">
 <link rel="stylesheet" href="css/game.css">
@@ -29,31 +29,43 @@
 </aside>
 
 <main id="title">
-  <div class="poster">
-    <h1>Iron Meridian</h1>
-    <p class="lead">Build a base, strip the valley of ore and flatten the other side.</p>
-    <div id="resume" hidden><button id="btn-resume" class="go alt">Resume last battle</button><small></small></div>
-    <div class="split"><h2>Battlefield</h2><button id="btn-maps">Map editor</button></div><div id="maps"></div>
-    <h2>Your side</h2><div id="facs" class="seg"></div><p id="side-tip"></p>
-    <h2 id="foe-h">Opponent <label>playing <select id="foes" aria-label="Opponent's side"></select></label></h2><div id="diffs" class="seg"></div>
-    <h2>Your colour</h2><div id="cols"></div>
-    <button id="btn-go" class="go">Start battle</button>
-    <button id="btn-net" class="go alt" hidden>Play a friend online</button>
-    <button id="btn-back" class="go alt" hidden>Rejoin your online battle</button>
-    <details><summary>How to play</summary>
-      <ul>
-        <li><b>Economy.</b> Harvesters bring ore to your refinery by themselves. More harvesters, more tanks. Send an engineer into an oil derrick for extra income.</li>
-        <li><b>Building.</b> Pick an item in the sidebar, wait for it to say Ready, click it again and place it near your base. Right-click cancels.</li>
-        <li><b>Power.</b> If you use more than you make, production slows and arc towers and radar shut down.</li>
-        <li><b>Units.</b> Drag a box to select, right-click to move or attack. Tanks crush infantry, rockets beat tanks and gunships, machine guns beat infantry.</li>
-        <li><b>Sides.</b> Each has its own units, one of its own defences, a bonus and a support power, which charges once you have a radar station.</li>
-        <li><b>Research.</b> An armoury lets you improve every unit you own. An ore mill makes ore worth more. Medics and repair trucks mend whoever stands near them.</li>
-        <li><b>Winning.</b> Destroy every enemy building.</li>
-      </ul>
-      <table id="keys"></table>
-    </details>
-  </div>
+  <section id="field" aria-label="Battlefield">
+    <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button></header>
+    <div id="resume" hidden><button id="btn-resume">Resume last battle</button><small></small></div>
+    <div id="chosen">
+      <button id="btn-map" title="Look closer" aria-label="Look closer at the map"><canvas id="pic"></canvas></button>
+      <div>
+        <h2 id="map-name"></h2>
+        <p id="blurb"></p>
+        <ul id="facts" class="facts"></ul>
+        <div class="acts"><button id="btn-zoom">Look closer</button><button id="btn-new" title="Same kind of map, with everything in new places">New layout</button><button id="btn-watch" title="Computers fight on this map while you look round">Watch a battle here</button></div>
+      </div>
+    </div>
+    <div class="split"><h2>Choose a map</h2><button id="btn-maps">Map editor</button></div>
+    <div id="maps" class="cards"></div>
+  </section>
+  <section id="setup" aria-label="Battle settings">
+    <h2>Kind of battle</h2><div id="kinds" class="seg four"></div><p id="kind-tip"></p>
+    <h2>Players</h2><div id="seats" class="seats"></div>
+    <h2>Your side</h2><div id="facs" class="seg"></div><div id="side-tip" class="about"></div>
+    <div class="foot"><button id="btn-go" class="go">Start battle</button><button id="btn-net" class="go alt" hidden>Play friends online</button><button id="btn-back" class="go alt" hidden>Rejoin your online battle</button></div>
+  </section>
 </main>
+<div id="watch" hidden><button id="w-back">Back</button><span id="w-say"></span><button id="w-follow" hidden>Follow the fighting</button><button id="w-play" class="go">Play this map</button></div>
+<dialog id="how">
+  <h2>How to play</h2>
+  <ul>
+    <li><b>Economy.</b> Harvesters bring ore to your refinery by themselves. More harvesters, more tanks. Send an engineer into an oil derrick for extra income.</li>
+    <li><b>Building.</b> Pick an item in the sidebar, wait for it to say Ready, click it again and place it near your base. Right-click cancels.</li>
+    <li><b>Power.</b> If you use more than you make, production slows and arc towers and radar shut down.</li>
+    <li><b>Units.</b> Drag a box to select, right-click to move or attack. Tanks crush infantry, rockets beat tanks and gunships, machine guns beat infantry.</li>
+    <li><b>Sides.</b> Each has its own units, one of its own defences, a bonus and a support power, which charges once you have a radar station.</li>
+    <li><b>Research.</b> An armoury lets you improve every unit you own. An ore mill makes ore worth more. Medics and repair trucks mend whoever stands near them.</li>
+    <li><b>Winning.</b> Destroy every enemy building. In a 2 v 2, allies share what they see and win together. Medics, repair trucks and engineers help your ally too.</li>
+  </ul>
+  <table id="keys"></table>
+  <div class="row"><button id="how-close" class="go">Close</button></div>
+</dialog>
 
 <section id="editor" hidden aria-label="Map editor">
   <canvas id="ed-cv"></canvas>
@@ -63,7 +75,7 @@
     <div id="ed-tools"></div>
     <div id="ed-size"><span>Brush</span><div class="seg"></div></div>
     <div id="ed-land" class="seg"></div>
-    <button id="ed-mirror" aria-pressed="true"><i></i><span>Same for both sides</span></button>
+    <button id="ed-mirror" aria-pressed="true"><i></i><span>Same for every base</span></button>
     <div class="trio"><button id="ed-undo" title="Undo (Ctrl+Z)">Undo</button><button id="ed-redo" title="Redo (Ctrl+Y)">Redo</button><button id="ed-fit" title="Show the whole map">Whole map</button></div>
     <ul id="ed-state" aria-live="polite"></ul>
     <footer><button id="ed-test" class="go">Test battle</button><button id="ed-look">See in 3D</button><button id="ed-share">Share</button></footer>
@@ -75,6 +87,7 @@
   <div id="mm-list"></div>
   <h3>Make a new one</h3>
   <div class="seg" id="mm-land"></div>
+  <div class="seg" id="mm-bases"><button id="b-2" data-k="2">Two bases</button><button id="b-4" data-k="4">Four bases</button></div>
   <div class="row"><button id="mm-random">Start from a random layout</button><button id="mm-blank">Start empty</button></div>
   <h3>Open a map someone sent you</h3>
   <form id="mm-open"><input id="mm-code" placeholder="Paste a map link or code" aria-label="Map link or code" autocomplete="off" spellcheck="false"><button>Open</button></form>
@@ -92,7 +105,7 @@
 
 <div id="fps" hidden></div>
 <dialog id="mapview" aria-label="Map">
-  <div class="seg" id="mv-tabs"></div>
+  <h2 id="mv-name"></h2>
   <div id="mv-pic"><canvas id="big"></canvas><button id="mv-in">Zoom in</button><button id="mv-fit">Whole map</button></div>
   <div id="mv-key"><span><i style="background:#ffd257"></i>Ore</span><span><i style="background:#62ead8"></i>Rich ore</span><span><canvas id="mv-oil"></canvas>Oil derrick</span><span id="mv-bridge"><i style="background:#c9bfa6;border-radius:2px"></i>Bridge</span><p id="mv-blurb"></p></div>
   <div class="row"><button id="mv-go" class="go" autofocus>Start battle</button><button id="mv-new">New layout</button><button id="mv-close">Close</button></div>
@@ -104,18 +117,31 @@
   <p class="note">Your battle saves itself in this browser every few seconds.</p>
 </dialog>
 <dialog id="lobby">
-  <h2>Play a friend</h2>
-  <p id="l-say" aria-live="polite"></p>
-  <div id="l-link"><input id="l-url" readonly aria-label="Invite link"><button id="l-copy">Copy link</button></div>
-  <div id="l-seats"></div>
-  <label id="l-named">Your name <input id="l-name" maxlength="16" autocomplete="off" spellcheck="false"></label>
-  <div id="l-facs" class="seg"></div>
-  <div id="l-cols"></div>
-  <div id="l-maps" class="seg"></div>
-  <div class="row"><button id="l-go" class="go">Start battle</button><button id="l-out">Leave</button></div>
+  <section id="l-field">
+    <div class="pic"><canvas id="l-pic"></canvas></div>
+    <h3 id="l-map"></h3>
+    <ul id="l-facts" class="facts"></ul>
+    <button id="l-new">New layout</button>
+    <div id="l-maps" class="cards"></div>
+  </section>
+  <section id="l-main">
+    <h2>Play friends</h2>
+    <p id="l-say" aria-live="polite"></p>
+    <div id="l-link"><input id="l-url" readonly aria-label="Invite link"><button id="l-copy">Copy link</button></div>
+    <div id="l-set">
+      <h3>Kind of battle</h3><div id="l-kinds" class="seg four"></div>
+      <h3>Players</h3><div id="l-seats" class="seats"></div>
+      <h3>You</h3>
+      <label id="l-named"><span>Name</span><input id="l-name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+      <div id="l-team"><span>Team</span><div id="l-teams" class="seg"></div></div>
+      <div id="l-paint"><span>Colour</span><div id="l-cols"></div></div>
+      <div id="l-facs" class="seg"></div><div id="l-about" class="about"></div>
+    </div>
+    <div class="row"><button id="l-go" class="go">Start battle</button><button id="l-out">Leave</button></div>
+  </section>
 </dialog>
 <div id="hold" hidden role="status"><b></b><button id="h-go"></button></div>
-<dialog id="end"><h2></h2><p></p><table></table><div class="row"><button id="e-again" class="go">Play again</button><button id="e-menu">Main menu</button></div></dialog>
+<dialog id="end"><h2></h2><p></p><table></table><div class="row"><button id="e-again" class="go">Play again</button><button id="e-watch" hidden>Keep watching</button><button id="e-menu">Main menu</button></div></dialog>
 
 <script src="vendor/three.min.js"></script>
 <script src="js/data.js"></script>
@@ -124,13 +150,12 @@
 <script src="js/custom.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/ai.js"></script>
-<script src="js/snap.js"></script>
-<script src="js/demo.js"></script>
 <script src="js/models.js"></script>
 <script src="js/models2.js"></script>
 <script src="js/world.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/view.js"></script>
+<script src="js/roster.js"></script>
 <script src="js/preview.js"></script>
 <script src="js/library.js"></script>
 <script src="js/editor.js"></script>

@@ -37,7 +37,7 @@
     return c;
   }
 
-  // v: zoom (1 fits the whole map) and the map point in the middle. o: colours of the two sides, and whether to add labels.
+  // v: zoom (1 fits the whole map) and the map point in the middle. o: a colour and a name for each base (null: nobody starts there), and whether to add labels.
   function draw(c, pic, m, v, o) {
     const q = c.getContext('2d'), w = c.width, h = c.height, s = scale(w, h, v.z);
     q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, w, h); q.setTransform(s, s * SQUASH, -s, s * SQUASH, w / 2 - (v.x - v.y) * s, h / 2 - (v.x + v.y) * s * SQUASH);
@@ -45,8 +45,8 @@
     const at = (x, y) => [w / 2 + (x - v.x - (y - v.y)) * s, h / 2 + (x - v.x + (y - v.y)) * s * SQUASH], u = o.unit;
     if (o.labels) for (const d of m.derricks) { const [x, y] = at(d.x + 1, d.y + 1); derrick(q, x, y, u); }
     m.starts.forEach((p, i) => {
-      const [x, y] = at(p.x, p.y), r = u * (o.labels ? 11 : 6); q.beginPath(); q.arc(x, y, r, 0, 7); q.fillStyle = o.cols[i]; q.fill(); q.lineWidth = u * (o.labels ? 3 : 2); q.strokeStyle = '#fff'; q.stroke();
-      if (o.labels) text(q, (o.names || ['You', 'Enemy'])[i], x, y + r + u * 17, u);
+      const [x, y] = at(p.x, p.y), r = u * (o.labels ? 11 : 6); if (!o.cols[i]) { q.beginPath(); q.arc(x, y, r * 0.7, 0, 7); q.lineWidth = u * 2; q.strokeStyle = '#fff9'; q.stroke(); return; } q.beginPath(); q.arc(x, y, r, 0, 7); q.fillStyle = o.cols[i]; q.fill(); q.lineWidth = u * (o.labels ? 3 : 2); q.strokeStyle = '#fff'; q.stroke();
+      if (o.labels) text(q, o.names[i], x, y + r + u * 17, u);
     });
   }
   function derrick(q, x, y, u) { q.save(); q.translate(x, y); q.scale(u, u); q.lineJoin = 'round'; q.beginPath(); q.moveTo(-6, 7); q.lineTo(0, -9); q.lineTo(6, 7); q.closePath(); q.lineWidth = 5; q.strokeStyle = '#14100c'; q.stroke(); q.fillStyle = '#14100c'; q.fill(); q.lineWidth = 2; q.strokeStyle = '#fff'; q.stroke(); q.restore(); }

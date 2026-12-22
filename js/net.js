@@ -1,6 +1,6 @@
-// Online play, without the page: talks to the relay (server/relay.js) and keeps this machine's battle in step with the other.
-// Every command goes to the relay first. It comes back in a numbered turn, the same for both players, and only then reaches the
-// Sim. Nothing else about the battle is ever sent, so both machines must work it out alike: see js/num.js.
+// Online play, without the page: talks to the relay (server/relay.js) and keeps this machine's battle in step with the others.
+// Every command goes to the relay first. It comes back in a numbered turn, the same for every player, and only then reaches the
+// Sim. Nothing else about the battle is ever sent, so all machines must work it out alike: see js/num.js.
 (function (G) {
   const TURN = G.data.TPS / 10; // ticks in one turn: the relay sends ten turns a second
   const URL_ = new URL('net/', location.href.split(/[?#]/)[0]).href, wait = ms => new Promise(r => setTimeout(r, ms));
@@ -8,14 +8,14 @@
     const r = await fetch(URL_ + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }); if (r.ok) return r;
     let no = 'down'; try { no = (await r.json()).no || 'down'; } catch (e) { /* not from the relay */ } throw Object.assign(new Error(no), { no: r.status >= 500 && no !== 'busy' ? 'down' : no });
   }
-  // Two players must have exactly the same rules. This is a fingerprint of the files that make up the battle.
+  // All players must have exactly the same rules. This is a fingerprint of the files that make up the battle.
   const rules = (async () => {
     if (!/^http/.test(location.protocol)) return ''; // opened as a file: no online play
     let h1 = 5381, h2 = 52711; for (const f of ['data', 'num', 'map', 'custom', 'sim', 'ai']) { const el = document.querySelector(`script[src*="js/${f}.js"]`), t = await (await fetch(el.src)).text(); for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 13) continue; h1 = Math.imul(h1, 33) ^ c; h2 = Math.imul(h2, 65599) + c | 0; } }
     return G.data.VERSION + '-' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
   })(); rules.catch(() => { /* said again when someone tries to play */ });
 
-  // A command from the other machine is checked before the Sim sees it. Both machines drop the same ones.
+  // A command from another machine is checked before the Sim sees it. All machines drop the same ones.
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), { U, B } = G.data;
   function clean(c) {
     if (!c || typeof c !== 'object' || typeof c.t !== 'string' || c.t.length > 20) return null; const o = {};
@@ -29,10 +29,10 @@
     return o;
   }
 
-  class Net { // one seat in one room. on(message) hears about everything except turns
-    constructor(seat, on) { Object.assign(this, seat); this.on = on; this.seq = 0; this.box = []; this.busy = false; this.dead = false; this.linked = false; this.ready = false; this.heard = 0; this.reset(); this.run(); }
+  class Net { // one seat in one room. who: which player in the battle each seat is, as computers have no seat. on(message) hears about everything except turns
+    constructor(seat, on) { Object.assign(this, seat); this.on = on; this.who = new Map(); this.seq = 0; this.box = []; this.busy = false; this.dead = false; this.linked = false; this.ready = false; this.heard = 0; this.reset(); this.run(); }
     reset() { this.have = 0; this.turns = new Map(); this.told = 0; this.hold = null; this.n = 0; this.over = false; this.lagging = false; }
-    static async make(what, me, room) { const r = await rules, s = await (await post(what, { rules: r, me, room })).json(); return Object.assign(s, { rules: r }); }
+    static async make(what, me, room) { const r = await rules, s = await (await post(what, { rules: r, me, room, seats: 4 })).json(); return Object.assign(s, { rules: r }); }
     async run() {
       let tries = 0; const watch = setInterval(() => { if (this.linked && performance.now() - this.heard > 7000 && this.cut) this.cut.abort(); }, 1000); // a dead line often gives no error, only silence
       while (!this.dead) {
@@ -69,7 +69,7 @@
     step(sim) { // runs one tick if it may, and says whether it did
       if (this.lead(sim) <= 0) { if (this.hold && this.told < this.have) { this.told = this.have; this.say({ t: 'done', n: this.n, turn: this.have }); } return false; } // the battle may be waiting to hear that we caught up
       const at = sim.tick / TURN;
-      if (Number.isInteger(at)) { const c = this.turns.get(at + 1); if (c) { for (const [p, x] of c) { const k = clean(x); if (k) sim.issue(p, k); } this.turns.delete(at + 1); } }
+      if (Number.isInteger(at)) { const c = this.turns.get(at + 1); if (c) { for (const [p, x] of c) { const k = clean(x), q = this.who.get(p); if (k && q !== undefined) sim.issue(q, k); } this.turns.delete(at + 1); } }
       sim.step(); sim.log.length = 0; const n = sim.tick / TURN;
       if (Number.isInteger(n)) {
         const late = this.have - n, was = this.lagging; this.lagging = late > 20 || (was && late > 4);

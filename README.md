@@ -6,10 +6,10 @@ A real-time strategy game that runs in the browser: build a base, harvest ore, k
 Open `index.html` in a browser. There is nothing to install or build.
 
 ## Make a map
-Choose **Map editor** on the title screen. Paint ground, water, cliffs, trees and ore, place bases, bridges and oil derricks, then try it in a test battle. **Share** gives a link that opens the map for a friend.
+Choose **Map editor** on the title screen. Paint ground, water, cliffs, trees and ore, choose two or four bases, place bridges and oil derricks, then try it in a test battle. **Share** gives a link that opens the map for a friend.
 
-## Play a friend
-Press **Play a friend online** and send them the link. That needs a server, so it works on a hosted copy, not when you open the file. To try it on your own machine, run `npm run online` and open http://localhost:8090 in two windows.
+## Play friends
+Up to four can play: 1 v 1, everyone for themselves, or 2 v 2, with computers in the empty seats. Press **Play friends online** and send them the link. That needs a server, so it works on a hosted copy, not when you open the file. To try it on your own machine, run `npm run online` and open http://localhost:8090 in two windows.
 
 To host it: serve the files, run `node server/relay.js 8090` on the same machine, and have the web server pass `/net/` to it unbuffered.
 
@@ -33,7 +33,7 @@ npm run desktop         # optional: makes an unsigned Windows program in desktop
 3. Snappy on ordinary laptops.
 
 ## Roadmap
-- **Now:** single player against the computer, and one friend against another online. Three maps, a map editor, three difficulty levels, saves itself.
+- **Now:** single player against the computer, and up to four people online. Nine maps with endless layouts, a map editor, three difficulty levels, saves itself.
 - **Next:** play-testing and balance.
 - **Later:** more kinds of randomly generated map.
 
