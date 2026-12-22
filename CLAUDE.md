@@ -6,18 +6,19 @@ Priorities, in order: good strategy, playable with friends in a browser, snappy 
 ## Layout
 Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/data.js`: units, buildings, weapons, balance. Bump `VERSION` whenever a rule or number changes, or old saves replay wrongly.
-- `js/map.js`: seeded, point-symmetric map generator. The three maps are settings for it, so random maps and a map builder should build on this file.
+- `js/map.js`: seeded, point-symmetric map generator. The three maps are settings for it, so random maps and a map builder should build on this file. `N` is the size in cells and must divide by 4. Start points, ore, derricks, villages and crossings are placed by hand for that size.
 - `js/sim.js`: the whole battle at 20 ticks a second. `js/ai.js`: computer opponent, which gives the same commands as a player.
 - `js/snap.js`: freezes and thaws a Sim as JSON. `js/demo.js` (generated): a mid-battle moment per map for the title screen.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
+- `js/preview.js`: map pictures for the title screen. The map shown is the one you play: `ui.js` picks the seed when the picture is made (`roll`).
 - `js/audio.js`: synthesised sound. `js/ui.js`: page, input, menus, saves, main loop.
 - `desktop/`: Electron wrapper for a Windows program.
 
 ## Rules
 - `sim.js`, `ai.js` and `map.js` must stay deterministic: no DOM, no `Math.random`, no clock, and nothing read from the view. Saves are a seed plus a command log, and online play is meant to be lockstep: machines swap commands and each runs the same Sim. `Sim.sum()` gives a checksum for spotting drift.
 - Never let graphics settings affect the simulation.
-- Drawing cost: scenery is drawn only near the camera (`World.cull`) and the ground in 36 squares. The ground covers most pixels, so its colour is mixed once at load into one picture (`World.bake`) and only read back each frame: add ground detail to the bake, not to the per-frame shader. Materials are Phong and Lambert, not Standard, for the same reason.
+- Drawing cost: scenery is drawn only near the camera (`World.cull`) and the ground in 64 squares. The ground covers most pixels, so its colour is mixed once at load into one picture (`World.bake`) and only read back each frame: add ground detail to the bake, not to the per-frame shader. Materials are Phong and Lambert, not Standard, for the same reason.
 - `View.level(0..5)` steps detail down when frames are slow and back up when they are smooth. Lower sharpness last: small units blur first.
 - Soldiers are posed in `View.model` (legs, aim, kneel). Wrecks and fallen soldiers (`View.remains`) are pictures only and must never reach the simulation.
 - Vehicles are drab with the player's colour on top surfaces, so sides can be told apart from above.

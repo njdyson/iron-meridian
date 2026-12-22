@@ -232,24 +232,30 @@
     field(goal) {
       let f = this.fields.get(goal);
       if (f && f.ver === this.ver) { f.used = this.tick; return f.c; }
-      const c = new Int32Array(NN).fill(INF), bk = []; // bucket queue
-      const put = (i, v) => { c[i] = v; (bk[v] || (bk[v] = [])).push(i); };
+      const c = new Int32Array(NN).fill(INF); this.edge(0, 0);
+      // A ring of buckets, one per distance. No step costs more than 19, so 20 are enough.
+      const { block, occ, edges } = this, bk = this.ring || (this.ring = Array.from({ length: 20 }, () => [])); let left = 0;
+      const put = (i, v) => { c[i] = v; bk[v % 20].push(i); left++; };
       const g = goal < 0 ? this.get(-goal) : null;
       if (g) { for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) put((g.cy + y) * N + g.cx + x, 0); } else put(goal, 0);
-      for (let v = 0; v < bk.length; v++) {
-        const l = bk[v]; if (!l) continue;
+      for (let v = 0; left > 0; v++) {
+        const l = bk[v % 20];
         for (let k = 0; k < l.length; k++) {
           const i = l[k]; if (c[i] !== v) continue;
-          const x = i % N, y = (i / N) | 0;
-          for (let d = 0; d < 8; d++) {
-            const nx = x + DX[d], ny = y + DY[d]; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-            const j = ny * N + nx; if (!this.pass(j)) continue;
-            if (d & 1 && (!this.pass(y * N + nx) || !this.pass(ny * N + x))) continue;
-            const w = v + (d & 1 ? 14 : 10) + this.edge(nx, ny);
-            if (w < c[j]) put(j, w);
-          }
+          const x = i % N, a = i >= N, b = i < NN - N, e = x < N - 1, w = x > 0; // is there a cell above, below, right, left?
+          const A = a && !block[i - N] && !occ[i - N], Z = b && !block[i + N] && !occ[i + N], E = e && !block[i + 1] && !occ[i + 1], Q = w && !block[i - 1] && !occ[i - 1];
+          let j, t;
+          if (E && (t = v + 10 + edges[j = i + 1]) < c[j]) put(j, t);
+          if (Q && (t = v + 10 + edges[j = i - 1]) < c[j]) put(j, t);
+          if (Z && (t = v + 10 + edges[j = i + N]) < c[j]) put(j, t);
+          if (A && (t = v + 10 + edges[j = i - N]) < c[j]) put(j, t);
+          // corners only where both sides are open
+          if (E && Z && (t = v + 14 + edges[j = i + N + 1]) < c[j] && !block[j] && !occ[j]) put(j, t);
+          if (Q && Z && (t = v + 14 + edges[j = i + N - 1]) < c[j] && !block[j] && !occ[j]) put(j, t);
+          if (Q && A && (t = v + 14 + edges[j = i - N - 1]) < c[j] && !block[j] && !occ[j]) put(j, t);
+          if (E && A && (t = v + 14 + edges[j = i - N + 1]) < c[j] && !block[j] && !occ[j]) put(j, t);
         }
-        bk[v] = null;
+        left -= l.length; l.length = 0;
       }
       if (this.fields.size > 90) {
         let old = null, ot = INF; for (const [k, q] of this.fields) if (q.ver !== this.ver || q.used < ot) { old = k; ot = q.ver !== this.ver ? -1 : q.used; }
