@@ -355,6 +355,14 @@
     const p = P().box(0, -0.12, 0, len, 0.16, w, C.conc2).box(0, 0.03, 0, len, 0.03, w * 0.82, 0x6d675c, { b: 0 }); for (const s of [-1, 1]) { p.box(0, 0.04, s * (w / 2 - 0.1), len, 0.16, 0.14, C.conc); for (let i = 0; i <= 6; i++) p.box(-len / 2 + 0.1 + i * (len - 0.2) / 6, 0.04, s * (w / 2 - 0.1), 0.18, 0.32, 0.2, C.conc); for (const x of [-len / 4, 0, len / 4]) p.box(x, -1.3, s * w * 0.3, 0.4, 1.2, 0.5, C.conc2); }
     return p.done();
   }
+  // What engineers lay. Each fills one cell, and wire runs along x so that neighbours join up.
+  function wire() {
+    const p = P().each([-0.46, 0.02], (q, x) => q.bar([x, 0, -0.17], [x + 0.03, 0.42, 0.12], 0.022, 0.018, C.wood, { s: 4 }).bar([x, 0, 0.17], [x + 0.03, 0.42, -0.12], 0.022, 0.018, C.wood, { s: 4 })), n = 20, at = (i, k) => { const a = i / n * 6.283 * 4 + k; return [-0.5 + i / n, 0.2 + Math.sin(a) * 0.17, Math.cos(a) * 0.2]; };
+    for (let i = 0; i < n; i++) p.bar(at(i, 0), at(i + 1, 0), 0.0125, 0.0125, C.steel, { s: 3 }); return p.bar([-0.5, 0.37, 0], [0.5, 0.37, 0], 0.0125, 0.0125, C.steel, { s: 3 }).done();
+  }
+  function trap() { const p = P(), L = 0.27; for (const [x, z, a] of [[-0.24, -0.2, 0.3], [0.23, 0.22, 1.2], [0.24, -0.26, 2]]) for (const [u, v] of [[1, 0], [-0.5, 0.87], [-0.5, -0.87]]) { const c = Math.cos(a), s = Math.sin(a), X = (u * c - v * s) * L, Z = (u * s + v * c) * L; p.bar([x - X * 0.8, 0.52, z - Z * 0.8], [x + X, 0, z + Z], 0.042, 0.042, C.rust, { s: 4 }); } return p.done(); }
+  function mine() { return P().cyl(0, 0, 0, 0.17, 0.15, 0.06, C.drab2, { s: 10 }).cyl(0, 0.06, 0, 0.07, 0.06, 0.035, C.brass, { s: 8 }).done(); }
+
   // What is left of a building: broken slabs, bent beams and wall stumps on its footprint.
   function rubble(w, h) {
     const r = G.map.rng(w * 7 + h), p = P(), n = Math.round(w * h * 5), J = k => (r() - 0.5) * k; p.box(0, -0.06, 0, w - 0.2, 0.09, h - 0.2, 0x4a443c, { b: 0.02 });
@@ -381,5 +389,5 @@
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, wire, trap, mine, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

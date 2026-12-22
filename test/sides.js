@@ -4,7 +4,7 @@ const G = require('./load.js'), { fork } = require('child_process'), F = Object.
 if (process.argv[2] === 'one') {
   process.on('message', ({ map, a, b, seed, ai }) => {
     const s = new G.Sim({ map, seed, credits: 7500, players: [{ name: 'A', color: 0, ai, fac: a }, { name: 'B', color: 1, ai, fac: b }] }), t = Date.now(), made = [{}, {}], used = [0, 0]; let worst = 0;
-    while (!s.over && s.tick < 48000) { const q = Date.now(); s.step(); worst = Math.max(worst, Date.now() - q); for (const e of s.ev) { if (e.t === 'unit') made[e.p][e.type] = (made[e.p][e.type] || 0) + 1; if (e.t === 'power') used[e.p]++; } s.ev.length = 0; }
+    while (!s.over && s.tick < 72000) { const q = Date.now(); s.step(); worst = Math.max(worst, Date.now() - q); for (const e of s.ev) { if (e.t === 'unit') made[e.p][e.type] = (made[e.p][e.type] || 0) + 1; if (e.t === 'power') used[e.p]++; } s.ev.length = 0; }
     process.send({ a, b, map, seed, win: s.over ? s.over.winner : -1, min: s.tick / 1200, made, used, ms: (Date.now() - t) / s.tick, worst });
   });
 } else {
