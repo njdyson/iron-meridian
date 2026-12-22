@@ -65,7 +65,7 @@
         varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; ${FOG}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 paint=mix(vec3(dot(vTeam,vec3(0.3,0.59,0.11))),vTeam,0.84)*0.92; diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*paint, vMask.x);
-        float gr=texture2D(uDet, vec2(vLp.x+vLp.y*0.7, vLp.z-vLp.y*0.6)*0.45).a*0.5+texture2D(uDet, vec2(vLp.x-vLp.y, vLp.z+vLp.y)*0.9).r*0.5;
+        float ga=texture2D(uDet, vec2(vLp.x+vLp.y*0.7, vLp.z-vLp.y*0.6)*0.45).a, gr=ga*0.5+texture2D(uDet, vec2(vLp.x-vLp.y, vLp.z+vLp.y)*0.9).r*0.5;
         diffuseColor.rgb*=mix(0.7,1.2,gr)*mix(0.62,1.0,smoothstep(-0.15,0.4,vWp.y));
         vec2 pc=vLp.xz/0.37+0.5, pd=abs(fract(pc)-0.5), pw=fwidth(pc)*0.8+0.02; // plate seams on painted roofs
         float seam=max(smoothstep(pw.x+0.015,0.015,pd.x),smoothstep(pw.y+0.015,0.015,pd.y));
@@ -76,9 +76,10 @@
         diffuseColor.rgb*=1.0-wall*smoothstep(0.3,0.8,dt.b)*0.34*(1.0-vMask.y);
         float chip=smoothstep(0.6,0.68,ch.r*0.62+gr*0.45)*(1.0-vMask.y); diffuseColor.rgb=mix(diffuseColor.rgb, mix(vec3(0.1,0.085,0.07),vec3(0.2,0.19,0.18),ch.b), chip*mix(0.22,0.75,vMask.x));
         diffuseColor.rgb=mix(diffuseColor.rgb, uMud*(0.45+0.6*ch.g), smoothstep(0.34,0.0,vMask.z+(gr-0.5)*0.4)*0.5*(1.0-vMask.y)*step(0.0,vLn.y+0.5));
-        diffuseColor.rgb*=(1.0-vFx.y*smoothstep(0.35,0.75,gr+0.15)*0.8)*mix(1.0,0.4,smoothstep(0.9,1.0,vFx.y));`)
+        float ember=0.0; if(vFx.y>0.01){ float burn=smoothstep(0.0,0.05,0.2+vFx.y*0.42-ga*0.86-ch.b*0.14); // battle damage: charred holes that spread, with a glowing rim
+        diffuseColor.rgb*=(1.0-vFx.y*0.35)*(1.0-burn*0.8)*mix(1.0,0.5,smoothstep(0.9,1.0,vFx.y)); ember=burn*(1.0-burn)*3.0*step(vFx.y,0.9)*step(0.12,vFx.y); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*vMask.y*1.5*(1.0-vFx.y)+vec3(1.0,0.75,0.5)*vFx.x;`)
+        totalEmissiveRadiance+=diffuseColor.rgb*vMask.y*1.5*(1.0-vFx.y)+vec3(1.0,0.75,0.5)*vFx.x+vec3(0.9,0.22,0.03)*ember*0.7;`)
         .replace('#include <opaque_fragment>', `outgoingLight=grade(outgoingLight)*shroud(vWp.xz);
         #include <opaque_fragment>`);
     };
