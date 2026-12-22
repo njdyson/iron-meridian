@@ -45,6 +45,7 @@
     jam: { dmg: 12, cd: 3.6, range: 7, head: 'beam', v: 0, stun: 2.5 },
     battery: { dmg: 42, cd: 1.1, range: 8.5, head: 'rocket', v: 14, air: 1 },
     bastion: { dmg: 190, cd: 4, range: 10.5, min: 2, head: 'shell', v: 22, splash: 1.1 },
+    coax: { dmg: 8, cd: 0.15, range: 7, head: 'bullet', v: 0 }, // the machine gun beside the cannon, only for a tank driven by a person
     barrage: { dmg: 120, cd: 0, range: 99, head: 'he', v: 14, splash: 1.6, arc: 1 },
   };
 
@@ -133,6 +134,13 @@
     hard: { name: 'Hard', rate: 1.1, income: 1.25, first: 380, gap: 160, wave: 14, grow: 5, maxWave: 32, harv: 6, def: 8, ref: 3, tier: 2, mix: 1 },
   };
 
+  // Units a person can get into and drive, and what changes while they do. speed: times the normal top speed, and back: in reverse.
+  // turn: radians/s. pull and brake: cells/s gained or lost each second. range: how far a shell flies. cd: seconds to reload. take: share of
+  // the damage that gets through. sight: extra cells seen. A shell from the side or from behind does side or rear times the damage.
+  const CREW = {
+    tank: { speed: 1.25, back: 0.6, turn: 1.9, pull: 4, brake: 8, range: 11, cd: 1.6, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.8 },
+  };
+
   const COLORS = [
     { name: 'Crimson', hex: 0xd12a1c }, { name: 'Cobalt', hex: 0x2a62d9 }, { name: 'Gold', hex: 0xe8a80c },
     { name: 'Teal', hex: 0x129a8c }, { name: 'Violet', hex: 0x8a3fc4 }, { name: 'Orange', hex: 0xee6a12 },
@@ -145,8 +153,9 @@
   for (const k in W) { const w = W[k]; w.dmg = r2(w.dmg * (once[k] || PACE.hit)); w.cd = r2(w.cd * (k === 'snipe' ? PACE.cd / PACE.hit : PACE.cd)); if (w.stun) w.stun = r2(w.stun * PACE.cd); }
   for (const k in U) { const u = U[k]; u.speed = r2(u.speed * PACE.move); u.time = Math.round(u.time * PACE[u.q]); if (u.turn) u.turn = r2(u.turn * PACE.turn); if (u.turret) u.turret = r2(u.turret * PACE.turn); if (u.heal) u.heal.rate = r2(u.heal.rate * PACE.mend); }
   for (const k in B) { const b = B[k]; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
+  for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); c.cd = r2(c.cd * PACE.cd); }
   for (const k in X) X[k].time = Math.round(X[k].time * PACE.up);
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
-  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, DIFF, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 8 };
+  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 8 };
 })(globalThis.G = globalThis.G || {});

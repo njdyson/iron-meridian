@@ -39,7 +39,7 @@
         <h2 id="map-name"></h2>
         <p id="blurb"></p>
         <ul id="facts" class="facts"></ul>
-        <div class="acts"><button id="btn-zoom">Look closer</button><button id="btn-new" title="Same kind of map, with everything in new places">New layout</button><button id="btn-watch" title="Computers fight on this map while you look round">Watch a battle here</button></div>
+        <div class="acts"><button id="btn-zoom">Look closer</button><button id="btn-new" title="Same kind of map, with everything in new places">New layout</button><button id="btn-watch" title="Computers fight on this map while you look round">Watch a battle here</button><button id="btn-drive" title="Straight into a tank, in a battle already under way. Needs a keyboard and mouse">Drive a tank here</button></div>
       </div>
     </div>
     <div class="split"><h2>Choose a map</h2><button id="btn-maps">Map editor</button></div>
@@ -107,6 +107,7 @@
 <div id="load" hidden><p>Restoring your battle</p><div><i></i></div></div>
 
 <div id="fps" hidden></div>
+<div id="ride" hidden><p id="ride-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive <kbd>Mouse</kbd> aim <kbd>Left</kbd> cannon <kbd>Right</kbd> machine gun <kbd>V</kbd> inside or behind <kbd>Esc</kbd> get out</p><p id="ride-dead" role="status" hidden></p></div>
 <dialog id="mapview" aria-label="Map">
   <h2 id="mv-name"></h2>
   <div id="mv-pic"><canvas id="big"></canvas><button id="mv-in">Zoom in</button><button id="mv-fit">Whole map</button></div>
@@ -158,6 +159,7 @@
 <script src="js/world.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/view.js"></script>
+<script src="js/ride.js"></script>
 <script src="js/roster.js"></script>
 <script src="js/preview.js"></script>
 <script src="js/library.js"></script>

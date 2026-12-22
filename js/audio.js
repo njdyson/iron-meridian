@@ -36,6 +36,7 @@
     alert: (d, t) => { for (let i = 0; i < 3; i++) tone(d, t + i * 0.22, 0.17, 520, 760, 0.17, 'square'); },
     order: (d, t) => { tone(d, t, 0.045, 1250, 1240, 0.1, 'square'); tone(d, t + 0.055, 0.05, 1560, 1550, 0.1, 'square'); },
     sell: (d, t) => { for (let i = 0; i < 4; i++) tone(d, t + i * 0.05, 0.08, 1500 + i * 260, 1500 + i * 260, 0.1, 'triangle'); hiss(d, t, 0.4, 700, 200, 0.35); },
+    load: (d, t) => { hiss(d, t, 0.05, 1800, 500, 0.5); tone(d, t, 0.06, 210, 120, 0.4, 'square'); hiss(d, t + 0.09, 0.07, 1100, 300, 0.6); tone(d, t + 0.09, 0.09, 130, 70, 0.6, 'square'); },
     launch: (d, t) => { hiss(d, t, 3, 200, 1300, 1); tone(d, t, 3, 45, 90, 0.8, 'sawtooth'); },
   };
   const GAP = { rifle: 45, mg: 50, flak: 55, bunker: 50, hit: 50, die: 80, flame: 140 };
@@ -63,5 +64,12 @@
     }
   }
   function apply(o) { Object.assign(set, o); if (sfx) sfx.gain.value = set.sound; if (mus) mus.gain.value = set.music * 0.4; if (!timer) timer = setInterval(tick, 80); if (!set.voice) try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
-  G.audio = { init, play, say, apply };
+  // The engine of the tank you sit in. v: 0 to 1, how fast; push: 0 to 1, how hard it is working
+  let eng = null;
+  function engine(on, v = 0, push = 0) {
+    if (!ac || ac.state !== 'running') return; const t = ac.currentTime;
+    if (!eng) { if (!on) return; const g = ac.createGain(), f = ac.createBiquadFilter(), n = ac.createBufferSource(), ng = ac.createGain(), a = ac.createOscillator(), b = ac.createOscillator(); g.gain.value = 0; f.type = 'lowpass'; n.buffer = noise; n.loop = true; ng.gain.value = 0.25; a.type = 'sawtooth'; b.type = 'square'; a.connect(f); b.connect(f); n.connect(ng); ng.connect(f); f.connect(g); g.connect(sfx); a.start(); b.start(); n.start(); eng = { g, f, a, b }; }
+    const p = 34 + v * 38 + push * 7; eng.a.frequency.setTargetAtTime(p, t, 0.12); eng.b.frequency.setTargetAtTime(p * 0.502, t, 0.12); eng.f.frequency.setTargetAtTime(170 + v * 260 + push * 120, t, 0.1); eng.g.gain.setTargetAtTime(on ? 0.13 + 0.07 * push + 0.05 * v : 0, t, 0.12);
+  }
+  G.audio = { init, play, say, apply, engine };
 })(globalThis.G = globalThis.G || {});

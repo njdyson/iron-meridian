@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, DIFF, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9;
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -58,7 +58,7 @@
           rate: d ? d.rate : 1, income: d ? d.income : 1,
           q: { bld: null, def: null, up: null, inf: [], veh: [], air: [] },
           expl: new Uint8Array(NN), vis: new Uint8Array(NN),
-          sup: 0, stat: { built: 0, lost: 0, killed: 0, razed: 0, mined: 0, spent: 0 }, brain: null,
+          sup: 0, crew: 0, stat: { built: 0, lost: 0, killed: 0, razed: 0, mined: 0, spent: 0 }, brain: null,
         };
       });
       this.players.forEach((p, i) => {
@@ -160,6 +160,11 @@
         case 'repair': { const b = this.get(c.id); if (b && !b.unit && b.p === p) b.fix = !b.fix && b.hp < b.max; break; }
         case 'rally': for (const b of mine(c.ids)) if (!b.unit) b.rally = { x: c.x, y: c.y }; break;
         case 'primary': { const b = this.get(c.id); if (b && b.p === p) for (const o of this.blds) if (o.p === p && o.type === b.type) o.prime = o === b; break; }
+        case 'crew': this.board(P, c.id); break;
+        case 'helm': { // how the driver holds the controls, until the next one. f: forward, s: steer, a: aim in radians, r: how far off the aim point is, g: 1 cannon, 2 machine gun
+          const u = this.get(P.crew), n = v => Number.isFinite(v) ? v : 0, k = v => Math.min(1, Math.max(-1, n(v)));
+          if (u && u.crew) u.crew = { f: k(c.f), s: k(c.s), a: wrap(k(c.a / 10) * 10), r: Math.max(1, n(c.r)), g: n(c.g) & 3, v: u.crew.v, w: u.crew.w, mg: u.crew.mg }; break;
+        }
         case 'power': this.support(P, c.x, c.y); break;
         case 'super': this.launch(P, c.x, c.y); break;
         case 'resign': for (const e of this.blds.concat(this.units)) if (e.p === p) { e.hp = 0; this.kill(e, null); } break;
@@ -167,6 +172,7 @@
     }
 
     order(u, o) {
+      if (u.crew) return; // whoever is driving decides
       if (u.ref) { const r = this.get(u.ref); if (r && r.dock === u.id) r.dock = 0; }
       u.ord = o; u.tgt = 0; u.goal = null; u.stuck = 0; u.hs = o.t === 'harvest' ? 'seek' : null; u.cell = -1; u.ref = 0;
       u.ax = u.x; u.ay = u.y; if (u.ammo > 0) u.rearm = 0;
@@ -527,13 +533,72 @@
     }
     fits(p, type) { const n = this.needs(type); if (!n) return true; const [a, b] = this.room(p, U[type].fly); return a + n <= b; }
 
+    // ---------- a tank driven by a person ----------
+    // One for each player. Anything else as the id gets out.
+    board(P, id) {
+      const was = this.get(P.crew), u = this.get(id); if (was && was.crew) { was.crew = null; this.order(was, { t: 'idle' }); } P.crew = 0;
+      if (!u || !u.unit || u.dead || u.p !== P.id || !CREW[u.type] || u.land > this.tick) return;
+      this.order(u, { t: 'idle' }); u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, w: 0, mg: 0 }; P.crew = u.id; this.emit('crew', { p: P.id, id: u.id });
+    }
+    helm(u) {
+      const c = u.crew, D = U[u.type], K = CREW[u.type], w = W[u.w], top = D.speed * K.speed * this.players[u.p].spd * u.drag, want = c.f > 0 ? c.f * top : c.f * top * K.back;
+      const near = (v, t, m) => Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m;
+      c.v = near(c.v, want, (want * c.v < 0 || Math.abs(want) < Math.abs(c.v) ? K.brake : K.pull) * DT);
+      c.w = near(c.w, (c.f < 0 ? -c.s : c.s) * K.turn, 9 * DT); u.a = wrap(u.a + c.w * DT); // backing up steers like a car
+      const x = u.x, y = u.y, ca = G.num.cos(u.a), sa = G.num.sin(u.a), d = c.v * DT; if (d) this.nudge(u, ca * d, sa * d);
+      const got = (u.x - x) * ca + (u.y - y) * sa; if (Math.abs(got) < Math.abs(d) * 0.7) c.v = got / DT; // run into something: the speed is gone
+      u.sp = hyp(u.x - x, u.y - y); u.goal = u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null; // on the move, friends make way
+      u.ta = turnTo(u.ta, c.a, D.turret * DT); u.tgt = 0; if (c.mg > 0) c.mg--;
+      const m = G.num.cos(u.ta), n = G.num.sin(u.ta);
+      if (c.g & 1 && u.cd <= 0) {
+        u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); u.shot = this.tick; const l = Math.min(K.range, c.r), tx = u.x + m * l, ty = u.y + n * l;
+        this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a: u.ta, tx, ty });
+        this.shots.push({ k: u.w, p: u.p, by: u.id, x: u.x, y: u.y, px: u.x, py: u.y, sx: u.x, sy: u.y, id: 0, tx, ty, dmg: w.dmg * (1 + u.rank * 0.2) * this.players[u.p].dmg, w, l, born: this.tick, air: 0, tair: 0, free: K });
+      }
+      if (c.g & 2 && c.mg <= 0) {
+        const g = W.coax, a = u.ta + (this.rnd() - 0.5) * 0.05, q = this.first(u.p, u.x, u.y, u.x + G.num.cos(a) * g.range, u.y + G.num.sin(a) * g.range, 0.1); c.mg = Math.round(g.cd * TPS);
+        this.emit('fire', { id: u.id, k: 'mg', x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit });
+        if (q.e && this.foe(u.p, q.e.p)) this.strike(u, q.e, g.dmg * (1 + u.rank * 0.2) * this.players[u.p].dmg, g.head, 0);
+      }
+    }
+    // Like shift, but keeps the front of the hull out of walls as well as its middle.
+    nudge(u, dx, dy) {
+      const m = 0.45, open = (x, y) => this.passAt(x, y, u.hov), stop = (x, y, X, Y) => open(x, y) && !open(X, Y), ex = Math.sign(dx) * m, ey = Math.sign(dy) * m;
+      if (stop(u.x + ex, u.y, u.x + dx + ex, u.y)) dx = 0; if (stop(u.x, u.y + ey, u.x, u.y + dy + ey)) dy = 0; this.shift(u, dx, dy);
+    }
+    // The first thing in the way of a shell: an enemy, a building, or high ground. Trees and friends don't stop it. fat: how near counts as a hit
+    first(p, x0, y0, x1, y1, fat) {
+      const dx = x1 - x0, dy = y1 - y0, l = hyp(dx, dy) || 1e-6, ux = dx / l, uy = dy / l; let best = l, e = null, wall = false;
+      for (const t of this.units) {
+        if (t.dead || t.fly || !this.foe(p, t.p)) continue; const ax = t.x - x0, ay = t.y - y0, al = ax * ux + ay * uy, r = t.r + fat; if (al < -r || al > best + r) continue;
+        const ac = Math.abs(ax * uy - ay * ux); if (ac > r) continue; const at = Math.max(0, al - Math.sqrt(r * r - ac * ac)); if (at < best) { best = at; e = t; }
+      }
+      for (let s = 0; s < best; s += 0.1) {
+        const x = x0 + ux * s, y = y0 + uy * s; if (x < 0 || y < 0 || x >= N || y >= N) { best = s; e = null; wall = true; break; }
+        const i = (y | 0) * N + (x | 0), b = this.occ[i], t = this.map.type[i]; if (b) { best = s; e = this.get(b) || null; wall = true; break; } if (t === T.CLIFF || t === T.HOUSE) { best = s; e = null; wall = true; break; }
+      }
+      return { x: x0 + ux * best, y: y0 + uy * best, e, wall };
+    }
+    // A hit by a person's own aim, reported back so that the page can show it. from: the way the shell was going, for hits on the side and rear
+    strike(u, t, dmg, head, K, dx, dy) {
+      let k = 1, where = ''; if (K && t.unit && t.armor !== 'inf') { const f = (dx * G.num.cos(t.a) + dy * G.num.sin(t.a)); if (f > 0.6) { k = K.rear; where = 'rear'; } else if (f > -0.6) { k = K.side; where = 'side'; } }
+      const hp = t.hp; this.hurt(t, dmg * k, head, u); this.emit('strike', { p: u.p, id: t.id, type: t.type, n: Math.round(hp - Math.max(0, t.hp)), where: t.dead ? '' : where, dead: !!t.dead });
+    }
+    // One tick of a shell that was aimed by hand: it goes straight on until something is in the way.
+    glide(s) {
+      const dx = s.tx - s.x, dy = s.ty - s.y, l = hyp(dx, dy), v = Math.min(l, s.w.v * DT), ux = l ? dx / l : 1, uy = l ? dy / l : 0, q = this.first(s.p, s.x, s.y, s.x + ux * v, s.y + uy * v, 0.12);
+      s.x = q.x; s.y = q.y; if (!q.e && !q.wall && l > v) return; s.dead = 1; s.tx = s.x; s.ty = s.y;
+      const by = this.get(s.by) || this.players[s.p]; this.emit('hit', { k: s.k, x: s.x, y: s.y, b: q.wall }); if (q.e && this.foe(s.p, q.e.p)) this.strike(by.unit ? by : { p: s.p }, q.e, s.dmg, s.w.head, s.free, ux, uy);
+      for (const e of this.units) if (e !== q.e && !e.dead && !e.fly && this.foe(s.p, e.p)) { const d = this.gap(s, e); if (d < s.free.splash) this.hurt(e, s.dmg * 0.5 * (1 - d / s.free.splash / 2), s.w.head, by); }
+    }
+
     // ---------- making things ----------
     addUnit(type, p, x, y, a) {
       const d = U[type], hp = Math.round(d.hp * (d.armor === 'inf' ? 1 : FAC[this.players[p].fac].hp));
       const u = {
         id: this.nid++, unit: 1, type, p, x, y, px: x, py: y, a: a || 0, pa: a || 0, ta: a || 0, pt: a || 0, hp, max: hp, armor: d.armor, r: d.r,
         w: d.w || null, fly: d.fly ? 1 : 0, hov: d.hover ? 1 : 0, crush: d.crush ? 1 : 0, cd: 0, tgt: 0, goal: null, wp: null, ord: { t: 'idle' }, sp: 0, stuck: 0,
-        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, drag: 1, land: 0, mend: 0, hold: 0, mag: 0, ammo: d.ammo || 0, rearm: 0,
+        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, drag: 1, land: 0, mend: 0, hold: 0, mag: 0, ammo: d.ammo || 0, rearm: 0, crew: null,
       };
       this.units.push(u); this.ents.set(u.id, u); return u;
     }
@@ -687,8 +752,9 @@
       this.emit('fire', { id: e.id, k: kind, x: e.x, y: e.y, a: e.unit ? (U[e.type].turret ? e.ta : e.a) : e.ta, tx: t.x, ty: t.y, tair: t.fly, tb: !t.unit });
       if (w.stun) this.freeze(t, w.stun);
       if (!w.v) { this.hurt(t, dmg, w.head, e); return; }
-      const l = hyp(t.x - e.x, t.y - e.y), j = w.scatter || 0, tx = t.x + (j ? (this.rnd() - 0.5) * 2 * j : 0), ty = t.y + (j ? (this.rnd() - 0.5) * 2 * j : 0);
-      this.shots.push({ k: kind, p: e.p, by: e.id, x: e.x, y: e.y, px: e.x, py: e.y, sx: e.x, sy: e.y, id: t.id, tx, ty, dmg, w, l, born: this.tick, air: e.fly, tair: t.fly });
+      const l = hyp(t.x - e.x, t.y - e.y), j = w.scatter || 0; let tx = t.x + (j ? (this.rnd() - 0.5) * 2 * j : 0), ty = t.y + (j ? (this.rnd() - 0.5) * 2 * j : 0);
+      const dodge = t.crew && w.head === 'shell'; if (dodge) { const s = l / w.v * t.crew.v * (this.rnd() * 1.3 - 0.3); tx += G.num.cos(t.a) * s; ty += G.num.sin(t.a) * s; } // gunners guess where a driver is going, so driving across their aim makes them miss. Rockets still follow
+      this.shots.push({ k: kind, p: e.p, by: e.id, x: e.x, y: e.y, px: e.x, py: e.y, sx: e.x, sy: e.y, id: t.id, tx, ty, dmg, w, l, born: this.tick, air: e.fly, tair: t.fly, dodge });
     }
     // Stop a vehicle or defence for a while. It then has a moment's grace, so nothing can be frozen for good.
     freeze(t, sec) { if (t.stun && this.tick < t.stun + 30 || t.armor === 'inf' || t.fly || (!t.unit && !t.wp)) return false; t.stun = this.tick + Math.round(sec * TPS); return true; }
@@ -735,8 +801,9 @@
           for (const e of this.units.concat(this.blds)) { const d = this.gap({ x: s.tx, y: s.ty }, e); if (d < 6 && !e.dead) this.hurt(e, 1700 * (1 - d / 7), 'none', this.players[s.p]); }
           continue;
         }
+        if (s.free) { this.glide(s); continue; }
         const t = this.get(s.id);
-        if (!s.w.splash && t && !t.dead) { s.tx = t.x; s.ty = t.y; }
+        if (!s.w.splash && t && !t.dead && !s.dodge) { s.tx = t.x; s.ty = t.y; }
         const dx = s.tx - s.x, dy = s.ty - s.y, l = hyp(dx, dy), v = s.w.v * DT;
         if (l > v + 0.1 && this.tick - s.born < 200) { s.x += dx / l * v; s.y += dy / l * v; continue; }
         s.dead = 1; s.x = s.tx; s.y = s.ty;
@@ -748,14 +815,14 @@
             if (e.dead || e.fly) continue; const d = this.gap({ x: s.tx, y: s.ty }, e);
             if (d < s.w.splash) this.hurt(e, s.dmg * (1 - 0.6 * d / s.w.splash) * (this.ally(s.p, e.p) ? 0.4 : 1), s.w.head, by);
           }
-        } else if (t && !t.dead) this.hurt(t, s.dmg, s.w.head, by);
+        } else if (t && !t.dead && !(s.dodge && Math.abs((t.x - s.x) * (s.ty - s.sy) - (t.y - s.y) * (s.tx - s.sx)) > 0.5 * hyp(s.tx - s.sx, s.ty - s.sy))) this.hurt(t, s.dmg, s.w.head, by);
       }
       this.shots = this.shots.filter(s => !s.dead);
     }
     hurt(t, dmg, head, by) {
       if (t.dead) return;
       const m = head === 'none' ? 1 : WARHEAD[head][t.armor];
-      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1);
+      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1) * (t.crew ? CREW[t.type].take : 1);
       const bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
       if (t.p >= 0 && !this.ally(t.p, bp)) {
         if (this.tick - t.hit > 40) this.emit('attacked', { p: t.p, x: t.x, y: t.y, id: t.id, unit: t.unit, type: t.type });
@@ -815,10 +882,11 @@
     }
     unit(u) {
       const D = U[u.type], o = u.ord;
-      if (u.stun > this.tick || u.land > this.tick) { u.sp = 0; return; }
+      if (u.stun > this.tick || u.land > this.tick) { u.sp = 0; if (u.crew) u.crew.v = u.crew.w = 0; return; }
       if (u.cd > 0) u.cd--;
       if (u.rank > 1 && u.hp < u.max && this.tick % 10 === 0) u.hp = Math.min(u.max, u.hp + u.max * 0.006 * PACE.mend);
       if (u.out) { u.goal = u.goal || { x: u.out.x, y: u.out.y, k: 0 }; this.drive(u); return; }
+      if (u.crew) { this.helm(u); return; }
       if (u.type === 'harvester') { this.harvest(u); if (D.turret) u.ta = u.a; this.drive(u); return; }
       if (D.fly && u.hp < u.max && this.tick % 20 === 0) { const b = this.padOf(u); if (b && hyp(b.x - u.x, b.y - u.y) < 2.5) u.hp = Math.min(u.max, u.hp + u.max * 0.03 * PACE.mend); }
       if (D.ammo && (u.rearm || u.ammo <= 0)) { // out of bombs: back to an airfield for more, then carry on with the order
@@ -980,7 +1048,7 @@
           const cx = e.x | 0, cy = e.y | 0;
           for (const [dx, dy] of disc(r)) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < N && y < N) { const i = y * N + x; P.vis[i] = 1; P.expl[i] = 1; } }
         };
-        for (const u of this.units) if (P.mates >> u.p & 1) stamp(u, U[u.type].sight);
+        for (const u of this.units) if (P.mates >> u.p & 1) stamp(u, U[u.type].sight + (u.crew ? CREW[u.type].sight : 0));
         for (const b of this.blds) if (b.p >= 0 && P.mates >> b.p & 1) stamp(b, B[b.type].sight + (b.w > 1 ? 1 : 0));
         for (const b of this.blds) if (!(b.seen >> P.id & 1)) { for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (P.vis[(b.cy + y) * N + b.cx + x]) b.seen |= P.mates; }
       }
