@@ -2,13 +2,13 @@
 (function (G) {
   const { N, T, smooth } = G.map, S = 2, HN = N * S + 1;
   const THEMES = {
-    temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03 },
-    desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0 },
-    snow: { sun: 0xffe6cc, sunI: 2.6, sky: 0xa9bccf, gnd: 0x6d7482, hemi: 0.68, gA: 0xadb9c0, gB: 0xd3d9da, dirt: 0x756c5f, sand: 0x9fa7aa, rock: 0x565c63, top: 0xc6ced1, wS: 0x7ea9b5, wD: 0x33545f, foam: 0.55, sway: 0.012 },
+    temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1 },
+    desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0, blades: 0.16 },
+    snow: { sun: 0xffe6cc, sunI: 2.6, sky: 0xa9bccf, gnd: 0x6d7482, hemi: 0.68, gA: 0xadb9c0, gB: 0xd3d9da, dirt: 0x756c5f, sand: 0x9fa7aa, rock: 0x565c63, top: 0xc6ced1, wS: 0x7ea9b5, wD: 0x33545f, foam: 0.55, sway: 0.012, blades: 0.12 },
   };
 
   // uniforms shared by every material in the scene
-  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
+  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uTime: { value: 0 }, uNear: { value: 0 }, uGrit: { value: 0 }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
   const FOG = `uniform sampler2D uFog; uniform float uFogOn; float shroud(vec2 p){ float f=texture2D(uFog,p/${N}.0).r; return mix(1.0, f, uFogOn); }
     vec3 grade(vec3 c){ float l=dot(c,vec3(0.3,0.59,0.11)); c=mix(vec3(l),c,0.86); return c*mix(vec3(0.9,0.94,1.0),vec3(1.05,1.0,0.93),smoothstep(0.02,0.5,l)); }`;
 
@@ -62,7 +62,7 @@
         #endif
         vWp=(modelMatrix*wp).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; ${FOG}`)
+        varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; uniform float uGrit; ${FOG}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 paint=mix(vec3(dot(vTeam,vec3(0.3,0.59,0.11))),vTeam,0.84)*0.92; diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*paint, vMask.x);
         float ga=texture2D(uDet, vec2(vLp.x+vLp.y*0.7, vLp.z-vLp.y*0.6)*0.45).a, gr=ga*0.5+texture2D(uDet, vec2(vLp.x-vLp.y, vLp.z+vLp.y)*0.9).r*0.5;
@@ -78,6 +78,12 @@
         diffuseColor.rgb=mix(diffuseColor.rgb, uMud*(0.45+0.6*ch.g), smoothstep(0.34,0.0,vMask.z+(gr-0.5)*0.4)*0.5*(1.0-vMask.y)*step(0.0,vLn.y+0.5));
         float ember=0.0; if(vFx.y>0.01){ float burn=smoothstep(0.0,0.05,0.2+vFx.y*0.42-ga*0.86-ch.b*0.14); // battle damage: charred holes that spread, with a glowing rim
         diffuseColor.rgb*=(1.0-vFx.y*0.35)*(1.0-burn*0.8)*mix(1.0,0.5,smoothstep(0.9,1.0,vFx.y)); ember=burn*(1.0-burn)*3.0*step(vFx.y,0.9)*step(0.12,vFx.y); }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if(uGrit>0.0){ // dents and grain, only worked out when the camera is close
+          vec3 an=abs(vLn); vec2 q=an.y>max(an.x,an.z)?vLp.xz:an.x>an.z?vLp.zy:vLp.xy; vec4 m1=texture2D(uDet,q*3.6);
+          float bh=m1.g*0.0021*uGrit*(1.0-vMask.y); vec3 sx=dFdx(vViewPosition), sy=dFdy(vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float de=dot(sx,r1);
+          normal=normalize(abs(de)*normal+sign(de)*(dFdx(bh)*r1+dFdy(bh)*r2)); diffuseColor.rgb*=1.0+(m1.r-0.5)*0.4*uGrit*(1.0-vMask.y);
+        }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance+=diffuseColor.rgb*vMask.y*1.5*(1.0-vFx.y)+vec3(1.0,0.75,0.5)*vFx.x+vec3(0.9,0.22,0.03)*ember*0.7;`)
         .replace('#include <opaque_fragment>', `outgoingLight=grade(outgoingLight)*shroud(vWp.xz);
@@ -157,14 +163,16 @@
           gl_FragColor=vec4(sqrt(clamp(col*(0.7+0.55*b.a)*lit*0.5,0.0,1.0)),1.0); }`,
       });
       const flat = new THREE.Mesh(g, paint), room = new THREE.Scene(), eye = new THREE.Camera(); flat.frustumCulled = false; room.add(flat);
-      this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, this.wh.value];
+      this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, this.wh.value]; this.sp = d;
       const mat = new THREE.MeshLambertMaterial();
       mat.onBeforeCompile = s => {
         Object.assign(s.uniforms, U, { uGnd: { value: rt.texture } });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vWp; uniform sampler2D uGnd, uFine; ${FOG}`)
-          .replace('#include <color_fragment>', `vec3 gc=texture2D(uGnd,vWp.xz/${N}.0).rgb; diffuseColor.rgb=gc*gc*2.0*(0.5+texture2D(uFine,vWp.xz*1.1).r); // the second read adds grain finer than the picture holds`)
+          varying vec3 vWp; uniform sampler2D uGnd, uFine, uBmp; uniform vec3 uSun; uniform float uGrit; ${FOG}`)
+          .replace('#include <color_fragment>', `vec3 gc=texture2D(uGnd,vWp.xz/${N}.0).rgb; diffuseColor.rgb=gc*gc*2.0*(0.5+texture2D(uFine,vWp.xz*1.1).r); // the second read adds grain finer than the picture holds
+          if(uGrit>0.0){ vec2 b1=texture2D(uBmp,vWp.xz*0.83).xy-0.5, b2=texture2D(uBmp,vWp.zx*2.9).zw-0.5; // clods and grit up close
+            diffuseColor.rgb*=mix(1.0,clamp(1.0-(dot(b1,uSun.xz)*2.5+dot(b2,uSun.zx)*1.8),0.45,1.6),uGrit); }`)
           .replace('#include <opaque_fragment>', 'outgoingLight=grade(outgoingLight)*shroud(vWp.xz);\n#include <opaque_fragment>');
       };
       const C = 8, Q = (HN - 1) / C, ix = g.index.array; // 64 squares, so only the ones in view are drawn
@@ -208,7 +216,35 @@
       const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D(), M = new Float32Array(list.length * 16);
       list.forEach((l, i) => { o.position.set(l[0], l[1], l[2]); o.scale.setScalar(l[3]); o.rotation.y = l[4]; o.updateMatrix(); o.matrix.toArray(M, i * 16); }); m.instanceMatrix.array.set(M);
       geo.setAttribute('iTeam', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3).fill(1), 3)); geo.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
-      m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.root.add(m); if (!all) this.props.push({ m, list, M }); return m;
+      m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.root.add(m); if (!all) this.props.push({ m, list, M, lo: geo }); return m;
+    }
+    // Grass blades, drawn only close up and only on screen. Each takes its colour from the painted ground below, so it blends in.
+    grass(x, z, b, on) {
+      if (!on) { if (this.gr) this.gr.visible = false; return; }
+      const nb = this.sim.blds.length; if (this.gr && this.gr.visible && nb === this.gb && Math.abs(x - this.gx) + Math.abs(z - this.gz) < 1 && Math.abs(b[1] - b[0] - this.gw) < 1.5) return; this.gx = x; this.gz = z; this.gb = nb; this.gw = b[1] - b[0];
+      const CAP = 6000; if (!this.gr) {
+        const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), gnd = this.gnd;
+        mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uGnd: { value: gnd.texture } });
+          s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aTip; varying vec3 vWp, vCol; uniform sampler2D uGnd; uniform float uTime, uNear;').replace('#include <begin_vertex>', `#include <begin_vertex>
+            vec3 gp=(instanceMatrix*vec4(position.x,0.0,position.z,1.0)).xyz; vec3 gc=texture2D(uGnd,gp.xz/${N}.0).rgb; vCol=gc*gc*2.0*mix(0.55,1.5,aTip.x)*(0.8+0.45*aTip.y);
+            transformed.y*=uNear; float sw=sin(uTime*1.7+gp.x*1.3+gp.z*0.9)*0.018*aTip.x; transformed.x+=sw; transformed.z+=sw*0.6; vWp=gp;`);
+          s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp, vCol; ${FOG}`).replace('#include <color_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.0; vec3 normal=normalize(vNormal), nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', 'outgoingLight=grade(outgoingLight)*shroud(vWp.xz);\n#include <opaque_fragment>'); };
+        this.gr = new THREE.InstancedMesh(G.models.blades(9), mat, CAP); this.gr.frustumCulled = false; this.gr.receiveShadow = true; this.root.add(this.gr);
+      }
+      const M = 1, u0 = x - z + b[0] - M, u1 = x - z + b[1] + M, v0 = x + z + b[2] - M, v1 = x + z + b[3] + M, a = this.gr.instanceMatrix.array, m = this.map, D = this.sp, K = 3, w = N * K, need = this.th.blades, F = 0.25; let n = 0;
+      const built = new Set(); for (const e of this.sim.blds) if (Math.abs(e.x - x) + Math.abs(e.y - z) < 40) for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) built.add(Math.floor(e.y - e.h / 2 + j + 0.01) * N + Math.floor(e.x - e.w / 2 + i + 0.01));
+      for (let j = Math.max(0, Math.floor((v0 - u1) / 2 / F)), J = Math.min(N / F, (v1 - u0) / 2 / F); j < J; j++) for (let i = Math.max(0, Math.floor((u0 + v0) / 2 / F)), I = Math.min(N / F, (u1 + v1) / 2 / F); i < I && n < CAP; i++) {
+        const h = Math.imul(i * 7919 + j * 104729, 2654435761) >>> 0, px = (i + (h & 255) / 255) * F, pz = (j + (h >>> 8 & 255) / 255) * F, u = px - pz, v = px + pz; if (u < u0 || u > u1 || v < v0 || v > v1 || px >= N || pz >= N) continue;
+        const c = (pz | 0) * N + (px | 0), q = ((pz * K | 0) * w + (px * K | 0)) * 4; if (m.type[c] !== T.GROUND && m.type[c] !== T.TREE || m.ore[c] || built.has(c)) continue;
+        const k = need * (1 - D[q] / 110) * (1 - D[q + 1] / 90); if (k <= (h >>> 16 & 255) / 255) continue; // none on mud, sand or roads
+        const s = 0.75 + (h >>> 24) / 255 * 0.7, r = h & 1023, cs = Math.cos(r) * s, sn = Math.sin(r) * s, f = n++ * 16; a[f] = cs; a[f + 1] = 0; a[f + 2] = -sn; a[f + 3] = 0; a[f + 4] = 0; a[f + 5] = s; a[f + 6] = 0; a[f + 7] = 0; a[f + 8] = sn; a[f + 9] = 0; a[f + 10] = cs; a[f + 11] = 0; a[f + 12] = px; a[f + 13] = this.raw(px, pz); a[f + 14] = pz; a[f + 15] = 1;
+      }
+      this.gr.count = n; this.gr.visible = n > 0; this.gr.instanceMatrix.needsUpdate = true;
+    }
+    // Swap in leafier trees while the camera is close.
+    finer(on) {
+      if (on === !!this.fin) return; this.fin = on; this.px = 1e9;
+      for (const p of this.props) if (p.fine) { if (on && !p.hi) { p.hi = p.fine(); for (const k of ['iTeam', 'iFx']) p.hi.setAttribute(k, p.lo.attributes[k]); } p.m.geometry = on ? p.hi : p.lo; }
     }
     cull(x, z, b) { // b: what the screen covers, see View.sees(). The margin holds tall things, their shadows, and the distance moved before the next update.
       const r = b[1] - b[0] + b[3] - b[2]; if (Math.abs(x - this.px) + Math.abs(z - this.pz) < 2 && Math.abs(r - this.pr) < 2) return; this.px = x; this.pz = z; this.pr = r;
@@ -224,9 +260,10 @@
         else if (t === T.CLIFF && r() < 0.14) { const px = x + r(), py = y + r(); rock.push([px, this.raw(px, py) - 0.12, py, 0.5 + r() * 0.8, r() * 6.3]); }
         else if (t === T.GROUND && r() < 0.012 && !m.ore[y * N + x]) { const px = x + r(), py = y + r(); rock.push([px, this.raw(px, py) - 0.06, py, 0.12 + r() * 0.22, r() * 6.3]); }
       }
-      if (th_ === 'temperate') { this.inst(M.pine(), tree[0], mat); this.inst(M.leafy(0x3d5a2a, 0x52703a), tree[1], mat); this.inst(M.leafy(0x6a7033, 0x7f7a3c), tree[2], mat); }
-      else if (th_ === 'snow') this.inst(M.pine(1), tree[0], mat);
-      else { this.inst(M.cactus(), tree[0], mat); this.inst(M.boulder(0xb06a42, 1), tree[1], hard); this.inst(M.leafy(0x8c8a48, 0xa39a55), tree[2], mat); }
+      const grow = (f, list) => { const q = this.inst(f(0), list, mat); if (q) this.props.find(e => e.m === q).fine = () => f(1); };
+      if (th_ === 'temperate') { grow(k => M.pine(0, k), tree[0]); grow(k => M.leafy(0x3d5a2a, 0x52703a, k), tree[1]); grow(k => M.leafy(0x6a7033, 0x7f7a3c, k), tree[2]); }
+      else if (th_ === 'snow') grow(k => M.pine(1, k), tree[0]);
+      else { this.inst(M.cactus(), tree[0], mat); this.inst(M.boulder(0xb06a42, 1), tree[1], hard); grow(k => M.leafy(0x8c8a48, 0xa39a55, k), tree[2]); }
       this.inst(M.boulder(th.rock, 2), rock, hard);
       const tuft = [], bits = []; for (let k = 0; k < N * N; k++) { const x = r() * N, y = r() * N, c = (y | 0) * N + (x | 0); if (m.type[c] !== T.GROUND || m.ore[c]) continue; const road = m.roadD(x, y) < 1.7; if (k % 3 === 0) bits.push([x, this.raw(x, y) - 0.01, y, 0.05 + r() * 0.09, r() * 6.3]); else if (!road && !m.starts.some(s => Math.hypot(x - s.x, y - s.y) < 5)) tuft.push([x, this.raw(x, y) - 0.02, y, 0.6 + r() * 0.7, r() * 6.3]); }
       const tm = this.inst(M.tuft(th_), tuft, mat), bm = this.inst(M.pebble(th.rock), bits, hard); for (const q of [tm, bm]) if (q) { q.castShadow = false; this.props.find(e => e.m === q).extra = true; }
@@ -263,7 +300,7 @@
       for (let i = 0; i < N * N; i++) { const t = P.vis[i] ? 1 : P.expl[i] ? 0.46 : 0; f[i] += (t - f[i]) * k; d[i] = f[i] * 255; }
       this.fogTex.needsUpdate = true;
     }
-    dispose() { this.scene.remove(this.root); this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map && this.sun.shadow.map.dispose(); this.fogTex.dispose(); for (const t of this.trash) t.dispose(); }
+    dispose() { this.scene.remove(this.root); for (const p of this.props) { p.lo.dispose(); if (p.hi) p.hi.dispose(); } this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map && this.sun.shadow.map.dispose(); this.fogTex.dispose(); for (const t of this.trash) t.dispose(); }
   }
   G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES;
 })(globalThis.G = globalThis.G || {});

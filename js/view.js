@@ -4,6 +4,8 @@
   const NEUTRAL = new THREE.Color(0xb9b2a0);
   const V3 = THREE.Vector3;
 
+  const CLOSE = 12.5; // nearer than this, the finer models, ground and grass are drawn
+
   class View {
     constructor(canvas) {
       const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -11,7 +13,7 @@
       canvas.addEventListener('webglcontextrestored', () => { if (this.world) this.world.bake(); }); // the painted ground lives only on the graphics chip
       this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 1, 220);
       this.x = 17; this.z = 78; this.dist = 27; this.tdist = 27; this.yaw = Math.PI / 4; this.pitch = 0.86;
-      this.mat = G.solid(); this.models = {}; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
+      this.mat = G.solid(); this.models = {}; this.hi = {}; this.want = null; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) { this.models[k] = G.models.make[k](); }
       this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.rub = {}; this.chunkG = this.chunk();
@@ -39,9 +41,11 @@
     }
     place() {
       const c = this.cam, d = this.dist, k = this.fx.shake, j = () => (Math.random() - 0.5) * Math.min(0.5, k);
-      const y = Math.cos(this.pitch) * d, h = Math.sin(this.pitch) * d;
-      c.position.set(this.x + Math.sin(this.yaw) * y + j(), h + j(), this.z + Math.cos(this.yaw) * y + j()); c.lookAt(this.x, 0, this.z); c.updateMatrixWorld();
-      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.aimSun(this.x, this.z, r * 1.25 + 3); this.world.cull(this.x, this.z, this.sees());
+      // Closer than the old limit the camera tips down towards the horizon, follows the height of the ground, and the close-up detail comes in.
+      const nr = Math.min(1, Math.max(0, (CLOSE - d) / 3)), pt = this.pitch - 0.24 * nr, gy = Math.max(0, this.world.raw(this.x, this.z)) * nr; this.near = nr > 0 && !(this.lv > 2); G.shared.uNear.value = nr; G.shared.uGrit.value = this.lv > 1 ? 0 : nr; this.lift += (gy - this.lift) * 0.12; if (!nr) this.lift = 0;
+      const y = Math.cos(pt) * d, h = Math.sin(pt) * d + this.lift;
+      c.position.set(this.x + Math.sin(this.yaw) * y + j(), h + j(), this.z + Math.cos(this.yaw) * y + j()); c.lookAt(this.x, this.lift, this.z); c.updateMatrixWorld();
+      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.aimSun(this.x, this.z, r * 1.25 + 3); const b = this.sees(); this.world.finer(this.near); this.world.cull(this.x, this.z, b); this.world.grass(this.x, this.z, b, this.near);
     }
     // The ground on screen as [left, right, top, bottom] in screen directions (x - z across, x + z down), from the middle of the view.
     sees() {
@@ -88,7 +92,8 @@
     // s: {ta, recoil, walk, load, team, hit, dmg, seed, missile}
     model(type, base, s) {
       const o = this.o, t = this.t;
-      for (const p of this.models[type].parts) {
+      if (this.near && !this.hi[type]) this.want = type; // made one a frame, the first time each is seen close up
+      for (const p of (this.near && this.hi[type] || this.models[type]).parts) {
         let x = p.x || 0, y = p.y || 0, z = p.z || 0; o.rotation.set(0, 0, p.rz || 0); o.scale.setScalar(1);
         if (p.turret) { const a = -(s.ta || 0), rc = p.recoil ? (s.recoil || 0) * p.recoil : 0, ox = x - rc; if (p.recoil !== undefined) { x = Math.cos(a) * ox; z = -Math.sin(a) * ox; } o.rotation.y = a; }
         else if (p.recoil) { x -= Math.cos(p.rz) * s.recoil * p.recoil; y -= Math.sin(p.rz) * s.recoil * p.recoil; }
@@ -152,6 +157,7 @@
       for (const q of s.shots) this.shot(q, al, dt);
       this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts();
+      if (this.want) { this.hi[this.want] = G.models.hi(this.want); this.want = null; }
       this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd && this.world.sun.shadow.map); this.r.render(this.scene, this.cam);
     }
     // Fallen soldiers and burnt-out vehicles stay for a while, then sink. They are only pictures: the battle knows nothing of them.
@@ -279,5 +285,6 @@
       this.push = keep; void hidden; G.shared.uFogOn.value = old.fog; this.r.setClearColor(0x000000, 1); this.r.setPixelRatio(ratio); this.r.setSize(size.x, size.y, false); return out;
     }
   }
+  View.MIN = 5; View.MAX = 46; // how close and how far the camera goes
   G.View = View;
 })(globalThis.G = globalThis.G || {});
