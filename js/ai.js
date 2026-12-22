@@ -104,7 +104,7 @@
         else if (P.credits > 500) {
           const l = [['tank', 5], ['buggy', 1], ['flak', s.units.some(u => u.fly && u.p !== id) ? 4 : 0.7]];
           const seen = s.units.some(u => u.p >= 0 && u.p !== id && U[u.type].armor !== 'inf' && s.sees(id, u));
-          for (const [k, w] of [['howitzer', 1.2], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 1.4 : 0.6], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
+          for (const [k, w] of [['howitzer', 1.2], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
           if (s.allowed(id, 'fixer') && this.army().length > 9 && this.n('fixer') < 2) l.push(['fixer', 3]);
           if (d.mix === 1 || s.rnd() < d.mix) this.cmd({ t: 'build', type: pick(l) });
         }

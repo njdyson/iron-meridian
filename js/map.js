@@ -36,7 +36,20 @@
   const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   const R2 = Math.SQRT1_2;
 
+  // Bridges point one of four ways: dir 0 (the default) and 1 cross the grid at 45 degrees, 2 and 3 follow it.
+  // These give how far a point is from the middle of a bridge, along it and across it.
+  const along = (b, dx, dy) => b.dir === 1 ? (dx + dy) * R2 : b.dir === 2 ? dx : b.dir === 3 ? dy : (dx - dy) * R2;
+  const across = (b, dx, dy) => b.dir === 1 ? (dy - dx) * R2 : b.dir === 2 ? dy : b.dir === 3 ? -dx : (dx + dy) * R2;
+  const angle = b => [-Math.PI / 4, Math.PI / 4, 0, Math.PI / 2][b.dir || 0];
+  // A bridge is entered from its ends only: deck cells are clear, and a strip along each railing is closed.
+  function deckCells(b, f) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x + 0.5 - b.x, dy = y + 0.5 - b.y, ac = Math.abs(across(b, dx, dy)); if (Math.abs(along(b, dx, dy)) < b.len / 2 - 1.2 && ac < 3.7) f(y * N + x, ac < 2.7); }
+  }
+  const nameOf = map => typeof map === 'object' ? map.name : (MAPS[map] || MAPS.bridges).name;
+
+  // id is one of MAPS, or a hand-made map (see custom.js), which brings its own ground and ignores the seed.
   function gen(id, seed) {
+    if (typeof id === 'object') return G.custom.load(id);
     const M = MAPS[id] || MAPS.bridges;
     for (let tries = 0; tries < 12; tries++) {
       const m = build(M, seed + tries * 101, tries * 0.02);
@@ -114,11 +127,7 @@
       const v = riverMid(c), hw = 2.9 + 0.8 * Math.cos(c * 0.17);
       bridges.push({ x: (c + v) * R2 + N / 2, y: (c - v) * R2 + N / 2, len: hw * 2 + 3.4, w: 4.8 });
     }
-    // A bridge is entered from its ends only: deck cells are clear, and a strip along each railing is closed.
-    for (const b of bridges) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const dx = x + 0.5 - b.x, dy = y + 0.5 - b.y, al = Math.abs(dx - dy) * R2, ac = Math.abs(dx + dy) * R2;
-      if (al < b.len / 2 - 1.2 && ac < 3.7) type[y * N + x] = ac < 2.7 ? T.BRIDGE : T.WATER;
-    }
+    for (const b of bridges) deckCells(b, (i, open) => { type[i] = open ? T.BRIDGE : T.WATER; });
     // ore fields
     for (const o of half) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const dx = x + 0.5 - o.x, dy = y + 0.5 - o.y, d = Math.sqrt(dx * dx + dy * dy) + (r() - 0.5) * 1.4;
@@ -181,5 +190,5 @@
     return got / tot > 0.97;
   }
 
-  G.map = { gen, rng, valueNoise, smooth, MAPS, T, N };
+  G.map = { gen, nameOf, along, across, angle, deckCells, rng, valueNoise, smooth, MAPS, T, N };
 })(globalThis.G = globalThis.G || {});

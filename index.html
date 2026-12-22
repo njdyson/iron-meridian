@@ -7,6 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Saira+Stencil+One&display=swap">
 <link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/editor.css">
 </head>
 <body class="menu">
 <canvas id="view"></canvas>
@@ -32,7 +33,7 @@
     <h1>Iron Meridian</h1>
     <p class="lead">Build a base, strip the valley of ore and flatten the other side.</p>
     <div id="resume" hidden><button id="btn-resume" class="go alt">Resume last battle</button><small></small></div>
-    <h2>Battlefield</h2><div id="maps"></div>
+    <div class="split"><h2>Battlefield</h2><button id="btn-maps">Map editor</button></div><div id="maps"></div>
     <h2>Your side</h2><div id="facs" class="seg"></div><p id="side-tip"></p>
     <h2 id="foe-h">Opponent <label>playing <select id="foes" aria-label="Opponent's side"></select></label></h2><div id="diffs" class="seg"></div>
     <h2>Your colour</h2><div id="cols"></div>
@@ -51,6 +52,39 @@
     </details>
   </div>
 </main>
+
+<section id="editor" hidden aria-label="Map editor">
+  <canvas id="ed-cv"></canvas>
+  <p id="ed-say" role="status"></p>
+  <aside id="ed-side">
+    <header><input id="ed-name" maxlength="40" aria-label="Map name" spellcheck="false"><button id="ed-done">Done</button></header>
+    <div id="ed-tools"></div>
+    <div id="ed-size"><span>Brush</span><div class="seg"></div></div>
+    <div id="ed-land" class="seg"></div>
+    <button id="ed-mirror" aria-pressed="true"><i></i><span>Same for both sides</span></button>
+    <div class="trio"><button id="ed-undo" title="Undo (Ctrl+Z)">Undo</button><button id="ed-redo" title="Redo (Ctrl+Y)">Redo</button><button id="ed-fit" title="Show the whole map">Whole map</button></div>
+    <ul id="ed-state" aria-live="polite"></ul>
+    <footer><button id="ed-test" class="go">Test battle</button><button id="ed-look">See in 3D</button><button id="ed-share">Share</button></footer>
+  </aside>
+</section>
+<div id="ed-back" hidden><button id="ed-return" class="go">Back to editor</button><span>Drag to move, scroll to zoom</span></div>
+<dialog id="mymaps">
+  <h2>Your maps</h2>
+  <div id="mm-list"></div>
+  <h3>Make a new one</h3>
+  <div class="seg" id="mm-land"></div>
+  <div class="row"><button id="mm-random">Start from a random layout</button><button id="mm-blank">Start empty</button></div>
+  <h3>Open a map someone sent you</h3>
+  <form id="mm-open"><input id="mm-code" placeholder="Paste a map link or code" aria-label="Map link or code" autocomplete="off" spellcheck="false"><button>Open</button></form>
+  <p id="mm-err" role="alert"></p>
+  <div class="row"><button id="mm-close">Close</button></div>
+</dialog>
+<dialog id="share">
+  <h2>Share map</h2>
+  <p id="sh-how"></p>
+  <textarea id="sh-text" readonly rows="4" aria-label="Map link"></textarea>
+  <div class="row"><button id="sh-copy" class="go">Copy</button><button id="sh-close">Close</button></div>
+</dialog>
 
 <div id="load" hidden><p>Restoring your battle</p><div><i></i></div></div>
 
@@ -72,6 +106,7 @@
 <script src="vendor/three.min.js"></script>
 <script src="js/data.js"></script>
 <script src="js/map.js"></script>
+<script src="js/custom.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/snap.js"></script>
@@ -82,6 +117,8 @@
 <script src="js/fx.js"></script>
 <script src="js/view.js"></script>
 <script src="js/preview.js"></script>
+<script src="js/library.js"></script>
+<script src="js/editor.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
 </body>

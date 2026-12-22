@@ -4,7 +4,7 @@
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
   const { TPS, WARHEAD, W, U, B, X, FAC, POWERS, DIFF, SUPER_TIME, LOAD } = G.data;
-  const { T, N } = G.map;
+  const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9;
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
@@ -378,9 +378,9 @@
     // Keep a point at least r inside the railings. The lane opens out at each end, so units funnel in rather than snap.
     deck(p, r, reach) {
       for (const b of this.map.bridges) {
-        const dx = p.x - b.x, dy = p.y - b.y, al = (dx - dy) * Math.SQRT1_2, ac = (dx + dy) * Math.SQRT1_2, e = Math.abs(al) - (b.len / 2 - 1.2); if (e > 1.2) continue;
+        const dx = p.x - b.x, dy = p.y - b.y, al = along(b, dx, dy), ac = across(b, dx, dy), e = Math.abs(al) - (b.len / 2 - 1.2); if (e > 1.2) continue;
         const lim = b.w / 2 - 0.18 - r + Math.max(0, e), over = Math.abs(ac) - lim; if (over <= 0 || over > reach) continue;
-        const k = (ac > 0 ? -over : over) * Math.SQRT1_2; p.x += k; p.y += k; return;
+        const s = ac > 0 ? -over : over, k = s * Math.SQRT1_2; if (b.dir === 1) { p.x -= k; p.y += k; } else if (b.dir === 2) p.y += s; else if (b.dir === 3) p.x -= s; else { p.x += k; p.y += k; } return;
       }
     }
     shift(u, dx, dy) {
@@ -392,9 +392,9 @@
       if (u.hov) return;
       this.deck(u, u.r, 0.4); if (this.beside(u.x, u.y, u.r) && !this.beside(px, py, u.r)) { u.x = px; u.y = py; } // a crowd can't shove anyone in from the side of a bridge
     }
-    byBridge(x, y) { for (const b of this.map.bridges) { const dx = x - b.x, dy = y - b.y; if (Math.abs(dx - dy) * Math.SQRT1_2 < b.len / 2 + 0.5 && Math.abs(dx + dy) * Math.SQRT1_2 < b.w / 2 + 1.4) return true; } return false; }
+    byBridge(x, y) { for (const b of this.map.bridges) { const dx = x - b.x, dy = y - b.y; if (Math.abs(along(b, dx, dy)) < b.len / 2 + 0.5 && Math.abs(across(b, dx, dy)) < b.w / 2 + 1.4) return true; } return false; }
     beside(x, y, r) {
-      for (const b of this.map.bridges) { const dx = x - b.x, dy = y - b.y; if (Math.abs(dx - dy) * Math.SQRT1_2 < b.len / 2 - 1.2) { const c = Math.abs(dx + dy) * Math.SQRT1_2; if (c > b.w / 2 - 0.17 - r && c < b.w / 2 + 1.2) return true; } } return false;
+      for (const b of this.map.bridges) { const dx = x - b.x, dy = y - b.y; if (Math.abs(along(b, dx, dy)) < b.len / 2 - 1.2) { const c = Math.abs(across(b, dx, dy)); if (c > b.w / 2 - 0.17 - r && c < b.w / 2 + 1.2) return true; } } return false;
     }
 
     hash() {
