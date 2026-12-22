@@ -5,6 +5,9 @@ A real-time strategy game that runs in the browser: build a base, harvest ore, k
 ## Play it
 Open `index.html` in a browser. There is nothing to install or build.
 
+## Make a map
+Choose **Map editor** on the title screen. Paint ground, water, cliffs, trees and ore, place bases, bridges and oil derricks, then try it in a test battle. **Share** gives a link that opens the map for a friend.
+
 ## Work on it
 ```
 git clone https://github.com/njdyson/iron-meridian.git
@@ -25,9 +28,9 @@ npm run desktop         # optional: makes an unsigned Windows program in desktop
 3. Snappy on ordinary laptops.
 
 ## Roadmap
-- **Now:** single player against the computer. Three maps, three difficulty levels, saves itself.
+- **Now:** single player against the computer. Three maps, a map editor, three difficulty levels, saves itself.
 - **Next:** play-testing and balance, then online play with friends.
-- **Later:** a map builder, and randomly generated maps.
+- **Later:** more kinds of randomly generated map.
 
 ## Licences
 `vendor/three.min.js` is Three.js r160 (MIT). The fonts in `desktop/fonts` are Barlow Semi Condensed and Saira Stencil One (SIL Open Font License).
