@@ -146,7 +146,7 @@
     fight() {
       const { s, d } = this, army = this.army();
       for (const id of this.wave) if (!s.get(id)) this.wave.delete(id);
-      const home = army.filter(u => !this.wave.has(u.id));
+      this.limp(army); const home = army.filter(u => !this.wave.has(u.id) && u.ord.t !== 'service');
       if (this.al && s.tick - this.al.at < 100) {
         const ids = home.filter(u => u.ord.t === 'idle' || u.ord.t === 'move').map(u => u.id);
         if (ids.length) this.cmd({ t: 'amove', ids, x: this.al.x, y: this.al.y });
@@ -171,6 +171,13 @@
       const idle = [...this.wave].map(i => s.get(i)).filter(u => u && u.ord.t === 'idle' && !u.tgt);
       if (idle.length) { const t = this.target(); if (t) this.cmd({ t: 'amove', ids: idle.map(u => u.id), x: t.x, y: t.y }); }
     }
+    // Badly hurt vehicles that aren't far from a depot go back to be mended, then join the next attack.
+    limp(army) {
+      const { s, P } = this; if (P.credits < 300) return; const bays = s.blds.filter(b => b.p === P.id && s.bay(P.id, b)); if (!bays.length) return;
+      for (const u of army) if (u.hp < u.max * 0.45 && u.ord.t !== 'service' && s.canService(u)) {
+        let b = null, bd = 34; for (const q of bays) { const v = hyp(q.x - u.x, q.y - u.y); if (v < bd) { bd = v; b = q; } } if (b) { this.wave.delete(u.id); this.cmd({ t: 'service', ids: [u.id], id: b.id }); }
+      }
+    }
     // Fast and slow units meet short of the target first, so they don't arrive one at a time.
     gather(go, t) {
       const { s } = this, h = this.home, l = hyp(t.x - h.x, t.y - h.y) || 1, k = Math.max(0.3, 1 - 24 / l), c = s.nearest(h.x + (t.x - h.x) * k, h.y + (t.y - h.y) * k, s.regionOf(h)), ids = go.map(u => u.id); if (c < 0) { this.cmd({ t: 'amove', ids, x: t.x, y: t.y }); return; }
@@ -178,10 +185,20 @@
     }
     muster() { const h = this.home, f = this.front, l = hyp(f.x - h.x, f.y - h.y) || 1; const r = () => (this.s.rnd() - 0.5) * 7; return { x: h.x + (f.x - h.x) / l * 10 + r(), y: h.y + (f.y - h.y) / l * 10 + r() }; }
 
-    // Lines of wire, mines and traps across the way in, each a little to one side of the last.
+    // Where someone coming from (f) would pass, about this far from home, and which way they would be heading. A straight line if there is no way by land.
+    route(f, out) {
+      const { s } = this, h = this.home, l = hyp(f.x - h.x, f.y - h.y) || 1, flat = { x: h.x + (f.x - h.x) / l * out, y: h.y + (f.y - h.y) / l * out, dx: (f.x - h.x) / l, dy: (f.y - h.y) / l };
+      let i = s.nearest(f.x, f.y, s.regionOf(h)); if (i < 0 || !h.id) return flat; const c = s.field(-h.id, false, i), L = []; if (!(c[i] < 1e8)) return flat;
+      for (let n = 0; n < 4 * N; n++) {
+        const x = i % N, y = i / N | 0; L.push(i); if (hyp(x + 0.5 - h.x, y + 0.5 - h.y) <= out) break; let b = -1;
+        for (let v = Math.max(0, y - 1); v <= Math.min(N - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(N - 1, x + 1); u++) { const j = v * N + u; if (c[j] < c[b < 0 ? i : b]) b = j; } if (b < 0) return flat; i = b;
+      }
+      const e = L[L.length - 1], a = L[Math.max(0, L.length - 6)], dx = a % N - e % N, dy = (a / N | 0) - (e / N | 0), k = hyp(dx, dy); return k ? { x: e % N + 0.5, y: (e / N | 0) + 0.5, dx: dx / k, dy: dy / k } : flat;
+    }
+    // Lines of wire, mines and traps across the way in, each a little to one side of the last. Mines go further out, where more attackers pass.
     dig(u) {
-      const { s, P } = this, h = this.home, f = this.front, l = hyp(f.x - h.x, f.y - h.y) || 1, k = ['mine', 'wire', 'trap'][this.dug % 3]; if (this.dug > 17 || s.laid(P.id, k) > { mine: 8, wire: 24, trap: 14 }[k]) { this.dug += this.dug > 17 ? 0 : 1; return; }
-      const dx = (f.x - h.x) / l, dy = (f.y - h.y) / l, side = [0, -1, 1, -2, 2][(this.dug / 3 | 0) % 5] * 6 + (s.rnd() - 0.5) * 4, out = 14 + this.dug % 3 * 1.5 + s.rnd() * 2, x = h.x + dx * out - dy * side, y = h.y + dy * out + dx * side, w = k === 'mine' ? 4 : 3; this.dug++;
+      const { s, P } = this, k = ['mine', 'wire', 'trap'][this.dug % 3]; if (this.dug > 17 || s.laid(P.id, k) > { mine: 8, wire: 24, trap: 14 }[k]) { this.dug += this.dug > 17 ? 0 : 1; return; }
+      const side = [0, -1, 1, -2, 2][(this.dug / 3 | 0) % 5] * 6 + (s.rnd() - 0.5) * 3, out = (k === 'mine' ? 20 : 14) + this.dug % 3 * 1.5 + s.rnd() * 2, { x: rx, y: ry, dx, dy } = this.route(this.front, out), x = rx - dy * side, y = ry + dx * side, w = k === 'mine' ? 4 : 3; this.dug++;
       this.cmd({ t: 'lay', ids: [u.id], k, x: x - dy * w, y: y + dx * w, x2: x + dy * w, y2: y - dx * w });
     }
 

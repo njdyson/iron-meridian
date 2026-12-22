@@ -116,7 +116,7 @@
     battery: { name: 'Rocket battery', w: 1, h: 1, hp: 750, cost: 1000, time: 12, power: -30, sight: 9, w1: 'battery', turret: 4, q: 'def', fac: 'coast', req: ['hq', 'radar'], tip: 'Rockets for both aircraft and vehicles.' },
     bastion: { name: 'Bastion gun', w: 2, h: 2, hp: 1600, cost: 1700, time: 18, power: -50, sight: 9, w1: 'bastion', turret: 1.6, q: 'def', fac: 'league', req: ['hq', 'radar'], tip: 'A fortress gun with very long range. Slow, and helpless up close.' },
     silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 5000, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Launches one huge missile every six and a half minutes.' },
-    depot: { name: 'Vehicle depot', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], max: 4, room: 5, tip: 'Room for five more vehicles. The biggest tanks take two places. Harvesters and mobile HQs need none.' },
+    depot: { name: 'Vehicle depot', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], max: 4, room: 5, tip: 'Room for five more vehicles, and repairs any that stand beside it, for a fee. The biggest tanks take two places. Harvesters and mobile HQs need none.' },
     derrick: { name: 'Oil derrick', w: 2, h: 2, hp: 900, cost: 1000, time: 0, power: 0, sight: 5, req: [], neutral: 1, tip: 'Send an engineer to capture it for steady income.' },
   };
 
@@ -128,7 +128,8 @@
     trap: { name: 'Tank traps', cost: 80, time: 3, hp: 100, for: 'veh', slow: 0.12, wear: 9, max: 60, tip: 'Enemy vehicles have to grind their way through. Soldiers walk past.' },
     mine: { name: 'Mines', cost: 100, time: 2.5, hp: 1, dmg: 200, foot: 130, splash: 1.1, max: 40, tip: 'Hidden. One goes off when an enemy drives or walks over it.' },
   };
-  const LINE = 12, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off an engineer spots mines, seconds to clear one thing
+  const BAY = { r: 1.8, time: 45, price: 0.3 }; // a depot mends vehicles this close: seconds for a wreck to be as good as new, and what that costs as a share of its price
+  const LINE = 20, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off an engineer spots mines, seconds to clear one thing
 
   const DIFF = {
     easy: { name: 'Easy', rate: 0.6, income: 0.9, first: 660, gap: 260, wave: 5, grow: 2, maxWave: 12, harv: 2, def: 3, ref: 1, tier: 1, mix: 0.6 },
@@ -159,5 +160,5 @@
   for (const k in X) X[k].time = Math.round(X[k].time * PACE.up);
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
-  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 9 };
+  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 10 };
 })(globalThis.G = globalThis.G || {});

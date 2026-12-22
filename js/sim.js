@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9;
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -132,11 +132,13 @@
         case 'harvest': for (const u of mine(c.ids)) if (u.type === 'harvester') { this.order(u, { t: 'harvest' }); u.hs = 'seek'; u.near = c.cell; u.cell = -1; } break;
         case 'dock': for (const u of mine(c.ids)) if (u.type === 'harvester') { this.order(u, { t: 'harvest' }); u.hs = 'back'; u.ref = c.id; } break;
         case 'enter': for (const u of mine(c.ids)) if (u.type === 'engineer') this.order(u, { t: 'enter', id: c.id }); break;
-        case 'lay': { // a line of wire, traps or mines, shared out among the engineers. Or clear what the enemy laid round one place
+        case 'service': { const b = this.get(c.id); if (this.bay(p, b)) for (const u of mine(c.ids)) if (this.canService(u)) this.order(u, { t: 'service', id: b.id }); break; }
+        case 'lay': { // a line of wire, traps or mines, shared out among the engineers. Or clear what the enemy laid round one place. add: after what they are already doing
+          const give = (u, o) => { if (c.add && u.ord.t === 'lay' && !u.crew) { const q = u.ord.next = u.ord.next || []; if (q.length < 20) q.push(o); } else this.order(u, o); };
           const us = mine(c.ids).filter(u => u.type === 'engineer'); if (!us.length) break;
-          if (c.k === 'clear') { for (const u of us) this.order(u, { t: 'lay', k: 'clear', x: c.x, y: c.y, todo: [] }); break; }
+          if (c.k === 'clear') { for (const u of us) give(u, { t: 'lay', k: 'clear', x: c.x, y: c.y, todo: [] }); break; }
           if (!Object.prototype.hasOwnProperty.call(LAY, c.k)) break; const L = this.line(p, c.k, c.x, c.y, c.x2, c.y2); if (!L.length) { this.emit('deny', { p, why: 'lay' }); break; }
-          const n = Math.ceil(L.length / us.length); us.forEach((u, i) => { const part = L.slice(i * n, (i + 1) * n); if (part.length) this.order(u, { t: 'lay', k: c.k, todo: part }); }); break;
+          const n = Math.ceil(L.length / us.length); us.forEach((u, i) => { const part = L.slice(i * n, (i + 1) * n); if (part.length) give(u, { t: 'lay', k: c.k, todo: part }); }); break;
         }
         case 'deploy': for (const u of mine(c.ids)) if (u.type === 'mcv') this.deploy(u); break;
         case 'build': this.enqueue(P, c.type); break;
@@ -478,7 +480,7 @@
     laid(p, k) { let n = 0; for (const o of this.obs.values()) if (o.p === p && o.k === k) n++; return n; }
     unlay(o, why) { this.obs.delete(o.i); this.emit('unlaid', { p: o.p, k: o.k, why, x: o.i % N + 0.5, y: (o.i / N | 0) + 0.5 }); }
     lay(u) { // an engineer at work: walk to the next cell, work, pay, go on
-      const o = u.ord, P = this.players[u.p], idle = () => { this.order(u, { t: 'idle' }); };
+      const o = u.ord, P = this.players[u.p], idle = () => { const q = o.next; this.order(u, q && q.length ? Object.assign(q[0], { next: q.slice(1) }) : { t: 'idle' }); };
       if (o.k === 'clear') {
         let b = o.at !== undefined ? this.obs.get(o.at) : null;
         if (!b) { // the nearest thing known of round that place, and once there is none, over to the place itself to look for hidden mines
@@ -509,7 +511,7 @@
         if (u.dead || u.fly || u.land > this.tick) continue; const o = this.obs.get((u.y | 0) * N + (u.x | 0));
         if (u.type === 'engineer' && (this.tick + u.id) % 10 === 0) this.spotMines(u);
         if (!o || !this.foe(u.p, o.p)) continue;
-        if (o.k === 'mine') { if (u.type !== 'engineer' && hyp(o.i % N + 0.5 - u.x, (o.i / N | 0) + 0.5 - u.y) < 0.3 + u.r) this.blow(o); continue; } // engineers tread carefully
+        if (o.k === 'mine') { if (u.type !== 'engineer' && hyp(o.i % N + 0.5 - u.x, (o.i / N | 0) + 0.5 - u.y) < 0.5 + u.r) this.blow(o); continue; } // engineers tread carefully
         const d = LAY[o.k], inf = u.armor === 'inf';
         if (o.k === 'wire' && u.crush) { if (u.sp > 0.01) this.unlay(o, 'crush'); continue; }
         if (inf !== (d.for === 'inf')) continue; u.drag = d.slow; if (u.sp > 0 && (o.hp -= d.wear / TPS) <= 0) this.unlay(o, 'worn');
@@ -525,6 +527,20 @@
     churn(x, y, r) { if (this.obs.size) for (const o of [...this.obs.values()]) if (hyp(o.i % N + 0.5 - x, (o.i / N | 0) + 0.5 - y) < r) { if (o.k === 'trap') { if ((o.hp -= 34) > 0) continue; } this.unlay(o, 'shell'); } }
 
     // ---------- room for vehicles ----------
+    // Depots mend any vehicle standing beside them, for a share of its price. canService: this one has something to mend
+    bay(p, b) { return !!b && !b.unit && !b.dead && b.type === 'depot' && b.up >= 1 && this.ally(p, b.p); }
+    canService(u) { return u.unit && !u.dead && !u.fly && u.armor !== 'inf' && u.hp < u.max; }
+    service(u, o) { // on the way to a depot, or standing at one
+      const b = this.get(o.id), done = () => this.order(u, { t: u.type === 'harvester' ? 'harvest' : 'idle' });
+      if (!this.bay(u.p, b) || u.hp >= u.max) { done(); return; } if (this.gap(u, b) < BAY.r - 0.3) { u.goal = null; return; }
+      if (!u.goal) { if ((o.tries = (o.tries || 0) + 1) > 12) done(); else this.goBuilding(u, b); }
+    }
+    mendAll(b) {
+      for (const u of this.units) if (this.canService(u) && this.ally(u.p, b.p) && !(u.sp > 0.02) && this.tick - u.mend >= 10 && this.gap(u, b) < BAY.r) {
+        const f = 10 / TPS / BAY.time * (this.tick - u.hit < 40 ? 0.35 : 1), P = this.players[u.p], c = Math.max(1, Math.round(U[u.type].cost * BAY.price * f)); if (P.credits < c) continue;
+        P.credits -= c; P.stat.spent += c; u.mend = this.tick; u.hp = Math.min(u.max, u.hp + u.max * f);
+      }
+    }
     // Every vehicle that isn't a harvester or a mobile HQ takes room: at the headquarters and depots, or at airfields for aircraft.
     needs(type) { const d = U[type]; return d.q === 'inf' || type === 'harvester' || type === 'mcv' ? 0 : d.room || 1; }
     room(p, air) { // [taken, total]
@@ -887,6 +903,7 @@
       if (u.rank > 1 && u.hp < u.max && this.tick % 10 === 0) u.hp = Math.min(u.max, u.hp + u.max * 0.006 * PACE.mend);
       if (u.out) { u.goal = u.goal || { x: u.out.x, y: u.out.y, k: 0 }; this.drive(u); return; }
       if (u.crew) { this.helm(u); return; }
+      if (o.t === 'service') { this.service(u, o); if (u.type === 'harvester' && u.ord === o) { this.drive(u); if (D.turret) u.ta = u.a; return; } if (u.ord !== o) return; }
       if (u.type === 'harvester') { this.harvest(u); if (D.turret) u.ta = u.a; this.drive(u); return; }
       if (D.fly && u.hp < u.max && this.tick % 20 === 0) { const b = this.padOf(u); if (b && hyp(b.x - u.x, b.y - u.y) < 2.5) u.hp = Math.min(u.max, u.hp + u.max * 0.03 * PACE.mend); }
       if (D.ammo && (u.rearm || u.ammo <= 0)) { // out of bombs: back to an airfield for more, then carry on with the order
@@ -912,8 +929,8 @@
         } else {
           let t = u.tgt ? this.valid(u, w, u.tgt) : null;
           if (!t && u.tgt) { u.tgt = 0; if (o.t === 'idle' && u.goal && !u.back) u.goal = null; }
-          if (o.t === 'move') {
-            if (u.goal) { // shoot on the move if there is a turret
+          if (o.t === 'move' || o.t === 'service') {
+            if (u.goal || o.t === 'service') { // shoot on the move if there is a turret
               if (D.turret) {
                 if (look && !t) t = this.scan(u, w, 0, false);
                 if (t && this.gap(u, t) > this.reach(w, t)) t = null;
@@ -1018,6 +1035,7 @@
         const P = this.players[b.p], hp = b.max * 0.008 * PACE.mend, c = Math.max(1, Math.round(D.cost * 0.008 * PACE.mend * 0.35));
         if (P.credits >= c) { P.credits -= c; b.hp = Math.min(b.max, b.hp + hp); if (b.hp >= b.max) { b.fix = false; this.power(); } }
       }
+      if (b.type === 'depot' && b.p >= 0 && (this.tick + b.id) % 10 === 0) this.mendAll(b);
       if (b.type === 'derrick' && b.p >= 0 && this.tick % 40 === 0) { this.players[b.p].credits += 20 * PACE.oil; this.players[b.p].stat.mined += 20 * PACE.oil; }
       if (b.type === 'silo') { const P = this.players[b.p]; if (!P.low && P.sup < SUPER_TIME * TPS) { P.sup++; if (P.sup === SUPER_TIME * TPS) this.emit('superready', { p: b.p }); } }
       if (!b.wp || b.p < 0 || b.stun > this.tick) return;
