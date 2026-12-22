@@ -38,6 +38,8 @@
     <h2 id="foe-h">Opponent <label>playing <select id="foes" aria-label="Opponent's side"></select></label></h2><div id="diffs" class="seg"></div>
     <h2>Your colour</h2><div id="cols"></div>
     <button id="btn-go" class="go">Start battle</button>
+    <button id="btn-net" class="go alt" hidden>Play a friend online</button>
+    <button id="btn-back" class="go alt" hidden>Rejoin your online battle</button>
     <details><summary>How to play</summary>
       <ul>
         <li><b>Economy.</b> Harvesters bring ore to your refinery by themselves. More harvesters, more tanks. Send an engineer into an oil derrick for extra income.</li>
@@ -98,13 +100,26 @@
 <dialog id="pause">
   <h2>Paused</h2>
   <div class="opts" id="opts"></div>
-  <div class="row"><button id="p-go" class="go">Continue</button><button id="p-full">Full screen</button><button id="p-quit">Main menu</button></div>
+  <div class="row"><button id="p-go" class="go">Continue</button><button id="p-hold" hidden>Pause for both</button><button id="p-full">Full screen</button><button id="p-quit">Main menu</button></div>
   <p class="note">Your battle saves itself in this browser every few seconds.</p>
 </dialog>
+<dialog id="lobby">
+  <h2>Play a friend</h2>
+  <p id="l-say" aria-live="polite"></p>
+  <div id="l-link"><input id="l-url" readonly aria-label="Invite link"><button id="l-copy">Copy link</button></div>
+  <div id="l-seats"></div>
+  <label id="l-named">Your name <input id="l-name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+  <div id="l-facs" class="seg"></div>
+  <div id="l-cols"></div>
+  <div id="l-maps" class="seg"></div>
+  <div class="row"><button id="l-go" class="go">Start battle</button><button id="l-out">Leave</button></div>
+</dialog>
+<div id="hold" hidden role="status"><b></b><button id="h-go"></button></div>
 <dialog id="end"><h2></h2><p></p><table></table><div class="row"><button id="e-again" class="go">Play again</button><button id="e-menu">Main menu</button></div></dialog>
 
 <script src="vendor/three.min.js"></script>
 <script src="js/data.js"></script>
+<script src="js/num.js"></script>
 <script src="js/map.js"></script>
 <script src="js/custom.js"></script>
 <script src="js/sim.js"></script>
@@ -120,6 +135,8 @@
 <script src="js/library.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/net.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/online.js"></script>
 </body>
 </html>
