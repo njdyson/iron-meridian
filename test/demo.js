@@ -4,7 +4,7 @@ const fight = s => { let best = { n: 0 }; for (const a of s.shots) { const x = (
 if (process.argv[2] === 'make') {
   const out = {};
   for (const map of Object.keys(G.map.MAPS)) {
-    const s = new G.Sim({ map, seed: 5, credits: 7500, players: [{ name: 'A', color: 0, ai: 'hard' }, { name: 'B', color: 1, ai: 'hard' }] }); let best = { n: 0 }, keep = null;
+    const s = new G.Sim({ map, seed: 5, credits: 7500, players: [{ name: 'A', color: 0, ai: 'hard', fac: { bridges: 'coast', basin: 'league', frost: 'volta' }[map] }, { name: 'B', color: 1, ai: 'hard', fac: { bridges: 'volta', basin: 'coast', frost: 'league' }[map] }] }); let best = { n: 0 }, keep = null;
     for (let i = 0; i < 9000 && !s.over; i++) { s.step(); s.ev.length = 0; if (i > 3600 && i % 20 === 0) { const f = fight(s); if (f.n > best.n * 1.1) { best = f; best.tick = s.tick; keep = JSON.stringify(Object.assign(G.snap.freeze(s, 3), { at: { x: f.x, y: f.y } })); } } }
     out[map] = keep; console.log(map, best, (keep.length / 1024 | 0) + ' KB');
   }
