@@ -32,7 +32,7 @@
       if (m.type[i] === T.TREE) { q.fillStyle = '#0005'; dot(cx + 0.25, cy + 0.1, 0.62); q.fillStyle = leaf[0]; dot(cx, cy, 0.62); q.fillStyle = leaf[1]; dot(cx - 0.12, cy - 0.16, 0.34); }
       else if (m.ore[i]) { q.fillStyle = m.gem[i] ? '#1d8f86' : '#a8741a'; dot(cx, cy, 0.62); q.fillStyle = m.gem[i] ? '#62ead8' : '#ffd257'; dot(cx, cy, 0.4); }
     }
-    for (const b of m.bridges) { q.save(); q.translate(b.x, b.y); q.rotate(-Math.PI / 4); q.fillStyle = '#4a443b'; q.fillRect(-b.len / 2, -b.w / 2, b.len, b.w); q.fillStyle = '#c9bfa6'; q.fillRect(-b.len / 2, -b.w / 2 + 0.5, b.len, b.w - 1); q.restore(); }
+    for (const b of m.bridges) { q.save(); q.translate(b.x, b.y); q.rotate(G.map.angle(b)); q.fillStyle = '#4a443b'; q.fillRect(-b.len / 2, -b.w / 2, b.len, b.w); q.fillStyle = '#c9bfa6'; q.fillRect(-b.len / 2, -b.w / 2 + 0.5, b.len, b.w - 1); q.restore(); }
     for (const h of m.decor) { q.fillStyle = '#0006'; q.fillRect(h.x - 0.7, h.y - 0.7, 2, 2); q.fillStyle = '#a5563f'; q.fillRect(h.x - 1, h.y - 1, 1.9, 1.9); q.fillStyle = '#c97a5c'; q.fillRect(h.x - 1, h.y - 1, 1.9, 0.9); }
     return c;
   }
@@ -46,7 +46,7 @@
     if (o.labels) for (const d of m.derricks) { const [x, y] = at(d.x + 1, d.y + 1); derrick(q, x, y, u); }
     m.starts.forEach((p, i) => {
       const [x, y] = at(p.x, p.y), r = u * (o.labels ? 11 : 6); q.beginPath(); q.arc(x, y, r, 0, 7); q.fillStyle = o.cols[i]; q.fill(); q.lineWidth = u * (o.labels ? 3 : 2); q.strokeStyle = '#fff'; q.stroke();
-      if (o.labels) text(q, i ? 'Enemy' : 'You', x, y + r + u * 17, u);
+      if (o.labels) text(q, (o.names || ['You', 'Enemy'])[i], x, y + r + u * 17, u);
     });
   }
   function derrick(q, x, y, u) { q.save(); q.translate(x, y); q.scale(u, u); q.lineJoin = 'round'; q.beginPath(); q.moveTo(-6, 7); q.lineTo(0, -9); q.lineTo(6, 7); q.closePath(); q.lineWidth = 5; q.strokeStyle = '#14100c'; q.stroke(); q.fillStyle = '#14100c'; q.fill(); q.lineWidth = 2; q.strokeStyle = '#fff'; q.stroke(); q.restore(); }

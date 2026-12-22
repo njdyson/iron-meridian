@@ -10,7 +10,7 @@
   }
   // Two players must have exactly the same rules. This is a fingerprint of the files that make up the battle.
   const rules = (async () => {
-    let h1 = 5381, h2 = 52711; for (const f of ['data', 'num', 'map', 'sim', 'ai']) { const el = document.querySelector(`script[src*="js/${f}.js"]`), t = await (await fetch(el.src)).text(); for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 13) continue; h1 = Math.imul(h1, 33) ^ c; h2 = Math.imul(h2, 65599) + c | 0; } }
+    let h1 = 5381, h2 = 52711; for (const f of ['data', 'num', 'map', 'custom', 'sim', 'ai']) { const el = document.querySelector(`script[src*="js/${f}.js"]`), t = await (await fetch(el.src)).text(); for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 13) continue; h1 = Math.imul(h1, 33) ^ c; h2 = Math.imul(h2, 65599) + c | 0; } }
     return G.data.VERSION + '-' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
   })(); rules.catch(() => { /* opened as a file: no online play */ });
 

@@ -1,6 +1,6 @@
 // The page: title screen, sidebar, mouse/keyboard/touch, and the main loop.
 (function (G) {
-  const { U, B, W, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS } = G.map, { hyp } = G.simUtil;
+  const { U, B, W, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS, nameOf } = G.map, LIB = G.library, { hyp } = G.simUtil;
   const $ = id => document.getElementById(id), body = document.body; let ME = 0, net = null; // which player this page is, and the link to the other machine in an online battle
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('im.' + k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('im.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del(k) { try { localStorage.removeItem('im.' + k); } catch (e) { /* ignore */ } } };
   let slow = 0, frames = 0, gfxWas = '', rose = false, wait = 900, dspot = null;
@@ -22,7 +22,7 @@
     net = link || null; ME = net ? net.side : 0; setup = s; const old = sim; sim = newSim(s); void old;
     const go = () => { mode = 'play'; shownCash = me().credits; body.className = ''; paused = false; acc = 0; groups = {}; act = null; view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); drawTabs(); drawGrid(); info(); sidebar(); };
     if (net) { go(); say('Establishing battlefield control. Stand by.'); note(`You against ${s.players[1 - ME].name}. Build a power plant first, then a refinery.`); return; }
-    if (!log) { store.del('save'); go(); say('Establishing battlefield control. Stand by.'); note(`${MAPS[s.map].name}. Build a power plant first, then a refinery.`); return; }
+    if (!log) { if (!s.test) store.del('save'); go(); say('Establishing battlefield control. Stand by.'); note(`${nameOf(s.map)}. Build a power plant first, then a refinery.`); return; }
     $('load').hidden = false; mode = 'load'; let k = 0;
     const chunk = () => {
       const t0 = performance.now();
@@ -30,42 +30,56 @@
       $('load').querySelector('i').style.width = sim.tick / log.tick * 100 + '%'; if (sim.tick < log.tick) setTimeout(chunk, 0); else { go(); note('Battle restored.'); }
     }; chunk();
   }
-  function save() { if (mode !== 'play' || sim.over || net) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log }); }
+  function save() { if (mode !== 'play' || sim.over || net || setup.test) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log }); }
   function demo() { // two computers fight behind the title screen, starting from a saved moment in full swing
-    mode = 'menu'; net = null; ME = 0; body.className = 'menu'; sel.clear(); act = null; const ids = Object.keys(MAPS), map = opt.map || ids[0];
+    mode = 'menu'; net = null; ME = 0; body.className = 'menu'; sel.clear(); act = null; const map = MAPS[opt.map] ? opt.map : Object.keys(MAPS).find(k => maps[opt.map] && MAPS[k].theme === maps[opt.map].m.theme) || 'bridges'; // behind a hand-made map, a battle in the same landscape
     const f = G.demos && G.demos[map] ? JSON.parse(G.demos[map]) : null, ok = f && f.v === VERSION; // a moment saved under older rules is not used
     sim = ok ? G.snap.thaw(f) : newSim({ map, seed: 5, players: [{ name: 'A', color: 0, ai: 'hard' }, { name: 'B', color: 1, ai: 'hard' }] }); acc = 0; view.load(sim, -1); dspot = ok ? f.at : { x: N / 2, y: N / 2 }; view.look(dspot.x, dspot.y); view.dist = view.tdist = 25; layout(); resumeCard();
   }
-  function resumeCard() { const s = store.get('save'); const ok = s && s.v === VERSION && s.tick > 200; $('resume').hidden = !ok; if (ok) $('resume').querySelector('small').textContent = `${MAPS[s.setup.map].name}, ${DIFF[s.setup.players[1].ai].name.toLowerCase()}, ${clock(s.tick)} in`; }
+  function resumeCard() { const s = store.get('save'); const ok = s && s.v === VERSION && s.tick > 200; $('resume').hidden = !ok; if (ok) $('resume').querySelector('small').textContent = `${nameOf(s.setup.map)}, ${DIFF[s.setup.players[1].ai].name.toLowerCase()}, ${clock(s.tick)} in`; }
   const clock = t => `${Math.floor(t / TPS / 60)}:${String(Math.floor(t / TPS) % 60).padStart(2, '0')}`;
 
   // ---------- title screen ----------
   // The layout shown is the one you will play. Each battle uses up its layout and the next one gets a fresh one.
   const maps = {}, hex = i => '#' + COLORS[i].hex.toString(16).padStart(6, '0'), foe = () => opt.color === 0 ? 1 : 0;
-  function roll(id) { const m = G.map.gen(id, 1 + Math.floor(Math.random() * 1e6)); maps[id] = { m, small: G.preview.paint(m, 3, 1) }; }
+  // Hand-made maps sit beside the built-in ones under ids that start with "my:". What a battle gets is the map itself, so editing or deleting it later does no harm.
+  const mapIds = () => Object.keys(MAPS).concat(LIB.all().map(e => 'my:' + e.id)), docOf = id => id.startsWith('my:') ? LIB.get(id.slice(3)) : null, esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const mapName = id => docOf(id) ? docOf(id).name : MAPS[id].name, blurb = id => MAPS[id] ? MAPS[id].blurb : maps[id].stop.length ? 'Not ready to play. ' + maps[id].stop[0] + '.' : 'Your own map.';
+  function roll(id) {
+    const doc = docOf(id); if (doc) { const c = G.custom.check(G.custom.unpack(doc)); maps[id] = { m: c.m, stop: c.stop, small: G.preview.paint(c.m, 3, 1) }; return; }
+    const m = G.map.gen(id, 1 + Math.floor(Math.random() * 1e6)); maps[id] = { stop: [], m, small: G.preview.paint(m, 3, 1) };
+  }
   function thumb(id) { const c = $('map-' + id).firstChild, k = Math.min(3, (devicePixelRatio || 1) * 1.5); c.width = 126 * k; c.height = Math.round(126 * G.preview.SQUASH) * k; G.preview.draw(c, maps[id].small, maps[id].m, whole(), { cols: [hex(opt.color), hex(foe())], unit: k }); }
-  function lobbyMap(c, id, seed, cols) { // the ground an online battle will be fought on
-    const e = maps[id] && maps[id].m.seed === seed ? maps[id] : { m: G.map.gen(id, seed) }; if (!e.small) e.small = G.preview.paint(e.m, 3, 1); const k = Math.min(3, (devicePixelRatio || 1) * 1.5); c.width = 126 * k; c.height = Math.round(126 * G.preview.SQUASH) * k; G.preview.draw(c, e.small, e.m, whole(), { cols: cols.map(hex), unit: k });
+  function lobbyMap(c, map, seed, cols) { // the ground an online battle will be fought on. It may be the other player's own map
+    const e = maps[map] && maps[map].m.seed === seed ? maps[map] : { m: G.map.gen(map, seed) }; if (!e.small) e.small = G.preview.paint(e.m, 3, 1); const k = Math.min(3, (devicePixelRatio || 1) * 1.5); c.width = 126 * k; c.height = Math.round(126 * G.preview.SQUASH) * k; G.preview.draw(c, e.small, e.m, whole(), { cols: cols.map(hex), unit: k });
   }
   const whole = () => ({ z: 1, x: N / 2, y: N / 2 });
   function paintMap(d, m, ore, th) { const pal = [th.gA, th.wD, th.rock, th.sway ? 0x2c5030 : th.dirt, 0xa59f92, 0x9a6a50].map(h => [h >> 16, h >> 8 & 255, h & 255]); if (m.theme === 'snow') pal[3] = [86, 116, 108]; for (let i = 0; i < N * N; i++) { let c = pal[m.type[i]]; if (ore[i] >= 50 && !m.type[i]) c = m.gem[i] ? [70, 215, 200] : [240, 190, 60]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; } }
+  function listMaps() {
+    const ids = mapIds(), mp = $('maps'); if (!ids.includes(opt.map)) opt.map = 'bridges'; for (const k in maps) if (!MAPS[k]) delete maps[k];
+    mp.innerHTML = ids.map(k => `<button id="map-${k}" data-k="${k}"><canvas></canvas><span>${esc(mapName(k))}</span></button>`).join('') + '<p id="blurb"></p><button id="btn-map">View map</button>'; mp.querySelectorAll('[data-k]').forEach(b => { if (!maps[b.dataset.k]) roll(b.dataset.k); b.onclick = () => { if (opt.map === b.dataset.k) openMap(); else { opt.map = b.dataset.k; pick(); demo(); } }; }); $('btn-map').onclick = openMap;
+  }
   function menu() {
-    const mp = $('maps'); mp.innerHTML = Object.keys(MAPS).map(k => `<button id="map-${k}" data-k="${k}"><canvas></canvas>${MAPS[k].name}</button>`).join('') + '<p id="blurb"></p><button id="btn-map">View map</button>'; mp.querySelectorAll('[data-k]').forEach(b => { roll(b.dataset.k); b.onclick = () => { if (opt.map === b.dataset.k) openMap(); else { opt.map = b.dataset.k; pick(); demo(); } }; }); $('btn-map').onclick = openMap;
+    listMaps();
     $('diffs').innerHTML = Object.keys(DIFF).map(k => `<button id="diff-${k}" data-k="${k}">${DIFF[k].name}</button>`).join(''); $('diffs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.diff = b.dataset.k; pick(); });
     $('cols').innerHTML = COLORS.map((c, i) => `<button id="col-${i}" data-k="${i}" aria-label="${c.name}" title="${c.name}" style="background:#${c.hex.toString(16).padStart(6, '0')}"></button>`).join(''); $('cols').querySelectorAll('button').forEach(b => b.onclick = () => { opt.color = +b.dataset.k; pick(); });
     $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
     pick();
   }
-  function pick() { for (const [id, v] of [['maps', opt.map], ['diffs', opt.diff], ['cols', '' + opt.color]]) $(id).querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === v); b.setAttribute('aria-pressed', b.dataset.k === v); }); $('blurb').textContent = MAPS[opt.map].blurb; Object.keys(MAPS).forEach(thumb); store.set('opt', opt); }
-  function start() { const seed = maps[opt.map].m.seed; roll(opt.map); thumb(opt.map); begin({ map: opt.map, seed, players: [{ name: 'You', color: opt.color, ai: null }, { name: DIFF[opt.diff].name + ' computer', color: foe(), ai: opt.diff }] }); }
+  function pick() { for (const [id, v] of [['maps', opt.map], ['diffs', opt.diff], ['cols', '' + opt.color]]) $(id).querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === v); b.setAttribute('aria-pressed', b.dataset.k === v); }); $('blurb').textContent = blurb(opt.map); mapIds().forEach(thumb); $('btn-go').disabled = $('mv-go').disabled = maps[opt.map].stop.length > 0; store.set('opt', opt); }
+  function start(test) { // test: the id of a map being tried out from the editor. It leaves the saved battle alone and returns to the editor.
+    const id = test ? 'my:' + test : opt.map, seed = test || !MAPS[id] ? 1 + Math.floor(Math.random() * 1e6) : maps[id].m.seed; if (MAPS[id]) { roll(id); thumb(id); }
+    const s = { map: docOf(id) || id, seed, players: [{ name: 'You', color: opt.color, ai: null }, { name: DIFF[opt.diff].name + ' computer', color: foe(), ai: opt.diff }] }; if (test) s.test = test; begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
+  }
+  function leave() { const t = setup && setup.test; if (t) G.editor.resume(t); else demo(); }
 
   // ---------- large map ----------
   const big = $('big'), bv = { z: 1, x: N / 2, y: N / 2, at: new Map(), pinch: 0 };
   function openMap() { Object.assign(bv, whole()); if (!$('mapview').open) $('mapview').showModal(); showMap(); }
   function showMap() {
     const e = maps[opt.map]; if (!e.large) e.large = G.preview.paint(e.m, 8, 2); // painted when first looked at
-    $('mv-tabs').innerHTML = Object.keys(MAPS).map(k => `<button id="mv-${k}" class="${k === opt.map ? 'on' : ''}" aria-pressed="${k === opt.map}">${MAPS[k].name}</button>`).join(''); for (const k in MAPS) $('mv-' + k).onclick = () => { if (k === opt.map) return; opt.map = k; pick(); demo(); openMap(); $('mv-' + k).focus(); };
-    $('mv-blurb').textContent = MAPS[opt.map].blurb; $('mv-bridge').hidden = !e.m.bridges.length; drawMap();
+    $('mv-tabs').innerHTML = mapIds().map(k => `<button id="mv-${k}" class="${k === opt.map ? 'on' : ''}" aria-pressed="${k === opt.map}">${esc(mapName(k))}</button>`).join(''); for (const k of mapIds()) $('mv-' + k).onclick = () => { if (k === opt.map) return; opt.map = k; pick(); demo(); openMap(); $('mv-' + k).focus(); };
+    $('mv-blurb').textContent = blurb(opt.map); $('mv-new').hidden = !MAPS[opt.map]; $('mv-bridge').hidden = !e.m.bridges.length; drawMap();
   }
   function drawMap() {
     const r = big.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * k), h = Math.round(r.height * k); if (!w) return; if (big.width !== w || big.height !== h) { big.width = w; big.height = h; }
@@ -91,7 +105,7 @@
   $('mv-go').onclick = () => { $('mapview').close(); $('btn-go').click(); };
   { const c = $('mv-oil'), k = 2; c.width = c.height = 22 * k; G.preview.derrick(c.getContext('2d'), 11 * k, 12 * k, k); }
   $('btn-go').onclick = () => { G.audio.init(); G.audio.play('click'); start(); };
-  $('btn-resume').onclick = () => { G.audio.init(); const s = store.get('save'); if (s) begin(s.setup, s); };
+  $('btn-resume').onclick = () => { G.audio.init(); const s = store.get('save'); if (s) { begin(s.setup, s); $('p-quit').textContent = $('e-menu').textContent = 'Main menu'; } };
 
   // ---------- messages ----------
   const said = {};
@@ -134,12 +148,12 @@
     sim.ev.length = 0;
   }
   function finish(o) {
-    if (!net) store.del('save'); const win = o.winner === ME; setTimeout(() => {
-      if (mode !== 'play') return; mode = 'done'; const d = $('end'), a = sim.players; d.className = win ? '' : 'lost'; d.querySelector('h2').textContent = win ? 'Victory' : 'Defeat'; d.querySelector('p').textContent = `${MAPS[setup.map].name}, ${net ? 'against ' + a[1 - ME].name : DIFF[setup.players[1].ai].name.toLowerCase() + ' opponent'}, ${clock(o.tick)}`;
+    if (!setup.test && !net) store.del('save'); const win = o.winner === ME; setTimeout(() => {
+      if (mode !== 'play') return; mode = 'done'; const d = $('end'), a = sim.players; d.className = win ? '' : 'lost'; d.querySelector('h2').textContent = win ? 'Victory' : 'Defeat'; d.querySelector('p').textContent = `${nameOf(setup.map)}, ${net ? 'against ' + a[1 - ME].name : DIFF[setup.players[1].ai].name.toLowerCase() + ' opponent'}, ${clock(o.tick)}`;
       d.querySelector('table').innerHTML = '<tr><th></th><th>You</th><th></th></tr>' + [['Units built', 'built'], ['Units destroyed', 'killed'], ['Buildings destroyed', 'razed'], ['Losses', 'lost'], ['Credits earned', 'mined']].map(r => `<tr><td>${r[0]}</td><td>${a[ME].stat[r[1]].toLocaleString()}</td><td>${a[1 - ME].stat[r[1]].toLocaleString()}</td></tr>`).join(''); d.querySelector('th:last-child').textContent = net ? a[1 - ME].name : 'Computer'; d.showModal(); say(win ? 'Victory. Outstanding work, commander.' : 'Our forces have been defeated.', { top: 1 });
     }, 2600);
   }
-  $('e-again').onclick = () => { $('end').close(); if (net) G.online.again(); else start(); }; $('e-menu').onclick = () => { $('end').close(); if (net) G.online.leave(); demo(); };
+  $('e-again').onclick = () => { $('end').close(); if (net) G.online.again(); else start(setup.test); }; $('e-menu').onclick = () => { $('end').close(); if (net) G.online.leave(); leave(); };
 
   // ---------- sidebar ----------
   function drawTabs() { $('tabs').innerHTML = TABS.map(t => `<button id="tab-${t[0]}" role="tab" title="${t[1]}" aria-label="${t[1]}"><svg viewBox="0 0 24 24"><path d="${t[2]}"/></svg></button>`).join(''); TABS.forEach(t => $('tab-' + t[0]).onclick = () => { tab = t[0]; G.audio.play('click', 0.5); drawGrid(); }); }
@@ -282,7 +296,7 @@
   addEventListener('wheel', e => { if (!live() || e.target !== cv) return; view.tdist = Math.min(46, Math.max(13, view.tdist * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0016 + 0.03)))); }, { passive: true });
 
   addEventListener('keydown', e => {
-    if (mode !== 'play' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return; const k = e.key.toLowerCase(), code = e.code; if (/^arrow/.test(k)) { keys[k] = true; e.preventDefault(); return; }
+    if (mode !== 'play' && mode !== 'look' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return; const k = e.key.toLowerCase(), code = e.code; if (/^arrow/.test(k)) { keys[k] = true; e.preventDefault(); return; } if (mode === 'look') { if (k === 'escape') G.editor.back(); return; }
     if (k === 'escape') { e.preventDefault(); if ($('pause').open) unpause(); else if (act) act = null; else if (sel.size) { sel.clear(); info(); } else pause(); return; } if ($('pause').open || e.repeat) return;
     const d = /^Digit([1-9])$/.exec(code); if (d) { const n = d[1]; if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { groups[n] = army().map(u => u.id); note(`Group ${n} set`); e.preventDefault(); } else if (groups[n]) { const L = groups[n].map(i => sim.get(i)).filter(Boolean); if (!L.length) return; const same = L.every(u => sel.has(u.id)) && sel.size === L.length; choose(L); if (same) view.look(L.reduce((a, u) => a + u.x, 0) / L.length, L.reduce((a, u) => a + u.y, 0) / L.length); } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -294,7 +308,7 @@
   function pause() { // online, the menu opens but the battle goes on
     if (mode !== 'play' || $('pause').open) return; paused = !net; save(); options(); $('pause').querySelector('h2').textContent = net ? 'Menu' : 'Paused'; $('pause').querySelector('.note').textContent = net ? 'The battle carries on while this is open. Leaving gives your friend the win.' : 'Your battle saves itself in this browser every few seconds.'; $('p-hold').hidden = !net; $('p-quit').textContent = net ? 'Surrender' : 'Main menu'; $('pause').showModal(); }
   function unpause() { paused = false; $('pause').close(); prev = performance.now(); }
-  $('btn-menu').onclick = pause; $('p-go').onclick = unpause; $('pause').addEventListener('cancel', e => { e.preventDefault(); unpause(); }); $('p-quit').onclick = () => { if (net) { cmd({ t: 'resign' }); G.online.leave(); } save(); unpause(); demo(); }; $('p-hold').onclick = () => { unpause(); if (net) net.say({ t: 'pause', on: true }); }; $('p-full').onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => note('Full screen is not available here', 1)); };
+  $('btn-menu').onclick = pause; $('p-go').onclick = unpause; $('pause').addEventListener('cancel', e => { e.preventDefault(); unpause(); }); $('p-quit').onclick = () => { if (net) { cmd({ t: 'resign' }); G.online.leave(); } save(); unpause(); leave(); }; $('p-hold').onclick = () => { unpause(); if (net) net.say({ t: 'pause', on: true }); }; $('p-full').onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => note('Full screen is not available here', 1)); };
   function options() {
     const rows = [net ? null : ['Game speed', 'speed', [[0.7, 'Slow'], [1, 'Normal'], [1.5, 'Fast']]], ['Orders', 'classic', [[false, 'Right-click'], [true, 'Classic left-click']]], ['Graphics', 'gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]], ['Frame rate', 'fps', [[false, 'Hide'], [true, 'Show']]], ['Edge scrolling', 'edge', [[true, 'On'], [false, 'Off']]], ['Voices', 'voice', [[true, 'On'], [false, 'Off']]]].filter(Boolean);
     $('opts').innerHTML = rows.map((r, i) => `<div><span>${r[0]}</span><div class="seg">${r[2].map((o, j) => `<button id="o-${i}-${j}" class="${opt[r[1]] === o[0] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>`).join('') + ['sound', 'music'].map(k => `<div><label for="o-${k}">${k === 'sound' ? 'Sound' : 'Music'}</label><input id="o-${k}" type="range" min="0" max="1" step="0.05" value="${opt[k]}"></div>`).join('');
@@ -320,7 +334,7 @@
   }
 
   // ---------- frame ----------
-  const side = () => mode === 'menu' ? 0 : $('side').offsetWidth;
+  const side = () => mode === 'menu' || mode === 'look' ? 0 : $('side').offsetWidth;
   function layout() { const w = innerWidth, h = innerHeight; view.resize(w, h, true); cv.style.width = w + 'px'; cv.style.height = h + 'px'; const r = Math.min(2, devicePixelRatio || 1); over.width = w * r; over.height = h * r; over.style.width = w + 'px'; over.style.height = h + 'px'; const mw = Math.max(100, side() - 22); mini.width = mw * r; mini.height = Math.round(mw * 0.74) * r; mini.style.height = Math.round(mw * 0.74) + 'px'; // keep the point of interest in the part of the canvas you can see
     const off = mode === 'menu' ? (w > 900 ? -230 : 0) : side() / 2; view.cam.setViewOffset(w, h, off, 0, w, h); }
   addEventListener('resize', layout);
@@ -335,7 +349,7 @@
   const STILL = /[?&]still/.test(location.search); // tests step the clock themselves
   let uiT = 0;
   function frame(now) {
-    if (!STILL) requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000); prev = now; if (mode === 'load' || !sim) return; let al = 1;
+    if (!STILL) requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000); prev = now; if (mode === 'load' || mode === 'edit' || !sim) return; if (mode === 'look') { scroll(raw); view.draw(1, raw); return; } let al = 1;
     if (mode === 'menu') {
       acc += raw; let n = 0; while (acc >= 1 / TPS && n++ < 4) { sim.step(); acc -= 1 / TPS; events(); } if (n >= 4) acc = 0; al = Math.min(1, acc * TPS); if (sim.over) demo();
       const t = dspot || { x: N / 2, y: N / 2 }; view.x += (t.x - view.x) * Math.min(1, raw * 0.35); view.z += (t.y - view.z) * Math.min(1, raw * 0.35);
@@ -360,8 +374,14 @@
   }
 
   // what js/online.js needs from the page
-  G.page = { opt, keep, note, preview: lobbyMap, seed: id => maps[id].m.seed, get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu: demo, hidden() { if (document.hidden && net && mode === 'play') catchUp(80); } };
+  G.page = { opt, keep, note, preview: lobbyMap, maps: () => mapIds().filter(k => !maps[k].stop.length), mapOf: id => ({ id, map: docOf(id) || id, seed: maps[id].m.seed }), get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu: demo, hidden() { if (document.hidden && net && mode === 'play') catchUp(80); } };
   G.debug = { get net() { return net; }, get me() { return ME; }, get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
-  keep(); menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); demo();
+  G.editor.init({
+    view, start, colors: () => [hex(opt.color), hex(foe())],
+    changed(id) { if (id) opt.map = 'my:' + id; for (const k in maps) if (!MAPS[k]) delete maps[k]; listMaps(); pick(); },
+    edit() { mode = 'edit'; body.className = 'menu'; }, leave: () => demo(), picked: () => { demo(); openMap(); },
+    look(doc) { mode = 'look'; body.className = 'menu look'; sim = new G.Sim({ map: doc, seed: 1, credits: 0, players: [{ name: 'A', color: opt.color, ai: null }, { name: 'B', color: foe(), ai: null }] }); view.load(sim, -1); view.look(N / 2, N / 2); view.dist = view.tdist = 40; layout(); },
+  });
+  keep(); menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); demo(); G.editor.arrive();
   if (!STILL) requestAnimationFrame(frame);
 })(globalThis.G = globalThis.G || {});
