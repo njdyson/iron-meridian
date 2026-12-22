@@ -3,8 +3,9 @@
   const { U, B, W, X, FAC, POWERS, DIFF, COLORS, TPS, SUPER_TIME, VERSION } = G.data, { N, MAPS, nameOf } = G.map, LIB = G.library, { hyp } = G.simUtil, { KINDS } = G.roster;
   const $ = id => document.getElementById(id), body = document.body; let ME = 0, net = null; // which player this page is, and the link to the other machines in an online battle
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('im.' + k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('im.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del(k) { try { localStorage.removeItem('im.' + k); } catch (e) { /* ignore */ } } };
-  let slow = 0, frames = 0, gfxWas = '', rose = false, wait = 900, dspot = null;
-  const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, gfx: 'auto', fps: false, map: 'bridges', diff: 'easy', color: 1, fac: 'league', foe: 'any', kind: 'duel' }, store.get('opt', {})); opt.kind = G.roster.kindOf(opt.kind);
+  let slow = 0, frames = 0, gfxWas = '', rose = false, wait = 900, spot3 = null, follow = true;
+  const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, gfx: 'auto', fps: false, map: 'bridges', color: 1, fac: 'league', kind: 'duel' }, store.get('opt', {})); opt.kind = G.roster.kindOf(opt.kind);
+  opt.bots = [0, 1, 2].map(i => { const b = (opt.bots || [])[i] || { ai: opt.diff, fac: opt.foe }; return { ai: DIFF[b.ai] ? b.ai : 'easy', fac: FAC[b.fac] ? b.fac : 'any' }; }); delete opt.diff; delete opt.foe; // one entry for each computer. There used to be one setting for all of them
   const view = new G.View($('view')), over = $('over'), oc = over.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
   let sim = null, mode = 'menu', acc = 0, prev = performance.now(), paused = false, tab = 'bld', art = {}, act = null, setup = null, lastSave = 0, groups = {}, hover = null, alertAt = null;
   const sel = view.sel, mouse = { x: -1, y: -1, in: false, drag: null }, keys = {};
@@ -28,7 +29,7 @@
     net = link || null; ME = net ? s.players.findIndex(p => p.seat === net.side) : 0; out = watching = false; setup = s; const old = sim; sim = newSim(s); void old;
     const go = () => { mode = 'play'; shownCash = me().credits; body.className = ''; paused = false; acc = 0; groups = {}; act = null; view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); icons(); drawTabs(); drawGrid(); info(); sidebar(); };
     if (!log) { if (!s.test && !net) store.del('save'); go(); say('Establishing battlefield control. Stand by.'); note(`${nameOf(s.map)}. You lead the ${FAC[me().fac].name} against ${list(foes().map(p => many() ? p.name : `the ${FAC[p.fac].name}` + (net ? ', led by ' + p.name : '')))}.`); if (mates().length) note(`Your ally is ${mates()[0].name}.`); note('Build a power plant first, then a refinery.'); return; }
-    $('load').hidden = false; mode = 'load'; let k = 0;
+    $('load').querySelector('p').textContent = 'Restoring your battle'; $('load').hidden = false; mode = 'load'; let k = 0;
     const chunk = () => {
       const t0 = performance.now();
       while (sim.tick < log.tick && performance.now() - t0 < 30) { while (k < log.log.length && log.log[k][0] === sim.tick + 1) { sim.issue(log.log[k][1], log.log[k][2]); k++; } sim.step(); sim.ev.length = 0; }
@@ -36,69 +37,121 @@
     }; chunk();
   }
   function save() { if (mode !== 'play' || sim.over || out || net || setup.test) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log }); }
-  function demo() { // two computers fight behind the title screen, starting from a saved moment in full swing
-    mode = 'menu'; net = null; ME = 0; body.className = 'menu'; sel.clear(); act = null; const map = MAPS[opt.map] ? opt.map : Object.keys(MAPS).find(k => maps[opt.map] && MAPS[k].theme === maps[opt.map].m.theme) || 'bridges'; // behind a hand-made map, a battle in the same landscape
-    const f = G.demos && G.demos[map] ? JSON.parse(G.demos[map]) : null, ok = f && f.v === VERSION; // a moment saved under older rules is not used
-    sim = ok ? G.snap.thaw(f) : newSim({ map, seed: 5, players: [{ name: 'A', color: 0, ai: 'hard' }, { name: 'B', color: 1, ai: 'hard' }] }); acc = 0; view.load(sim, -1); dspot = ok ? f.at : { x: N / 2, y: N / 2 }; view.look(dspot.x, dspot.y); view.dist = view.tdist = 25; layout(); resumeCard();
+  function home() { // the setup screen. Nothing is running behind it
+    mode = 'menu'; net = null; ME = 0; sim = null; body.className = 'menu'; sel.clear(); act = null; $('watch').hidden = true; layout(); resumeCard(); picture();
   }
+  // Computers fight the chosen battle on the chosen ground, joined a few minutes in, when the shooting starts.
+  const AHEAD = 270 * TPS;
+  function watch() {
+    const s = plan(); for (const p of s.players) p.ai = 'hard'; net = null; ME = 0; setup = s; sim = newSim(s); mode = 'load'; follow = true; spot3 = null; $('load').querySelector('p').textContent = 'Skipping ahead to the fighting'; $('load').hidden = false;
+    const mine = sim, chunk = () => {
+      if (sim !== mine || mode !== 'load') return; const t0 = performance.now(); while (sim.tick < AHEAD && !sim.over && performance.now() - t0 < 30) { sim.step(); for (const e of sim.ev) if (e.t === 'fire') seek(e); sim.ev.length = 0; }
+      $('load').querySelector('i').style.width = sim.tick / AHEAD * 100 + '%'; if (sim.tick < AHEAD && !sim.over) { setTimeout(chunk, 0); return; }
+      mode = 'watch'; body.className = 'menu look'; acc = 0; view.load(sim, -1); if (!spot3) spot3 = { x: N / 2, y: N / 2 }; view.look(spot3.x, spot3.y); view.dist = view.tdist = 25; $('load').hidden = true; $('watch').hidden = false; $('w-follow').hidden = true; watchBar(); layout(); prev = performance.now();
+    }; chunk();
+  }
+  function watchBar() { const o = sim.over, t = o ? (o.winner < 0 ? 'Nobody won' : `${list(sim.players.filter(p => sim.ally(o.winner, p.id)).map(p => COLORS[p.color].name))} won`) + ` after ${clock(o.tick)}` : `${nameOf(setup.map)}, ${clock(sim.tick)} in. Drag to look round`; if ($('w-say').textContent !== t) $('w-say').textContent = t; }
   function resumeCard() { const s = store.get('save'); const ok = s && s.v === VERSION && s.tick > 200; $('resume').hidden = !ok; if (ok) $('resume').querySelector('small').textContent = `${nameOf(s.setup.map)}, ${s.setup.players.length > 2 ? KINDS[G.roster.kindOf(s.setup.kind)].name + ', ' : ''}${DIFF[s.setup.players[1].ai].name.toLowerCase()}, ${clock(s.tick)} in`; }
   const clock = t => `${Math.floor(t / TPS / 60)}:${String(Math.floor(t / TPS) % 60).padStart(2, '0')}`;
 
-  // ---------- title screen ----------
+  // ---------- setup screen ----------
   // The layout shown is the one you will play. Each battle uses up its layout and the next one gets a fresh one.
+  // Layouts are worked out when first needed: the chosen map at once, the others one by one while the page is idle.
   const maps = {}, hex = i => '#' + COLORS[i].hex.toString(16).padStart(6, '0'), size = () => KINDS[opt.kind].n;
-  const cast = bases => G.roster.cast(opt.kind, [{ name: 'You', color: opt.color, fac: opt.fac }], opt.diff, opt.foe, bases);
-  const marks = m => { const L = cast(m.starts.length); return { cols: G.roster.byBase(L, m.starts.length, p => hex(p.color)), names: G.roster.byBase(L, m.starts.length, p => !p.ai ? 'You' : p.team && p.team === L[0].team ? 'Ally' : 'Enemy') }; }; // who starts where, for a map picture
+  const cast = bases => G.roster.cast(opt.kind, [{ name: 'You', color: opt.color, fac: opt.fac }], opt.bots, bases);
+  const marks = (m, L = cast(m.starts.length)) => ({ cols: G.roster.byBase(L, m.starts.length, p => hex(p.color)), names: G.roster.byBase(L, m.starts.length, p => !p.ai ? 'You' : p.team && p.team === L[0].team ? 'Ally' : 'Enemy') }); // who starts where, for a map picture
   // Hand-made maps sit beside the built-in ones under ids that start with "my:". What a battle gets is the map itself, so editing or deleting it later does no harm.
   const mapIds = () => Object.keys(MAPS).concat(LIB.all().map(e => 'my:' + e.id)), docOf = id => id.startsWith('my:') ? LIB.get(id.slice(3)) : null, esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-  const mapName = id => docOf(id) ? docOf(id).name : MAPS[id].name, blurb = id => MAPS[id] ? MAPS[id].blurb : maps[id].stop.length ? (maps[id].few ? '' : 'Not ready to play. ') + maps[id].stop[0] + '.' : 'Your own map.';
+  const mapName = id => docOf(id) ? docOf(id).name : MAPS[id].name, blurb = id => MAPS[id] ? MAPS[id].blurb : need(id).stop.length ? (need(id).few ? '' : 'Not ready to play. ') + need(id).stop[0] + '.' : 'Your own map.';
   function roll(id) {
-    const doc = docOf(id); if (doc) { const c = G.custom.check(G.custom.unpack(doc)); const b = c.m.starts.length, few = size() > b; maps[id] = { m: c.m, few, stop: few && !c.stop.length ? [`It has two bases, so only two can play`] : c.stop, small: G.preview.paint(c.m, 3, 1) }; return; }
-    const m = G.map.gen(id, 1 + Math.floor(Math.random() * 1e6), size()); maps[id] = { stop: [], m, small: G.preview.paint(m, 3, 1) };
+    const doc = docOf(id); if (doc) { const c = G.custom.check(G.custom.unpack(doc)); const b = c.m.starts.length, few = size() > b; maps[id] = { m: c.m, few, stop: few && !c.stop.length ? [`It has two bases, so only two can play`] : c.stop }; return; }
+    const m = G.map.gen(id, 1 + Math.floor(Math.random() * 1e6), size()); maps[id] = { stop: [], m };
   }
-  function thumb(id) { const c = $('map-' + id).firstChild, k = Math.min(3, (devicePixelRatio || 1) * 1.5); c.width = 126 * k; c.height = Math.round(126 * G.preview.SQUASH) * k; G.preview.draw(c, maps[id].small, maps[id].m, whole(), Object.assign(marks(maps[id].m), { unit: k })); }
-  function lobbyMap(c, map, seed, L) { // L: who plays. The ground an online battle will be fought on. It may be the other player's own map
-    const e = maps[map] && maps[map].m.seed === seed && maps[map].m.starts.length === L.length ? maps[map] : { m: G.map.gen(map, seed, L.length) }; if (!e.small) e.small = G.preview.paint(e.m, 3, 1); const k = Math.min(3, (devicePixelRatio || 1) * 1.5); c.width = 126 * k; c.height = Math.round(126 * G.preview.SQUASH) * k; G.preview.draw(c, e.small, e.m, whole(), { cols: G.roster.byBase(L, e.m.starts.length, p => hex(p.color)), unit: k });
+  const need = id => { if (!maps[id]) roll(id); return maps[id]; }, playable = () => mapIds().filter(k => MAPS[k] || !need(k).stop.length);
+  // Cards to choose a map from, for this screen (prefix 'map-') and the online one ('lm-'). Pictures are filled in one at a time.
+  const jobs = new Map(); let busy = 0;
+  function cards(el, prefix, ids, on, marksOf, click) {
+    const key = ids.map(k => k + mapName(k)).join('|'); if (el.dataset.key !== key) { el.dataset.key = key; el.innerHTML = ids.map(k => `<button id="${prefix}${k}" data-k="${k}"><canvas></canvas><span>${esc(mapName(k))}</span></button>`).join(''); }
+    for (const b of el.children) { const k = b.dataset.k; b.classList.toggle('on', k === on); b.setAttribute('aria-pressed', k === on); b.onclick = () => click(k); jobs.set(b.firstChild, [k, marksOf]); }
+    if (!busy) busy = setTimeout(fill, 0);
+  }
+  function fill() { // quick redraws together, slow new pictures one per turn, so the page never stalls
+    busy = 0; const t0 = performance.now(); for (const [c, [k, marksOf]] of jobs) { if (performance.now() - t0 > 12) break; jobs.delete(c); if (!c.isConnected || !(MAPS[k] || docOf(k))) continue; const e = need(k); if (!e.small) e.small = G.preview.paint(e.m, 2, 1); const w = Math.round(126 * Math.min(3, (devicePixelRatio || 1) * 1.5)); c.width = w; c.height = Math.round(w * G.preview.SQUASH); G.preview.draw(c, e.small, e.m, whole(), Object.assign(marksOf(e.m), { unit: w / 126 })); }
+    if (jobs.size) busy = setTimeout(fill, 0);
+  }
+  // The large picture of the chosen map, with what is on it counted underneath. e: { m, mid }, where mid is the painted ground
+  function show(c, key, e, mk) {
+    const r = c.parentNode.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * k), h = Math.round(r.height * k); if (!w || !h) return; if (!e.mid) e.mid = G.preview.paint(e.m, 5, 1); c.width = w; c.height = h; G.preview.draw(c, e.mid, e.m, whole(), Object.assign(mk, { unit: k * Math.min(1.2, Math.max(0.7, r.width / 640)), labels: true }));
+    if (!e.facts) { const f = patches(e.m), m = e.m; e.facts = [['ore', f[0], 'ore field'], ['gem', f[1], 'rich ore field'], ['oil', m.derricks.length, 'oil derrick'], ['bridge', m.bridges.length, 'bridge']].filter(q => q[1]); }
+    key.innerHTML = e.facts.map(([k, n, t]) => `<li class="${k}">${n} ${t}${n > 1 ? 's' : ''}</li>`).join('');
+  }
+  function patches(m) { // how many fields of ore and of rich ore
+    const seen = new Uint8Array(N * N), n = [0, 0]; for (let i = 0; i < N * N; i++) { if (!m.ore[i] || seen[i]) continue; const g = m.gem[i], st = [i]; let size = 0; seen[i] = 1; while (st.length) { const c = st.pop(), x = c % N; size++; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const j = c + b * N + a; if (x + a >= 0 && x + a < N && j >= 0 && j < N * N && m.ore[j] && m.gem[j] === g && !seen[j]) { seen[j] = 1; st.push(j); } } } if (size > 5) n[g]++; } return n;
+  }
+  function picture() { if (mode === 'menu') { const e = need(opt.map); show($('pic'), $('facts'), e, marks(e.m)); } }
+  let guest = {}; // the ground of an online battle, which may be somebody else's own map
+  function lobbyMap(map, seed, L) {
+    const own_ = Object.keys(maps).find(k => { const e = maps[k]; return (typeof map === 'object' ? docOf(k) === map : k === map) && e.m.seed === seed && e.m.starts.length >= L.length; }), key = JSON.stringify([map, seed, L.length]); const e = own_ ? maps[own_] : guest.key === key ? guest : (guest = { key, m: G.map.gen(map, seed, L.length) });
+    show($('l-pic'), $('l-facts'), e, { cols: G.roster.byBase(L, e.m.starts.length, p => hex(p.color)), names: G.roster.byBase(L, e.m.starts.length, p => p.name.replace(/ computer$/, '')) });
+  }
+  // Who is in the battle, one row each. The computers' rows can be changed when edit is given. rows: [{ color, tag, name, note, bot }]
+  function seats(el, prefix, rows, edit, mine) {
+    const key = JSON.stringify([rows, !!edit]); if (el.dataset.key === key) return; el.dataset.key = key; const had = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : ''; el.innerHTML = '';
+    for (const r of rows) {
+      const d = document.createElement('div'), i = document.createElement('i'), b = document.createElement('b'); i.style.background = hex(r.color); i.textContent = r.tag || ''; b.textContent = r.name; d.append(i, b);
+      if (r.bot && edit) {
+        const n = r.bot.n, s = document.createElement('div'), f = document.createElement('select'); s.className = 'seg'; for (const k in DIFF) { const q = document.createElement('button'); q.id = `${prefix}diff-${n}-${k}`; q.textContent = DIFF[k].name; q.className = k === r.bot.ai ? 'on' : ''; q.setAttribute('aria-pressed', k === r.bot.ai); q.onclick = () => edit(n, { ai: k }); s.append(q); }
+        f.id = `${prefix}foe-${n}`; f.setAttribute('aria-label', r.name + ': which side it plays'); for (const [k, t] of [['any', 'Any side'], ...Object.keys(FAC).map(k => [k, FAC[k].name])]) f.add(new Option(t, k)); f.value = r.bot.fac; f.onchange = () => edit(n, { fac: f.value }); d.append(s, f);
+      } else if (r.mine && mine) d.append(mine); else { const s = document.createElement('span'); s.textContent = r.note || ''; d.append(s); }
+      el.append(d);
+    } if (had && $(had)) $(had).focus();
+  }
+  const swatches = (prefix, click) => { const d = document.createElement('div'); d.className = 'cols'; COLORS.forEach((c, i) => { const b = document.createElement('button'); b.id = prefix + i; b.dataset.k = i; b.title = c.name; b.setAttribute('aria-label', c.name); b.style.background = hex(i); b.onclick = () => click(i); d.append(b); }); return d; };
+  const press = (el, on) => el.querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === '' + on); b.setAttribute('aria-pressed', b.dataset.k === '' + on); });
+  // What a side is about, with pictures of what only it can build
+  const shots = {}, only = f => [...Object.keys(U), ...Object.keys(B)].filter(k => def(k).fac === f);
+  function about(el, f, color) {
+    const key = f + color; if (el.dataset.key === key) return; el.dataset.key = key; if (!shots[key]) { shots[key] = view.cameos(color, 144, 104, only(f)); if (!sim) layout(); } const pw = POWERS[FAC[f].support];
+    el.innerHTML = `<p>${FAC[f].tip} <b>${pw.name}:</b> ${pw.tip[0].toLowerCase() + pw.tip.slice(1)}</p><div>${only(f).map(k => `<figure title="${def(k).tip}"><img src="${shots[key][k]}" alt=""><figcaption>${def(k).name}</figcaption></figure>`).join('')}</div>`;
   }
   const whole = () => ({ z: 1, x: N / 2, y: N / 2 });
   function paintMap(d, m, ore, th) { const pal = [th.gA, th.wD, th.rock, th.sway ? 0x2c5030 : th.dirt, 0xa59f92, 0x9a6a50].map(h => [h >> 16, h >> 8 & 255, h & 255]); if (m.theme === 'snow') pal[3] = [86, 116, 108]; for (let i = 0; i < N * N; i++) { let c = pal[m.type[i]]; if (ore[i] >= 50 && !m.type[i]) c = m.gem[i] ? [70, 215, 200] : [240, 190, 60]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; } }
-  function listMaps() {
-    const ids = mapIds(), mp = $('maps'); if (!ids.includes(opt.map)) opt.map = 'bridges'; for (const k in maps) if (!MAPS[k]) delete maps[k];
-    mp.innerHTML = ids.map(k => `<button id="map-${k}" data-k="${k}"><canvas></canvas><span>${esc(mapName(k))}</span></button>`).join('') + '<p id="blurb"></p><button id="btn-map">View map</button>'; mp.querySelectorAll('[data-k]').forEach(b => { if (!maps[b.dataset.k]) roll(b.dataset.k); b.onclick = () => { if (opt.map === b.dataset.k) openMap(); else { opt.map = b.dataset.k; pick(); demo(); } }; }); $('btn-map').onclick = openMap;
-  }
+  function listMaps() { if (!mapIds().includes(opt.map)) opt.map = 'bridges'; for (const k in maps) if (!MAPS[k]) delete maps[k]; }
+  let mine = null;
   function menu() {
-    listMaps();
-    $('diffs').innerHTML = Object.keys(DIFF).map(k => `<button id="diff-${k}" data-k="${k}">${DIFF[k].name}</button>`).join(''); $('diffs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.diff = b.dataset.k; pick(); });
+    listMaps(); mine = swatches('col-', i => { opt.color = i; pick(); });
     $('facs').innerHTML = Object.keys(FAC).map(k => `<button id="fac-${k}" data-k="${k}">${FAC[k].name}</button>`).join(''); $('facs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.fac = b.dataset.k; pick(); });
-    $('foes').innerHTML = `<option value="any">any side</option>` + Object.keys(FAC).map(k => `<option value="${k}">${FAC[k].name}</option>`).join(''); $('foes').value = opt.foe; $('foes').onchange = e => { opt.foe = e.target.value; pick(); };
-    $('cols').innerHTML = COLORS.map((c, i) => `<button id="col-${i}" data-k="${i}" aria-label="${c.name}" title="${c.name}" style="background:#${c.hex.toString(16).padStart(6, '0')}"></button>`).join(''); $('cols').querySelectorAll('button').forEach(b => b.onclick = () => { opt.color = +b.dataset.k; pick(); });
     $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['F', 'Support power'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
-    $('kinds').innerHTML = Object.keys(KINDS).map(k => `<button id="kind-${k}" data-k="${k}">${KINDS[k].name}</button>`).join(''); $('kinds').querySelectorAll('button').forEach(b => b.onclick = () => setKind(b.dataset.k));
-    pick();
+    $('kinds').innerHTML = Object.keys(KINDS).map(k => `<button id="kind-${k}" data-k="${k}">${KINDS[k].name}</button>`).join(''); $('kinds').querySelectorAll('button').forEach(b => b.onclick = () => setKind(b.dataset.k)); $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
+    pick(); addEventListener('resize', () => { if (mode === 'menu') picture(); }); if (document.fonts) document.fonts.ready.then(picture); // names on the map wait for the font
   }
-  function setKind(k) { if (k === opt.kind) return; const n = size(); opt.kind = k; if (size() !== n) for (const id of mapIds()) roll(id); pick(); } // another number of players needs other ground
-  function pick() { for (const [id, v] of [['maps', opt.map], ['kinds', opt.kind], ['diffs', opt.diff], ['facs', opt.fac], ['cols', '' + opt.color]]) $(id).querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === v); b.setAttribute('aria-pressed', b.dataset.k === v); }); $('side-tip').textContent = sideTip(opt.fac); $('blurb').textContent = blurb(opt.map); $('kind-tip').textContent = KINDS[opt.kind].tip; $('foe-t').textContent = size() > 2 ? 'Computers' : 'Opponent'; mapIds().forEach(thumb); $('btn-go').disabled = $('mv-go').disabled = maps[opt.map].stop.length > 0; store.set('opt', opt); }
-  const sideTip = f => `${FAC[f].tip} Only they have the ${[...Object.keys(U), ...Object.keys(B)].filter(k => def(k).fac === f).map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1')}. Support power: ${POWERS[FAC[f].support].name.toLowerCase()}.`;
-  function start(test) { // test: the id of a map being tried out from the editor. It leaves the saved battle alone and returns to the editor.
+  function setKind(k) { if (k === opt.kind) return; const n = size(); opt.kind = k; if (size() !== n) for (const id in maps) delete maps[id]; pick(); } // another number of players needs other ground
+  function pick() { // after any change: show what is chosen
+    press($('kinds'), opt.kind); press($('facs'), opt.fac); press(mine, opt.color); $('kind-tip').textContent = KINDS[opt.kind].tip; about($('side-tip'), opt.fac, opt.color);
+    const e = need(opt.map), L = cast(e.m.starts.length), pal = p => p.team && p.team === L[0].team; seats($('seats'), '', L.map((p, i) => ({ color: p.color, tag: p.team, mine: !i, name: !i ? 'You' : pal(p) ? 'Ally' : 'Enemy', bot: p.ai && { n: p.bot, ai: p.ai, fac: p.fac } })), (i, o) => { Object.assign(opt.bots[i], o); pick(); }, mine);
+    $('map-name').textContent = mapName(opt.map); $('blurb').textContent = blurb(opt.map); $('btn-new').hidden = !MAPS[opt.map]; $('btn-go').disabled = $('mv-go').disabled = $('btn-watch').disabled = e.stop.length > 0; cards($('maps'), 'map-', mapIds(), opt.map, m => marks(m), k => { if (opt.map === k) openMap(); else { opt.map = k; pick(); } }); picture(); store.set('opt', opt);
+  }
+  function plan(test) { // the battle as chosen. test: the id of a map being tried out from the editor
     const id = test ? 'my:' + test : opt.map, doc = docOf(id), kind = !test ? opt.kind : doc.bases === 4 ? (KINDS[opt.kind].n === 4 ? opt.kind : 'four') : 'duel';
-    const seed = test || !MAPS[id] ? 1 + Math.floor(Math.random() * 1e6) : maps[id].m.seed; if (MAPS[id]) { roll(id); thumb(id); }
-    const L = G.roster.cast(kind, [{ name: 'You', color: opt.color, fac: opt.fac }], opt.diff, opt.foe, doc ? doc.bases || 2 : KINDS[kind].n);
-    const s = { map: doc || id, seed, kind, players: G.roster.settle(L) }; if (test) s.test = test; begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
+    const L = G.roster.cast(kind, [{ name: 'You', color: opt.color, fac: opt.fac }], opt.bots, doc ? doc.bases || 2 : KINDS[kind].n);
+    return { map: doc || id, seed: test || !MAPS[id] ? 1 + Math.floor(Math.random() * 1e6) : need(id).m.seed, kind, players: G.roster.settle(L) };
   }
-  function leave() { const t = setup && setup.test; if (t) G.editor.resume(t); else demo(); }
+  function start(test) { // a test leaves the saved battle alone and returns to the editor
+    const s = plan(test); if (test) s.test = test; else if (MAPS[opt.map]) delete maps[opt.map]; begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
+  }
+  function leave() { const t = setup && setup.test; if (t) G.editor.resume(t); else { home(); pick(); } }
 
   // ---------- large map ----------
   const big = $('big'), bv = { z: 1, x: N / 2, y: N / 2, at: new Map(), pinch: 0 };
   function openMap() { Object.assign(bv, whole()); if (!$('mapview').open) $('mapview').showModal(); showMap(); }
   function showMap() {
-    const e = maps[opt.map]; if (!e.large) e.large = G.preview.paint(e.m, 8, 2); // painted when first looked at
-    $('mv-tabs').innerHTML = mapIds().map(k => `<button id="mv-${k}" class="${k === opt.map ? 'on' : ''}" aria-pressed="${k === opt.map}">${esc(mapName(k))}</button>`).join(''); for (const k of mapIds()) $('mv-' + k).onclick = () => { if (k === opt.map) return; opt.map = k; pick(); demo(); openMap(); $('mv-' + k).focus(); };
-    $('mv-blurb').textContent = blurb(opt.map); $('mv-new').hidden = !MAPS[opt.map]; $('mv-bridge').hidden = !e.m.bridges.length; drawMap();
+    const e = need(opt.map); if (!e.large) e.large = G.preview.paint(e.m, 8, 2); // painted when first looked at
+    $('mv-name').textContent = mapName(opt.map); $('mv-blurb').textContent = blurb(opt.map); $('mv-new').hidden = !MAPS[opt.map]; $('mv-bridge').hidden = !e.m.bridges.length; drawMap();
   }
   function drawMap() {
     const r = big.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * k), h = Math.round(r.height * k); if (!w) return; if (big.width !== w || big.height !== h) { big.width = w; big.height = h; }
     bv.z = Math.min(5, Math.max(1, bv.z)); const room = N / 2 * (1 - 1 / bv.z); for (const a of ['x', 'y']) bv[a] = Math.min(N / 2 + room, Math.max(N / 2 - room, bv[a]));
-    G.preview.draw(big, maps[opt.map].large, maps[opt.map].m, bv, Object.assign(marks(maps[opt.map].m), { unit: k * Math.min(1.25, Math.max(0.75, r.width / 760)), labels: true })); big.classList.toggle('near', bv.z > 1); $('mv-fit').disabled = bv.z <= 1; $('mv-in').disabled = bv.z >= 5;
+    G.preview.draw(big, need(opt.map).large, need(opt.map).m, bv, Object.assign(marks(need(opt.map).m), { unit: k * Math.min(1.25, Math.max(0.75, r.width / 760)), labels: true })); big.classList.toggle('near', bv.z > 1); $('mv-fit').disabled = bv.z <= 1; $('mv-in').disabled = bv.z >= 5;
   }
   function zoomMap(f, px, py) { // keeps the point under the pointer where it is
     const r = big.getBoundingClientRect(), x = px === undefined ? 0 : px - r.left - r.width / 2, y = py === undefined ? 0 : py - r.top - r.height / 2, z = Math.min(5, Math.max(1, bv.z * f)), s = q => G.preview.scale(r.width, r.height, q);
@@ -114,11 +167,14 @@
   for (const t of ['pointerup', 'pointercancel']) big.addEventListener(t, e => { bv.at.delete(e.pointerId); bv.pinch = 0; });
   addEventListener('resize', () => { if ($('mapview').open) drawMap(); });
   $('mv-in').onclick = () => zoomMap(1.6); $('mv-fit').onclick = () => { Object.assign(bv, whole()); drawMap(); };
-  $('mv-new').onclick = () => { roll(opt.map); thumb(opt.map); Object.assign(bv, whole()); showMap(); };
+  const fresh = () => { delete maps[opt.map]; pick(); }; $('btn-new').onclick = fresh; $('mv-new').onclick = () => { fresh(); Object.assign(bv, whole()); showMap(); }; $('btn-map').onclick = $('btn-zoom').onclick = openMap;
   $('mv-close').onclick = () => $('mapview').close(); $('mapview').addEventListener('click', e => { if (e.target !== $('mapview')) return; const r = $('mapview').getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('mapview').close(); });
   $('mv-go').onclick = () => { $('mapview').close(); $('btn-go').click(); };
   { const c = $('mv-oil'), k = 2; c.width = c.height = 22 * k; G.preview.derrick(c.getContext('2d'), 11 * k, 12 * k, k); }
   $('btn-go').onclick = () => { G.audio.init(); G.audio.play('click'); start(); };
+  $('btn-watch').onclick = () => { G.audio.init(); G.audio.play('click'); watch(); }; $('w-back').onclick = () => home(); $('w-play').onclick = () => { $('watch').hidden = true; G.audio.play('click'); start(); }; $('w-follow').onclick = () => { follow = true; $('w-follow').hidden = true; };
+  for (const t of ['pointerdown', 'wheel']) $('view').addEventListener(t, () => { if (mode === 'watch' && t === 'pointerdown') { follow = false; $('w-follow').hidden = false; } }, { passive: true });
+  $('btn-how').onclick = () => $('how').showModal(); $('how-close').onclick = () => $('how').close();
   $('btn-resume').onclick = () => { G.audio.init(); const s = store.get('save'); if (s) { begin(s.setup, s); $('p-quit').textContent = $('e-menu').textContent = 'Main menu'; } };
 
   // ---------- messages ----------
@@ -135,7 +191,7 @@
   }
   function events() {
     for (const e of sim.ev) {
-      view.event(e); if (mode !== 'play') { if (e.t === 'fire') demoSpot(e); continue; }
+      view.event(e); if (mode !== 'play') { if (e.t === 'fire') seek(e); continue; }
       const [v, pan] = hear(e), mine = e.p === ME, A = G.audio;
       switch (e.t) {
         case 'fire': { const s = SND[e.k]; if (s) A.play(s[0], s[1] * v, pan); break; }
@@ -327,7 +383,7 @@
   addEventListener('wheel', e => { if (!live() || e.target !== cv) return; view.tdist = Math.min(G.View.MAX, Math.max(G.View.MIN, view.tdist * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0016 + 0.03)))); }, { passive: true });
 
   addEventListener('keydown', e => {
-    if (mode !== 'play' && mode !== 'look' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return; const k = e.key.toLowerCase(), code = e.code; if (/^arrow/.test(k)) { keys[k] = true; e.preventDefault(); return; } if (mode === 'look') { if (k === 'escape') G.editor.back(); return; }
+    if (mode === 'watch' && e.key === 'Escape') { home(); return; } if (!['play', 'look', 'watch'].includes(mode) || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return; const k = e.key.toLowerCase(), code = e.code; if (/^arrow/.test(k)) { keys[k] = true; e.preventDefault(); return; } if (mode === 'look' && k === 'escape') G.editor.back(); if (mode !== 'play') return;
     if (k === 'escape') { e.preventDefault(); if ($('pause').open) unpause(); else if (act) act = null; else if (sel.size) { sel.clear(); info(); } else pause(); return; } if ($('pause').open || e.repeat) return;
     const d = /^Digit([1-9])$/.exec(code); if (d) { const n = d[1]; if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { groups[n] = army().map(u => u.id); note(`Group ${n} set`); e.preventDefault(); } else if (groups[n]) { const L = groups[n].map(i => sim.get(i)).filter(Boolean); if (!L.length) return; const same = L.every(u => sel.has(u.id)) && sel.size === L.length; choose(L); if (same) view.look(L.reduce((a, u) => a + u.x, 0) / L.length, L.reduce((a, u) => a + u.y, 0) / L.length); } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -365,11 +421,11 @@
   }
 
   // ---------- frame ----------
-  const side = () => mode === 'menu' || mode === 'look' ? 0 : $('side').offsetWidth;
+  const side = () => mode === 'menu' || mode === 'look' || mode === 'watch' ? 0 : $('side').offsetWidth;
   function layout() { const w = innerWidth, h = innerHeight; view.resize(w, h, true); cv.style.width = w + 'px'; cv.style.height = h + 'px'; const r = Math.min(2, devicePixelRatio || 1); over.width = w * r; over.height = h * r; over.style.width = w + 'px'; over.style.height = h + 'px'; const mw = Math.max(100, side() - 22); mini.width = mw * r; mini.height = Math.round(mw * 0.74) * r; mini.style.height = Math.round(mw * 0.74) + 'px'; // keep the point of interest in the part of the canvas you can see
-    const off = mode === 'menu' ? (w > 900 ? -230 : 0) : side() / 2; view.cam.setViewOffset(w, h, off, 0, w, h); }
+    const off = side() / 2; view.cam.setViewOffset(w, h, off, 0, w, h); }
   addEventListener('resize', layout);
-  function demoSpot(e) { if (!dspot || Math.random() < 0.02) dspot = { x: (e.x + e.tx) / 2, y: (e.y + e.ty) / 2 }; }
+  function seek(e) { if (!spot3 || Math.random() < 0.02) spot3 = { x: (e.x + e.tx) / 2, y: (e.y + e.ty) / 2 }; }
   function scroll(dt) {
     let x = 0, y = 0; if (keys.arrowleft) x--; if (keys.arrowright) x++; if (keys.arrowup) y--; if (keys.arrowdown) y++;
     if (opt.edge && mouse.in && !touchy && !mouse.mini && !(mouse.drag && mouse.drag.b === 1)) { const m = 8; if (mouse.x <= m) x--; if (mouse.x >= innerWidth - m) x++; if (mouse.y <= m) y--; if (mouse.y >= innerHeight - m) y++; } if (x || y) { const s = view.dist * 0.85 * dt; view.pan(x * s, y * s * 1.25); }
@@ -380,10 +436,10 @@
   const STILL = /[?&]still/.test(location.search); // tests step the clock themselves
   let uiT = 0;
   function frame(now) {
-    if (!STILL) requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000); prev = now; if (mode === 'load' || mode === 'edit' || !sim) return; if (mode === 'look') { scroll(raw); view.draw(1, raw); return; } let al = 1;
-    if (mode === 'menu') {
-      acc += raw; let n = 0; while (acc >= 1 / TPS && n++ < 4) { sim.step(); acc -= 1 / TPS; events(); } if (n >= 4) acc = 0; al = Math.min(1, acc * TPS); if (sim.over) demo();
-      const t = dspot || { x: N / 2, y: N / 2 }; view.x += (t.x - view.x) * Math.min(1, raw * 0.35); view.z += (t.y - view.z) * Math.min(1, raw * 0.35);
+    if (!STILL) requestAnimationFrame(frame); const raw = Math.max(0, Math.min(0.25, (now - prev) / 1000)); prev = now; if (mode === 'load' || mode === 'edit' || mode === 'menu' || !sim) return; if (mode === 'look') { scroll(raw); view.draw(1, raw); return; } let al = 1;
+    if (mode === 'watch') {
+      acc += raw * opt.speed; let n = 0; while (acc >= 1 / TPS && n++ < 8) { sim.step(); acc -= 1 / TPS; events(); } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); scroll(raw); if ((uiT += raw) > 0.25) { uiT = 0; watchBar(); }
+      if (follow) { view.x += (spot3.x - view.x) * Math.min(1, raw * 0.35); view.z += (spot3.y - view.z) * Math.min(1, raw * 0.35); }
     } else {
       if (net) {
         if (net.lead(sim) > 60) catchUp(30); $('load').hidden = net.lead(sim) <= 60; if (!$('load').hidden) { acc = 0; $('load').querySelector('i').style.width = sim.tick / (net.have * G.net.TURN) * 100 + '%'; return; }
@@ -392,7 +448,7 @@
       view.ghost = null; view.aim = null; if (act && mode === 'play') { const g = mouse.x < innerWidth - side() || touchy ? view.ground(mouse.x, mouse.y) : null; if (g && act.t === 'place') { if (!me().q[B[act.type].q] || me().q[B[act.type].q].type !== act.type) act = null; else { const s = spot(act.type, g); view.ghost = { type: act.type, x: s.x, y: s.y, ok: sim.canPlace(ME, act.type, s.x, s.y) }; } } if (g && act && act.t === 'super') view.aim = g; if (g && act && act.t === 'power') view.aim = { x: g.x, y: g.y, r: POWERS[FAC[me().fac].support].r || 2 }; }
     }
     view.draw(al, paused ? 0 : raw);
-    if (mode !== 'menu') { overlay(); if ((uiT += raw) > 0.1) { uiT = 0; sidebar(); cursor(); } if (now - lastSave > 10000) { lastSave = now; save(); } }
+    if (mode !== 'watch') { overlay(); if ((uiT += raw) > 0.1) { uiT = 0; sidebar(); cursor(); } if (now - lastSave > 10000) { lastSave = now; save(); } }
     // Give the machine less to draw if it is struggling, and try more again once it has been smooth for a while.
     if (raw < 0.2) {
       slow = slow * 0.95 + raw * 0.05; frames++; const lv = view.lv || 0, set = n => { view.level(n); frames = 0; slow = 0.016; layout(); };
@@ -405,14 +461,14 @@
   }
 
   // what js/online.js needs from the page
-  G.page = { opt, keep, note, kind: setKind, preview: lobbyMap, maps: () => mapIds().filter(k => !maps[k].stop.length), mapOf: id => ({ id, map: docOf(id) || id, seed: maps[id].m.seed }), get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { demo(); pick(); }, hidden() { if ((document.hidden || performance.now() - prev > 700) && net && (mode === 'play' || (mode === 'done' && !sim.over))) catchUp(80); /* covered windows may stop drawing without saying they are hidden */ } };
+  G.page = { opt, keep, note, kind: setKind, preview: lobbyMap, seats, about, swatches, press, cards, maps: playable, fresh: id => { delete maps[id]; }, mapOf: id => ({ id, map: docOf(id) || id, seed: need(id).m.seed }), get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { home(); pick(); }, hidden() { if ((document.hidden || performance.now() - prev > 700) && net && (mode === 'play' || (mode === 'done' && !sim.over))) catchUp(80); /* covered windows may stop drawing without saying they are hidden */ } };
   G.debug = { get net() { return net; }, get me() { return ME; }, get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
   G.editor.init({
     view, start, colors: () => G.roster.cast('four', [{ color: opt.color }]).map(p => hex(p.color)),
-    changed(id) { if (id) opt.map = 'my:' + id; for (const k in maps) if (!MAPS[k]) delete maps[k]; listMaps(); pick(); },
-    edit() { mode = 'edit'; body.className = 'menu'; }, leave: () => demo(), picked: () => { demo(); openMap(); },
+    changed(id) { if (id) opt.map = 'my:' + id; for (const k in maps) if (!MAPS[k]) delete maps[k]; listMaps(); if (id || mode === 'menu') pick(); },
+    edit() { mode = 'edit'; body.className = 'menu'; }, leave: () => { home(); pick(); }, picked: () => { home(); openMap(); },
     look(doc) { mode = 'look'; body.className = 'menu look'; sim = new G.Sim({ map: doc, seed: 1, credits: 0, players: G.roster.cast(doc.bases === 4 ? 'four' : 'duel', [{ color: opt.color }]).map(p => ({ name: '', color: p.color, ai: null })) }); view.load(sim, -1); view.look(N / 2, N / 2); view.dist = view.tdist = 40; layout(); },
   });
-  keep(); menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); demo(); G.editor.arrive();
+  keep(); menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); home(); G.editor.arrive();
   if (!STILL) requestAnimationFrame(frame);
 })(globalThis.G = globalThis.G || {});

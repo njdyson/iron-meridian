@@ -12,11 +12,13 @@
   const fit = (kind, people) => people <= KINDS[kindOf(kind)].n ? kindOf(kind) : people > 3 ? 'four' : 'three';
 
   // people: [{name, color, fac, team, seat}], in order. The rest of the seats go to computers.
+  // bots: [{ai, fac}] how good each computer is and which side it plays ('any' for a surprise). The first is for the second seat, and so on,
+  // so a computer keeps its settings when a person takes the seat of another. It may come from another player's page, so it is checked.
   // Everyone gets a colour of their own (the first to ask keeps it) and, in a team battle, a place in a team of two.
-  function cast(kind, people, diff, foeFac, bases) {
+  function cast(kind, people, bots, bases) {
     const K = KINDS[kind], used = new Set(), size = { 1: 0, 2: 0 }, L = people.map(p => Object.assign({}, p, { ai: null }));
     for (const p of L) if (!COLORS[p.color] || used.has(p.color)) p.color = -1; else used.add(p.color);
-    while (L.length < K.n) L.push({ name: '', color: -1, ai: own(DIFF, diff) ? diff : 'normal', fac: foeFac });
+    while (L.length < K.n) { const b = (Array.isArray(bots) && bots[L.length - 1]) || {}; L.push({ name: '', color: -1, ai: own(DIFF, b.ai) ? b.ai : 'normal', fac: own(FAC, b.fac) ? b.fac : 'any', bot: L.length - 1 }); }
     for (const p of L) {
       if (p.color < 0) { p.color = COLORS.findIndex((c, i) => !used.has(i)); used.add(p.color); }
       if (p.ai) p.name = K.n > 2 ? COLORS[p.color].name + ' computer' : DIFF[p.ai].name + ' computer';

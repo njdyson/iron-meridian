@@ -275,13 +275,13 @@
     order(x, y, k) { const c = k === 'attack' ? [1, 0.3, 0.2] : k === 'use' ? [1, 0.85, 0.3] : [0.6, 1, 0.45]; this.fx.add({ x, y: this.world.at(x, y) + 0.08, z: y, vx: 0, vy: 0, vz: 0, k: 7, c, s0: 1.3, s1: 0.25, life: 0.45, al: 1, add: 0.4, flat: 1, rot: 0 }); this.fx.wave(x, this.world.at(x, y) + 0.08, y, 1.4, 0.4, c); }
 
     // ---------- sidebar pictures, drawn from the real models ----------
-    cameos(color, w, h) {
-      const out = {}, S = new THREE.Scene(), old = { fog: G.shared.uFogOn.value }; G.shared.uFogOn.value = 0; if (!G.shared.uDet.value) return out;
+    cameos(color, w, h, only) { // only: a list of types, or all of them
+      const out = {}, S = new THREE.Scene(), old = { fog: G.shared.uFogOn.value }; G.shared.uFogOn.value = 0; G.grain();
       const sun = new THREE.DirectionalLight(0xfff0d2, 3.4); sun.position.set(-2, 5, 5); S.add(sun, new THREE.HemisphereLight(0xcfe2f0, 0x6b5f48, 2));
       const cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 50), ratio = this.r.getPixelRatio(), size = new THREE.Vector2(); this.r.getSize(size); this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor(0, 0);
       const team = this.cols[color], c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
       const keep = this.push, hidden = this.world; this.t = 0.4;
-      for (const k in this.models) {
+      for (const k of only || Object.keys(this.models)) {
         const list = []; this.push = (g, M, tm) => { const G2 = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color', 'aMask']) G2.setAttribute(a, g.attributes[a]); G2.setAttribute('iTeam', new THREE.InstancedBufferAttribute(new Float32Array([tm.r, tm.g, tm.b]), 3)); G2.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(2), 2)); const m = new THREE.InstancedMesh(G2, this.mat, 1); m.setMatrixAt(0, M); m.frustumCulled = false; S.add(m); list.push(m); };
         const u = U[k], a = u ? 0.35 : 0; this.model(k, new THREE.Matrix4().makeRotationY(u ? -0.15 : 0), { ta: a ? -0.5 : 0.4, team, walk: 0.8, move: 0, aim: 1, load: 1, seed: 1, missile: 1, recoil: 0 });
         const box = new THREE.Box3(); for (const m of list) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox.clone(), M = new THREE.Matrix4(); m.getMatrixAt(0, M); box.union(b.applyMatrix4(M)); }

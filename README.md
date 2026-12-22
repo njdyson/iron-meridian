@@ -33,7 +33,7 @@ npm run desktop         # optional: makes an unsigned Windows program in desktop
 3. Snappy on ordinary laptops.
 
 ## Roadmap
-- **Now:** single player against the computer, and one friend against another online. Three maps, a map editor, three difficulty levels, saves itself.
+- **Now:** single player against the computer, and up to four people online. Nine maps with endless layouts, a map editor, three difficulty levels, saves itself.
 - **Next:** play-testing and balance.
 - **Later:** more kinds of randomly generated map.
 

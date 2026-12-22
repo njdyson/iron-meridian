@@ -6,18 +6,18 @@ Priorities, in order: good strategy, playable with friends in a browser, snappy 
 ## Layout
 Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/data.js`: units, buildings, weapons, the three sides (`FAC`), support powers, research (`X`), balance. Bump `VERSION` whenever a rule or number changes, or old saves replay wrongly.
-- `js/map.js`: seeded map generator, `gen(map, seed, players)`: the same ground from each of two, three or four bases. With four it is exact, a quarter turn at a time (`quarter`); three are to the nearest cell. The three maps are settings for it, so random maps and a map builder should build on this file. `N` is the size in cells and must divide by 4. Start points, ore, derricks, villages and crossings are placed by hand for that size.
+- `js/map.js`: seeded map generator, `gen(map, seed, players)`: the same ground from each of two, three or four bases. With four it is exact, a quarter turn at a time (`quarter`); three are to the nearest cell. The nine maps are settings for it (`MAPS`, explained there), so a new one is mostly one line: check it with `node test/many.js`, and with computers via `MAPS=newone node test/sides.js 2`. `N` is the size in cells and must divide by 4. Start points, ore, derricks, villages and crossings are placed by hand for that size.
 - `js/custom.js`: hand-made maps. `G.map.gen` and `new G.Sim({map})` take a built-in id or a map "doc" (small JSON), so saves and online play carry the whole map. Docs come from strangers: `unpack` and `build` check everything, and both sides must build the same ground, so the rules below apply. Bridges point four ways (`dir`, `G.map.along`), and their length is worked out from the water. Use `G.map.nameOf(map)` for names.
 - Hand-made maps have two or four bases. `d.mirror` keeps the ground the same at each, and `copies(d, kind, o)` in `custom.js` gives a thing and its twins, so use it rather than working out positions.
-- `js/roster.js`: the kinds of battle (1 v 1, 3 players, 4 players, 2 v 2) and who gets which seat, team, colour and base. Shared by the title screen and the lobby.
+- `js/roster.js`: the kinds of battle (1 v 1, 3 players, 4 players, 2 v 2) and who gets which seat, team, colour and base. Each computer has its own difficulty and side (`opt.bots`). Shared by the setup screen and the lobby.
 - `js/editor.js`, `css/editor.css`: the map editor. `js/library.js`: saved maps in the browser, share links and codes.
 - `js/sim.js`: the whole battle at 20 ticks a second. `js/ai.js`: computer opponent, which gives the same commands as a player.
-- `js/snap.js`: freezes and thaws a Sim as JSON. `js/demo.js` (generated): a mid-battle moment per map for the title screen.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
 - `js/models2.js`: the same for the units and buildings that came with the factions, plus the parachute.
 - `js/models2.js`: models for the later units and buildings, including each side's own.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
-- `js/preview.js`: map pictures for the title screen. The map shown is the one you play: `ui.js` picks the seed when the picture is made (`roll`).
+- `js/preview.js`: map pictures. The map shown is the one you play: `ui.js` picks the seed when a layout is first needed (`need`, `roll`).
+- The setup screen (`#title`) has no battle behind it and `sim` is null there: keep it that way, so the page opens quickly and idles at no cost. **Watch a battle here** (`watch` in `ui.js`) runs computers on the chosen map, joined a few minutes in. The online lobby shares its parts (`cards`, `show`, `seats`, `about`), so a change to one shows in both.
 - `js/audio.js`: synthesised sound. `js/ui.js`: page, input, menus, saves, main loop.
 - `js/num.js`: sine, cosine and arctangent that are identical in every browser. `js/net.js`: online play, keeps all machines in step. `js/online.js`: invite link, lobby, waiting messages.
 - `server/relay.js`: the small server two to four players meet through. It gives out seats, and `net.who` turns a seat into a player number, because computers have no seat. It knows nothing about the game, so rule changes never need it updated. It is **not** deployed with the site: changing it means updating it on the server by hand.
@@ -47,7 +47,6 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
 - `node test/many.js`: maps and rules for three and four, and allies. `node test/many.js three|four|teams [n]`: computers against each other, to see that every base wins its share, and how long steps take with 160 units.
 - `node test/party.js`: the same on the real page, with watching after a defeat and a four-base map in the editor.
-- `node test/demo.js`: title screen battles. After bumping `VERSION`, run `node test/demo.js make` to rebuild `js/demo.js`.
 - `node test/crowd.js [map] [seed]`: how much fighting units overlap. Badly overlapped should stay near or under 1%.
 - `node test/bridge.js [seed]`: units stay between the railings (`Sim.deck`).
 - `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.

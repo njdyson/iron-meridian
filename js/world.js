@@ -12,6 +12,7 @@
   const FOG = `uniform sampler2D uFog; uniform float uFogOn; float shroud(vec2 p){ float f=texture2D(uFog,p/${N}.0).r; return mix(1.0, f, uFogOn); }
     vec3 grade(vec3 c){ float l=dot(c,vec3(0.3,0.59,0.11)); c=mix(vec3(l),c,0.86); return c*mix(vec3(0.9,0.94,1.0),vec3(1.05,1.0,0.93),smoothstep(0.02,0.5,l)); }`;
 
+  const grain = () => { if (!U.uDet.value) { U.uDet.value = detail(); U.uBmp.value = slopes(U.uDet.value); U.uFine.value = fine(U.uDet.value); } }; // the surface pictures every material reads, made once
   function detail() { // tileable noise: grass, gravel, rock strata, blotches
     const n = 256, d = new Uint8Array(n * n * 4), r = G.map.rng(3);
     const oct = p => { const g = new Float32Array(p * p); for (let i = 0; i < g.length; i++) g[i] = r(); return (x, y) => { const X = x / n * p, Y = y / n * p, i = X | 0, j = Y | 0; let u = X - i, v = Y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const a = g[j % p * p + i % p], b = g[j % p * p + (i + 1) % p], c = g[(j + 1) % p * p + i % p], e = g[(j + 1) % p * p + (i + 1) % p]; return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v; }; };
@@ -97,7 +98,7 @@
     constructor(scene, sim, quality, renderer) {
       this.scene = scene; this.map = sim.map; this.sim = sim; this.root = new THREE.Group(); scene.add(this.root);
       const th = this.th = THEMES[sim.map.theme]; U.uMud.value.set(th.dirt); this.props = []; this.px = 1e9;
-      if (!U.uDet.value) { U.uDet.value = detail(); U.uBmp.value = slopes(U.uDet.value); U.uFine.value = fine(U.uDet.value); }
+      grain();
       this.fog = new Float32Array(N * N); this.fogTex = new THREE.DataTexture(new Uint8Array(N * N), N, N, THREE.RedFormat);
       this.fogTex.magFilter = this.fogTex.minFilter = THREE.LinearFilter; this.fogTex.unpackAlignment = 1; this.fogTex.needsUpdate = true; U.uFog.value = this.fogTex;
       this.heights(); this.ground(th, renderer); this.water(th); this.scenery(th); this.oreMesh(th); this.light(th, quality);
@@ -302,5 +303,5 @@
     }
     dispose() { this.scene.remove(this.root); for (const p of this.props) { p.lo.dispose(); if (p.hi) p.hi.dispose(); } this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.sun.shadow.map && this.sun.shadow.map.dispose(); this.fogTex.dispose(); for (const t of this.trash) t.dispose(); }
   }
-  G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES;
+  G.World = World; G.solid = solid; G.shared = U; G.FOG = FOG; G.THEMES = THEMES; G.grain = grain;
 })(globalThis.G = globalThis.G || {});

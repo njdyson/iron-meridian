@@ -3,10 +3,20 @@
   const N = 128; // cells along each side
   const T = { GROUND: 0, WATER: 1, CLIFF: 2, TREE: 3, BRIDGE: 4, HOUSE: 5 };
 
+  // mesa, tree and lakes: how high the noise must be before there is one, so a lower number means more of it. thick: how full a wood is.
+  // crossings: where bridges stand, along the river from the middle, for two players and for more. pond: a lake in the middle, this many cells
+  // from the middle to the shore. rim: a ring of cliffs this far out, open where a road goes through. prize: rich ore in the very middle.
+  // Changing a number here changes that map for everyone and spoils saved battles on it, so bump VERSION. A new entry is safe.
   const MAPS = {
     bridges: { name: 'Three Bridges', theme: 'temperate', blurb: 'A river splits the valley. Hold the crossings.', river: 1, mesa: 0.70, tree: 0.56 },
     basin: { name: 'Dust Basin', theme: 'desert', blurb: 'Open desert and high mesas. Good tank country.', river: 0, mesa: 0.615, tree: 0.66 },
     frost: { name: 'Frostline', theme: 'snow', blurb: 'Frozen lakes and pine forest. Watch your flanks.', river: 0, lakes: 0.635, mesa: 0.70, tree: 0.55 },
+    caldera: { name: 'Caldera', theme: 'desert', blurb: 'An old crater full of rich ore, with one gate facing each base.', river: 0, rim: 20, prize: 1, mesa: 0.67, tree: 0.68 },
+    mirror: { name: 'Mirror Lake', theme: 'temperate', blurb: 'One great lake in the middle. Go round it, or hover across.', river: 0, pond: 21, mesa: 0.68, tree: 0.56 },
+    crossing: { name: 'Cold Crossing', theme: 'snow', blurb: 'A frozen river with few bridges. Lose one and you are cut off.', river: 1, crossings: [[-27, 27], [36]], mesa: 0.68, tree: 0.58 },
+    blackwood: { name: 'Blackwood', theme: 'temperate', blurb: 'Thick forest and narrow tracks. Made for ambushes and infantry.', river: 0, mesa: 0.74, tree: 0.47, thick: 0.8 },
+    canyon: { name: 'Red Canyon', theme: 'desert', blurb: 'Cliffs everywhere and tight passes. A few guns can hold a gap.', river: 0, mesa: 0.555, tree: 0.7 },
+    plain: { name: 'White Plain', theme: 'snow', blurb: 'Flat, open snow with nowhere to hide. Fast and brutal.', river: 0, prize: 1, mesa: 0.79, tree: 0.7 },
   };
 
   function rng(seed) {
@@ -89,6 +99,8 @@
       { x: 39, y: 109, r: 4.6 }, { x: 19, y: 84, r: 4.2 }, { x: 47, y: 87, r: 3.8 },
       { x: 71, y: 113, r: 4.4 }, { x: 13, y: 54, r: 4, gem: 1 }, { x: 96, y: 114, r: 4.2 },
     ];
+    if (M.prize) half.push({ x: N / 2, y: N / 2, r: 4.4, gem: 1 });
+    if (M.pond) half.push(three ? { x: 89, y: 78, r: 3.4, gem: 1 } : four ? { x: 64, y: 94, r: 3.4, gem: 1 } : { x: 86, y: 86, r: 3.6, gem: 1 }); // on the shore, between neighbours
     const mir = o => Object.assign({}, o, { x: N - o.x, y: N - o.y });
     const ores = pie ? half.flatMap(o => lay(o, 0, quarter.point)) : half.concat(half.map(mir));
     const der = three ? [{ x: 47, y: 93 }, { x: 80, y: 96 }] : four ? [{ x: 27, y: 77 }, { x: 51, y: 100 }] : [{ x: 36, y: 77 }, { x: 60, y: 102 }];
@@ -108,12 +120,14 @@
     };
     const uv = (x, y) => [(x + y - N) * R2, (x - y) * R2];
     // With more than two bases, roads lead from each to the middle and a ring road joins neighbours
-    const RING = 36, roadD = pie ? (x, y) => {
+    const RING = 36, mid = (x, y) => Math.sqrt((x - N / 2) * (x - N / 2) + (y - N / 2) * (y - N / 2)), roadD = M.pond ? (x, y) => { // round the lake, and out to each base
+      const [u, v] = uv(x, y), a = pie ? arm(n, four ? u : N / 2 - x, four ? v : N / 2 - y) : [Math.abs(v), u], q = mid(x, y), ring = Math.abs(q - RING); return q < RING ? ring : Math.min(ring, Math.abs(a[1]));
+    } : pie ? (x, y) => {
       const [u, v] = uv(x, y), [a, s] = four ? arm(4, u, v) : arm(3, N / 2 - x, N / 2 - y);
       return Math.min(Math.abs(s - 5 * smooth(5, 13, a) * G.num.sin(a * 0.13)), Math.abs(Math.sqrt(u * u + v * v) - RING));
     } : (x, y) => { const [u, v] = uv(x, y); return Math.abs(u - (M.river ? 5 * smooth(5, 13, Math.abs(v)) : 5) * G.num.sin(v * 0.13)); };
     // One river from corner to corner with three bridges. With more bases, a river runs out between each two from dry land in the middle, with two bridges over it.
-    const crossings = !M.river ? [] : pie ? [RING, 52] : [-44, 0, 44], DRY = 10;
+    const crossings = !M.river ? [] : M.crossings ? M.crossings[pie ? 1 : 0] : pie ? [RING, 52] : [-44, 0, 44], DRY = 10;
     const riverMid = u => 4.5 * G.num.sin(u * 0.11) * (pie ? smooth(DRY - 3, DRY + 8, u) : 1), downstream = (x, y) => pie ? arm(n, x - N / 2, y - N / 2) : uv(x, y);
     // < 0 is under water
     const waterD = (x, y) => {
@@ -126,11 +140,13 @@
         const k = sym(n3, x, y, 0.075) * (0.35 + 0.65 * open(x, y)) - (roadD(x, y) < 6 ? (6 - roadD(x, y)) * 0.05 : 0);
         d = Math.min(d, (M.lakes + ease - k) * 26);
       }
+      if (M.pond) d = Math.min(d, mid(x, y) - M.pond - (sym(n3, x, y, 0.07) - 0.5) * 7);
       return d;
     };
     const mesaK = (x, y) => {
       const rd = roadD(x, y), w = waterD(x, y);
       let k = sym(n1, x, y, 0.085) * (0.3 + 0.7 * open(x, y));
+      if (M.rim) k = Math.max(k, M.mesa + ease + (2.3 - Math.abs(mid(x, y) - M.rim - (sym(n3, x, y, 0.09) - 0.5) * 4)) * 0.05);
       if (rd < 5) k -= (5 - rd) * 0.06;
       if (w < 4) k -= (4 - w) * 0.05;
       const [u] = downstream(x, y);
@@ -194,7 +210,7 @@
       if (open(cx, cy) < 0.7 || roadD(cx, cy) < 2.6 || waterD(cx, cy) < 1.2 || nearHouse(cx, cy)) continue;
       const [u] = downstream(cx, cy);
       if (crossings.some(c => Math.abs(u - c) < 5) && waterD(cx, cy) < 8) continue;
-      if (sym(n2, cx, cy, 0.14) > M.tree && r() < 0.62) {
+      if (sym(n2, cx, cy, 0.14) > M.tree && r() < (M.thick || 0.62)) {
         for (const j of copies(i)) if (type[j] === T.GROUND) type[j] = T.TREE;
       }
     }

@@ -1,6 +1,5 @@
 /* map editor */
-.split { display: flex; justify-content: space-between; align-items: end; margin: 16px 0 7px; } .split h2 { margin: 0; } .split button { height: 32px; padding: 0 12px; font-size: 15px; background: var(--cream); color: #2a1712; }
-#maps button span { display: block; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .go:disabled { filter: grayscale(.8) brightness(.75); cursor: not-allowed; }
+.go:disabled { filter: grayscale(.8) brightness(.75); cursor: not-allowed; }
 .look #title, .look #editor { display: none; }
 #editor { position: fixed; inset: 0; z-index: 3; background: #101716; } #ed-cv { position: absolute; left: 0; top: 0; touch-action: none; }
 #ed-side { position: absolute; right: 0; top: 0; bottom: 0; width: 272px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 10px; padding: 10px; background: linear-gradient(90deg, #26312f, var(--steel) 9%, var(--steel) 92%, #2a3533); border-left: 3px solid var(--edge); }

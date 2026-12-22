@@ -10,7 +10,7 @@
   const fac = me => typeof me.fac === 'string' && Object.prototype.hasOwnProperty.call(FAC, me.fac) ? me.fac : Object.keys(FAC)[0];
   const crowd = () => room ? room.seats.map((s, i) => s && { name: name(s.me, i), color: col(s.me), fac: fac(s.me), team: s.me.team, seat: i, s }).filter(Boolean) : [];
   // What the host has chosen, as every page reads it: the kind of battle, and everyone in it, computers included.
-  function plan() { const d = (net && net.side === 0 ? draft : room && room.draft) || {}, people = crowd(), kind = R.fit(d.kind, people.length), m = d.map; return { d, people, kind, L: R.cast(kind, people, d.diff, 'any', m && typeof m === 'object' ? m.bases || 2 : KINDS[kind].n) }; }
+  function plan() { const d = (net && net.side === 0 ? draft : room && room.draft) || {}, people = crowd(), kind = R.fit(d.kind, people.length), m = d.map; return { d, people, kind, L: R.cast(kind, people, d.bots, m && typeof m === 'object' ? m.bases || 2 : KINDS[kind].n) }; }
 
   const TROUBLE = { gone: 'That battle has ended, or the link is wrong. Ask your friend for a new one.', full: 'That battle is full, or it has already started.', down: 'The online server is not answering. Try again in a minute.', busy: 'The online server is full. Try again in a minute.', updated: 'The game was updated while you were away, so this battle can\'t be picked up again.', bad: 'The online server did not understand this page. Reload and try again.', rules: 'You and your friends have different versions of the game. Everyone reload the page, then open the link again.' };
   function fail(why) { stop(); say(TROUBLE[why] || TROUBLE.down); draw(); if (!$('lobby').open) { if (P.mode !== 'menu') P.menu(); $('lobby').showModal(); } }
@@ -28,7 +28,7 @@
   }
   function link(seat) {
     keep('seat', seat); last.set(seat); net = new G.net.Net(seat, m => { if (net && net.key === seat.key) hear(m); });
-    if (seat.side === 0) { draft = kept('draft') || Object.assign(P.mapOf(P.maps().includes(opt.map) ? opt.map : 'bridges'), { kind: opt.kind, diff: opt.diff }); net.say({ t: 'draft', draft }); } net.say({ t: 'me', me: me() });
+    if (seat.side === 0) { draft = kept('draft') || Object.assign(P.mapOf(P.maps().includes(opt.map) ? opt.map : 'bridges'), { kind: opt.kind, bots: opt.bots }); net.say({ t: 'draft', draft }); } net.say({ t: 'me', me: me() });
   }
 
   function hear(m) {
@@ -57,24 +57,25 @@
     } catch (e) { console.error(e); return null; }
   }
 
+  let paint = () => {}; // tells the others about a new colour
   const seg = (id, list, on, off, f) => { const el = $(id); el.innerHTML = list.map(q => `<button class="${q[0] === on ? 'on' : ''}" aria-pressed="${q[0] === on}" ${off ? 'disabled' : ''}></button>`).join(''); [...el.children].forEach((b, i) => { b.textContent = list[i][1]; b.title = list[i][2] || ''; b.onclick = () => f(list[i][0]); }); };
   function change(o) { Object.assign(draft, o); keep('draft', draft); net.say({ t: 'draft', draft }); draw(); } // the host's choices
   function draw() {
     if (!$('lobby').open) return; const host = net && net.side === 0, live = !!(net && room), { d, people, kind, L } = plan(), K = KINDS[kind], full = people.length >= (net && net.seats || 2), bots = L.filter(p => p.ai).length, mine = L.find(p => p.seat === (net && net.side));
     if (live && host && opt.kind !== kind) { P.kind(kind); if (!P.maps().includes(d.id) && d.id) { change(P.mapOf(P.maps()[0])); return; } } // other people, other ground
-    $('l-link').hidden = !host || full; for (const q of ['l-seats', 'l-kinds', 'l-maps', 'l-named', 'l-cols', 'l-facs']) $(q).hidden = !live; $('l-go').hidden = !host; $('l-team').hidden = !live || !K.teams; $('l-bots').hidden = !live || !bots || !host;
+    $('lobby').className = live ? '' : 'wait'; $('l-set').hidden = !live; $('l-link').hidden = !host || full; $('l-go').hidden = $('l-maps').hidden = $('l-new').hidden = !host; $('l-team').hidden = !K.teams;
     if (net) $('l-url').value = location.href.split('#')[0] + '#join=' + net.room; if (!live) return;
-    const rows = K.teams ? L.slice().sort((a, b) => a.team - b.team) : L; $('l-seats').innerHTML = rows.map(() => '<div><i></i><b></b><span></span></div>').join('');
-    rows.forEach((p, q) => { const [a, b, c] = $('l-seats').children[q].children, s = p.s; a.style.background = hex(p.color); if (K.teams) a.textContent = p.team; b.textContent = s ? p.name + (p === mine ? ' (you)' : '') : p.name; c.textContent = !s ? (kind === 'duel' ? 'Waiting for a friend' : DIFF[p.ai].name + ', until a friend joins') : FAC[p.fac].name + ', ' + (!s.on ? 'not connected' : s.here ? 'ready' : 'looking at the results'); if (!s && full) c.textContent = DIFF[p.ai].name; if (!s && kind === 'duel') b.textContent = 'Empty seat'; });
+    const rows = K.teams ? L.slice().sort((a, b) => a.team - b.team) : L, state = s => !s.on ? 'not connected' : s.here ? 'ready' : 'looking at the results';
+    P.seats($('l-seats'), 'l-', rows.map(p => p.s ? { color: p.color, tag: p.team, name: p.name + (p === mine ? ' (you)' : ''), note: `${FAC[p.fac].name}, ${state(p.s)}` } : kind === 'duel' ? { color: p.color, name: 'Empty seat', note: 'Waiting for a friend' } : { color: p.color, tag: p.team, name: host ? COLORS[p.color].name : p.name, note: `${DIFF[p.ai].name}, ${FAC[p.fac] ? FAC[p.fac].name : 'any side'}`, bot: { n: p.bot, ai: p.ai, fac: p.fac } }), host && ((i, o) => { Object.assign(opt.bots[i], o); P.keep(); change({ bots: opt.bots }); }));
     seg('l-kinds', Object.keys(KINDS).filter(k => host || k === kind).map(k => [k, KINDS[k].name, KINDS[k].tip]), kind, !host, k => { if (KINDS[k].n < people.length) { say(`${people.length} of you are here, too many for that.`); return; } P.kind(k); change(Object.assign({}, P.mapOf(P.maps().includes(d.id) ? d.id : P.maps()[0]), { kind: k })); });
-    if (host && bots) seg('l-diffs', Object.keys(DIFF).map(k => [k, DIFF[k].name]), d.diff || 'normal', false, k => { opt.diff = k; P.keep(); change({ diff: k }); });
     const tell = () => { P.keep(); net.say({ t: 'me', me: me() }); draw(); };
     if (K.teams) seg('l-teams', [[1, 'Team 1'], [2, 'Team 2']], mine && mine.team, false, k => { opt.team = k; tell(); });
     seg('l-facs', Object.keys(FAC).map(k => [k, FAC[k].name, FAC[k].tip]), opt.fac, false, k => { opt.fac = k; tell(); });
-    $('l-cols').innerHTML = COLORS.map((c, i) => `<button class="${mine && i === mine.color ? 'on' : ''}" aria-pressed="${!!mine && i === mine.color}" title="${c.name}" aria-label="${c.name}" style="background:${hex(i)}"></button>`).join(''); [...$('l-cols').children].forEach((b, i) => b.onclick = () => { opt.color = i; tell(); });
-    const key = JSON.stringify([d, host, kind, L.map(p => [p.color, p.start])]); if (d.map && $('l-maps').dataset.key !== key) { // the host picks from their maps, the friends see the one picked
-      $('l-maps').dataset.key = key; const list = host ? P.maps().map(id => id === d.id ? d : P.mapOf(id)) : [d]; $('l-maps').innerHTML = list.map(m => `<button class="${m === d ? 'on' : ''}" ${host ? '' : 'disabled'}><canvas></canvas><span></span></button>`).join('');
-      [...$('l-maps').children].forEach((b, i) => { const m = list[i]; try { b.lastChild.textContent = String(G.map.nameOf(m.map)).slice(0, 40); P.preview(b.firstChild, m.map, m.seed, m === d ? L : R.cast(kind, people, d.diff, 'any', typeof m.map === 'object' ? m.map.bases || 2 : K.n)); } catch (e) { b.lastChild.textContent = 'Unknown map'; } b.onclick = () => { opt.map = m.id; P.keep(); change({ id: m.id, map: m.map, seed: m.seed }); }; });
+    P.about($('l-about'), opt.fac, mine ? mine.color : opt.color); if (!$('l-cols').firstChild) $('l-cols').append(P.swatches('l-col-', i => { opt.color = i; paint(); })); paint = tell; P.press($('l-cols'), mine ? mine.color : -1);
+    if (d.map) {
+      try { $('l-map').textContent = String(G.map.nameOf(d.map)).slice(0, 40); P.preview(d.map, d.seed, L); } catch (e) { console.error(e); $('l-map').textContent = 'Unknown map'; }
+      const take = id => { opt.map = id; P.keep(); change(P.mapOf(id)); }; $('l-new').disabled = typeof d.map === 'object'; $('l-new').onclick = () => { P.fresh(d.id); take(d.id); };
+      if (host) P.cards($('l-maps'), 'lm-', P.maps(), d.id, m => ({ cols: R.byBase(L, m.starts.length, p => hex(p.color)) }), take); // the host picks, the friends see the one picked
     }
     const slow = people.filter(p => !p.s.on || !p.s.here), go = people.length > 1 && !slow.length, names = l => l.map(p => p.name).join(', ').replace(/, ([^,]*)$/, ' and $1'), rest = people.filter(p => p !== mine && p.seat !== net.side); $('l-go').disabled = !go; const more = full ? 0 : net.seats - people.length;
     if (lost) say('Connection lost. Reconnecting.');
@@ -84,7 +85,7 @@
   const who0 = () => room.seats[0] ? name(room.seats[0].me, 0) : 'the host';
   function start() {
     const { d, kind, L } = plan(); net.say({ t: 'start', setup: { map: d.map, seed: d.seed, kind, players: R.settle(L).map(p => ({ name: p.name, color: p.color, ai: p.ai, fac: p.fac, team: p.team, start: p.start, seat: p.ai ? undefined : p.seat })) } });
-    change({ seed: 1 + Math.floor(Math.random() * 1e6) }); // the next battle gets fresh ground
+    if (P.maps().includes(d.id)) { P.fresh(d.id); change(P.mapOf(d.id)); } else change({ seed: 1 + Math.floor(Math.random() * 1e6) }); // the next battle gets fresh ground
   }
 
   function banner() { // what the battle is waiting for

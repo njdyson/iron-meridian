@@ -1,5 +1,6 @@
+// MAPS=plain,canyon in front keeps to those maps.
 // Are the three sides evenly matched? Computer against computer, every pairing, both starting corners. node test/sides.js [battles per pairing and corner] [ai] [first seed]
-const G = require('./load.js'), { fork } = require('child_process'), F = Object.keys(G.data.FAC), M = Object.keys(G.map.MAPS);
+const G = require('./load.js'), { fork } = require('child_process'), F = Object.keys(G.data.FAC), M = process.env.MAPS ? process.env.MAPS.split(',') : Object.keys(G.map.MAPS);
 if (process.argv[2] === 'one') {
   process.on('message', ({ map, a, b, seed, ai }) => {
     const s = new G.Sim({ map, seed, credits: 7500, players: [{ name: 'A', color: 0, ai, fac: a }, { name: 'B', color: 1, ai, fac: b }] }), t = Date.now(), made = [{}, {}], used = [0, 0]; let worst = 0;
