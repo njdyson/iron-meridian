@@ -20,6 +20,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 
 ## Tests
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
+- `node test/bridge.js [seed]`: units stay between the railings (`Sim.deck`).
 - `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.
 - `node test/shoot.js out "boot('bridges',5200,-1,1280,720); shot(20,76,20)"`: stills. Look at them after any visual change.
 

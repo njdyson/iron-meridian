@@ -107,12 +107,17 @@
       if (w < 0.25) {
         type[i] = T.WATER;
         const [u] = uv(cx, cy);
-        for (const c of crossings) if (Math.abs(u - c) < 2.15) type[i] = T.BRIDGE;
+        for (const c of crossings) if (Math.abs(u - c) < 2.7) type[i] = T.BRIDGE;
       } else if (mesaK(cx, cy) > 0) type[i] = T.CLIFF;
     }
     for (const c of crossings) {
       const v = riverMid(c), hw = 2.9 + 0.8 * Math.cos(c * 0.17);
-      bridges.push({ x: (c + v) * R2 + N / 2, y: (c - v) * R2 + N / 2, len: hw * 2 + 3.4, w: 3.7 });
+      bridges.push({ x: (c + v) * R2 + N / 2, y: (c - v) * R2 + N / 2, len: hw * 2 + 3.4, w: 4.8 });
+    }
+    // A bridge is entered from its ends only: deck cells are clear, and a strip along each railing is closed.
+    for (const b of bridges) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = x + 0.5 - b.x, dy = y + 0.5 - b.y, al = Math.abs(dx - dy) * R2, ac = Math.abs(dx + dy) * R2;
+      if (al < b.len / 2 - 1.2 && ac < 3.7) type[y * N + x] = ac < 2.7 ? T.BRIDGE : T.WATER;
     }
     // ore fields
     for (const o of half) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

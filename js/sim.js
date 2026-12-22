@@ -330,6 +330,7 @@
       if (inside && !u.out) { const c = this.nearest(u.x, u.y, 0); wp = c < 0 ? null : { x: c % N + 0.5, y: ((c / N) | 0) + 0.5 }; }
       if (u.out) wp = u.out;
       if (!wp) return;
+      if (!u.out && this.map.bridges.length) { wp = { x: wp.x, y: wp.y, end: wp.end }; this.deck(wp, u.r, 3); }
       const dx = wp.x - u.x, dy = wp.y - u.y, l = hyp(dx, dy);
       if (l < 0.12) {
         if (u.out) { u.out = null; return; }
@@ -356,12 +357,21 @@
         else if (u.stuck > 5) { u.wp = null; this.shift(u, (this.rnd() - 0.5) * 0.7, (this.rnd() - 0.5) * 0.7); if (u.stuck > 24) { u.stuck = 0; if (g.k >= 0 && !u.hs) u.goal = null; } }
       }
     }
+    // Keep a point at least r inside the railings. The lane opens out at each end, so units funnel in rather than snap.
+    deck(p, r, reach) {
+      for (const b of this.map.bridges) {
+        const dx = p.x - b.x, dy = p.y - b.y, al = (dx - dy) * Math.SQRT1_2, ac = (dx + dy) * Math.SQRT1_2, e = Math.abs(al) - (b.len / 2 - 1.2); if (e > 1.2) continue;
+        const lim = b.w / 2 - 0.18 - r + Math.max(0, e), over = Math.abs(ac) - lim; if (over <= 0 || over > reach) continue;
+        const k = (ac > 0 ? -over : over) * Math.SQRT1_2; p.x += k; p.y += k; return;
+      }
+    }
     shift(u, dx, dy) {
       if (u.fly) { u.x = Math.min(N - 0.5, Math.max(0.5, u.x + dx)); u.y = Math.min(N - 0.5, Math.max(0.5, u.y + dy)); return; }
       const free = u.out || !this.passAt(u.x, u.y);
       const m = 0.2, ok = (x, y) => x > 0.3 && y > 0.3 && x < N - 0.3 && y < N - 0.3 && (free || this.passAt(x, y));
       if (ok(u.x + dx + Math.sign(dx) * m, u.y) && ok(u.x + dx, u.y)) u.x += dx;
       if (ok(u.x, u.y + dy + Math.sign(dy) * m) && ok(u.x, u.y + dy)) u.y += dy;
+      this.deck(u, u.r, 0.4);
     }
 
     hash() {
