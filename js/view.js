@@ -41,7 +41,13 @@
       const c = this.cam, d = this.dist, k = this.fx.shake, j = () => (Math.random() - 0.5) * Math.min(0.5, k);
       const y = Math.cos(this.pitch) * d, h = Math.sin(this.pitch) * d;
       c.position.set(this.x + Math.sin(this.yaw) * y + j(), h + j(), this.z + Math.cos(this.yaw) * y + j()); c.lookAt(this.x, 0, this.z); c.updateMatrixWorld();
-      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.aimSun(this.x, this.z, r * 1.25 + 3); this.world.cull(this.x, this.z, r);
+      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.aimSun(this.x, this.z, r * 1.25 + 3); this.world.cull(this.x, this.z, this.sees());
+    }
+    // The ground on screen as [left, right, top, bottom] in screen directions (x - z across, x + z down), from the middle of the view.
+    sees() {
+      const b = [0, 0, 0, 0], o = this.cam.position, v = this.sv || (this.sv = new V3());
+      for (const X of [-1, 1]) for (const Y of [-1, 1]) { v.set(X, Y, 0.5).unproject(this.cam).sub(o); const t = o.y / Math.max(0.01, -v.y), x = o.x + v.x * t - this.x, z = o.z + v.z * t - this.z; b[0] = Math.min(b[0], x - z); b[1] = Math.max(b[1], x - z); b[2] = Math.min(b[2], x + z); b[3] = Math.max(b[3], x + z); }
+      return b;
     }
     // ---------- picking ----------
     ground(px, py) {

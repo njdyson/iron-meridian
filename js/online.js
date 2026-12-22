@@ -25,7 +25,7 @@
   }
   function link(seat) {
     keep('seat', seat); last.set(seat); net = new G.net.Net(seat, m => { if (net && net.key === seat.key) hear(m); });
-    if (seat.side === 0) { draft = kept('draft') || roll(opt.map); net.say({ t: 'draft', draft }); } net.say({ t: 'me', me: me() });
+    if (seat.side === 0) { draft = kept('draft') || { map: opt.map, seed: P.seed(opt.map) }; net.say({ t: 'draft', draft }); } net.say({ t: 'me', me: me() });
   }
   const roll = map => ({ map, seed: 1 + Math.floor(Math.random() * 1e6) });
 
@@ -50,9 +50,9 @@
     if (net) $('l-url').value = location.href.split('#')[0] + '#join=' + net.room; if (!live) return;
     $('l-seats').innerHTML = seats.map(() => '<div><i></i><b></b><span></span></div>').join(''); seats.forEach((s, i) => { const [a, b, c] = $('l-seats').children[i].children; a.style.background = s ? hex(cs[i]) : '#0004'; b.textContent = s ? name(s.me) + (i === net.side ? ' (you)' : '') : 'Empty seat'; c.textContent = !s ? 'Waiting' : !s.on ? 'Not connected' : s.here ? 'Ready' : 'Looking at the results'; });
     $('l-cols').innerHTML = COLORS.map((c, i) => `<button class="${i === opt.color ? 'on' : ''}" aria-pressed="${i === opt.color}" title="${c.name}" aria-label="${c.name}" style="background:${hex(i)}"></button>`).join(''); [...$('l-cols').children].forEach((b, i) => b.onclick = () => { opt.color = i; P.keep(); net.say({ t: 'me', me: me() }); draw(); });
-    const d = host ? draft : room.draft, key = JSON.stringify([d, host]); if (d && $('l-maps').dataset.key !== key) {
+    const d = host ? draft : room.draft, key = JSON.stringify([d, host, cs]); if (d && $('l-maps').dataset.key !== key) {
       $('l-maps').dataset.key = key; const ids = Object.keys(MAPS); $('l-maps').innerHTML = ids.map(k => `<button class="${k === d.map ? 'on' : ''}" ${host ? '' : 'disabled'}><canvas></canvas>${MAPS[k].name}</button>`).join('');
-      [...$('l-maps').children].forEach((b, i) => { P.preview(b.firstChild, ids[i], ids[i] === d.map ? d.seed : 5); b.onclick = () => { draft = roll(ids[i]); keep('draft', draft); opt.map = ids[i]; P.keep(); net.say({ t: 'draft', draft }); draw(); }; });
+      [...$('l-maps').children].forEach((b, i) => { P.preview(b.firstChild, ids[i], ids[i] === d.map ? d.seed : P.seed(ids[i]), cs); b.onclick = () => { draft = { map: ids[i], seed: P.seed(ids[i]) }; keep('draft', draft); opt.map = ids[i]; P.keep(); net.say({ t: 'draft', draft }); draw(); }; });
     }
     const go = both && seats.every(s => s.on && s.here); $('l-go').disabled = !go;
     if (lost) say('Connection lost. Reconnecting.'); else if (host) say(!both ? 'Send this link to a friend. The battle can start when they open it. Keep this page open.' : go ? `${name(seats[1].me)} is here. Start when you are both ready.` : `Waiting for ${name(seats[1].me)}.`); else say(go ? `Waiting for ${name(seats[0].me)} to start the battle.` : `Waiting for ${name(seats[0].me)}.`);

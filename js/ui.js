@@ -34,26 +34,62 @@
   function demo() { // two computers fight behind the title screen, starting from a saved moment in full swing
     mode = 'menu'; net = null; ME = 0; body.className = 'menu'; sel.clear(); act = null; const ids = Object.keys(MAPS), map = opt.map || ids[0];
     const f = G.demos && G.demos[map] ? JSON.parse(G.demos[map]) : null, ok = f && f.v === VERSION; // a moment saved under older rules is not used
-    sim = ok ? G.snap.thaw(f) : newSim({ map, seed: 5, players: [{ name: 'A', color: 0, ai: 'hard' }, { name: 'B', color: 1, ai: 'hard' }] }); acc = 0; view.load(sim, -1); dspot = ok ? f.at : { x: 48, y: 48 }; view.look(dspot.x, dspot.y); view.dist = view.tdist = 25; layout(); resumeCard();
+    sim = ok ? G.snap.thaw(f) : newSim({ map, seed: 5, players: [{ name: 'A', color: 0, ai: 'hard' }, { name: 'B', color: 1, ai: 'hard' }] }); acc = 0; view.load(sim, -1); dspot = ok ? f.at : { x: N / 2, y: N / 2 }; view.look(dspot.x, dspot.y); view.dist = view.tdist = 25; layout(); resumeCard();
   }
   function resumeCard() { const s = store.get('save'); const ok = s && s.v === VERSION && s.tick > 200; $('resume').hidden = !ok; if (ok) $('resume').querySelector('small').textContent = `${MAPS[s.setup.map].name}, ${DIFF[s.setup.players[1].ai].name.toLowerCase()}, ${clock(s.tick)} in`; }
   const clock = t => `${Math.floor(t / TPS / 60)}:${String(Math.floor(t / TPS) % 60).padStart(2, '0')}`;
 
   // ---------- title screen ----------
-  function preview(c, id, seed = 5) {
-    const m = G.map.gen(id, seed), x = c.getContext('2d'); c.width = c.height = N; const im = x.createImageData(N, N), th = G.THEMES[m.theme]; paintMap(im.data, m, m.ore, th); x.putImageData(im, 0, 0);
-    x.fillStyle = '#fff'; for (const s of m.starts) { x.beginPath(); x.arc(s.x, s.y, 4, 0, 7); x.fill(); }
+  // The layout shown is the one you will play. Each battle uses up its layout and the next one gets a fresh one.
+  const maps = {}, hex = i => '#' + COLORS[i].hex.toString(16).padStart(6, '0'), foe = () => opt.color === 0 ? 1 : 0;
+  function roll(id) { const m = G.map.gen(id, 1 + Math.floor(Math.random() * 1e6)); maps[id] = { m, small: G.preview.paint(m, 3, 1) }; }
+  function thumb(id) { const c = $('map-' + id).firstChild, k = Math.min(3, (devicePixelRatio || 1) * 1.5); c.width = 126 * k; c.height = Math.round(126 * G.preview.SQUASH) * k; G.preview.draw(c, maps[id].small, maps[id].m, whole(), { cols: [hex(opt.color), hex(foe())], unit: k }); }
+  function lobbyMap(c, id, seed, cols) { // the ground an online battle will be fought on
+    const e = maps[id] && maps[id].m.seed === seed ? maps[id] : { m: G.map.gen(id, seed) }; if (!e.small) e.small = G.preview.paint(e.m, 3, 1); const k = Math.min(3, (devicePixelRatio || 1) * 1.5); c.width = 126 * k; c.height = Math.round(126 * G.preview.SQUASH) * k; G.preview.draw(c, e.small, e.m, whole(), { cols: cols.map(hex), unit: k });
   }
+  const whole = () => ({ z: 1, x: N / 2, y: N / 2 });
   function paintMap(d, m, ore, th) { const pal = [th.gA, th.wD, th.rock, th.sway ? 0x2c5030 : th.dirt, 0xa59f92, 0x9a6a50].map(h => [h >> 16, h >> 8 & 255, h & 255]); if (m.theme === 'snow') pal[3] = [86, 116, 108]; for (let i = 0; i < N * N; i++) { let c = pal[m.type[i]]; if (ore[i] >= 50 && !m.type[i]) c = m.gem[i] ? [70, 215, 200] : [240, 190, 60]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; } }
   function menu() {
-    const mp = $('maps'); mp.innerHTML = Object.keys(MAPS).map(k => `<button id="map-${k}" data-k="${k}"><canvas></canvas>${MAPS[k].name}</button>`).join('') + '<p id="blurb"></p>'; mp.querySelectorAll('button').forEach(b => { preview(b.firstChild, b.dataset.k); b.onclick = () => { if (opt.map === b.dataset.k) return; opt.map = b.dataset.k; pick(); demo(); }; });
+    const mp = $('maps'); mp.innerHTML = Object.keys(MAPS).map(k => `<button id="map-${k}" data-k="${k}"><canvas></canvas>${MAPS[k].name}</button>`).join('') + '<p id="blurb"></p><button id="btn-map">View map</button>'; mp.querySelectorAll('[data-k]').forEach(b => { roll(b.dataset.k); b.onclick = () => { if (opt.map === b.dataset.k) openMap(); else { opt.map = b.dataset.k; pick(); demo(); } }; }); $('btn-map').onclick = openMap;
     $('diffs').innerHTML = Object.keys(DIFF).map(k => `<button id="diff-${k}" data-k="${k}">${DIFF[k].name}</button>`).join(''); $('diffs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.diff = b.dataset.k; pick(); });
     $('cols').innerHTML = COLORS.map((c, i) => `<button id="col-${i}" data-k="${i}" aria-label="${c.name}" title="${c.name}" style="background:#${c.hex.toString(16).padStart(6, '0')}"></button>`).join(''); $('cols').querySelectorAll('button').forEach(b => b.onclick = () => { opt.color = +b.dataset.k; pick(); });
     $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag, wheel', 'Pan, zoom'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
     pick();
   }
-  function pick() { for (const [id, v] of [['maps', opt.map], ['diffs', opt.diff], ['cols', '' + opt.color]]) $(id).querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.k === v); b.setAttribute('aria-pressed', b.dataset.k === v); }); $('blurb').textContent = MAPS[opt.map].blurb; store.set('opt', opt); }
-  function start() { const foe = opt.color === 0 ? 1 : 0; begin({ map: opt.map, seed: 1 + Math.floor(Math.random() * 1e6), players: [{ name: 'You', color: opt.color, ai: null }, { name: DIFF[opt.diff].name + ' computer', color: foe, ai: opt.diff }] }); }
+  function pick() { for (const [id, v] of [['maps', opt.map], ['diffs', opt.diff], ['cols', '' + opt.color]]) $(id).querySelectorAll('[data-k]').forEach(b => { b.classList.toggle('on', b.dataset.k === v); b.setAttribute('aria-pressed', b.dataset.k === v); }); $('blurb').textContent = MAPS[opt.map].blurb; Object.keys(MAPS).forEach(thumb); store.set('opt', opt); }
+  function start() { const seed = maps[opt.map].m.seed; roll(opt.map); thumb(opt.map); begin({ map: opt.map, seed, players: [{ name: 'You', color: opt.color, ai: null }, { name: DIFF[opt.diff].name + ' computer', color: foe(), ai: opt.diff }] }); }
+
+  // ---------- large map ----------
+  const big = $('big'), bv = { z: 1, x: N / 2, y: N / 2, at: new Map(), pinch: 0 };
+  function openMap() { Object.assign(bv, whole()); if (!$('mapview').open) $('mapview').showModal(); showMap(); }
+  function showMap() {
+    const e = maps[opt.map]; if (!e.large) e.large = G.preview.paint(e.m, 8, 2); // painted when first looked at
+    $('mv-tabs').innerHTML = Object.keys(MAPS).map(k => `<button id="mv-${k}" class="${k === opt.map ? 'on' : ''}" aria-pressed="${k === opt.map}">${MAPS[k].name}</button>`).join(''); for (const k in MAPS) $('mv-' + k).onclick = () => { if (k === opt.map) return; opt.map = k; pick(); demo(); openMap(); $('mv-' + k).focus(); };
+    $('mv-blurb').textContent = MAPS[opt.map].blurb; $('mv-bridge').hidden = !e.m.bridges.length; drawMap();
+  }
+  function drawMap() {
+    const r = big.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * k), h = Math.round(r.height * k); if (!w) return; if (big.width !== w || big.height !== h) { big.width = w; big.height = h; }
+    bv.z = Math.min(5, Math.max(1, bv.z)); const room = N / 2 * (1 - 1 / bv.z); for (const a of ['x', 'y']) bv[a] = Math.min(N / 2 + room, Math.max(N / 2 - room, bv[a]));
+    G.preview.draw(big, maps[opt.map].large, maps[opt.map].m, bv, { cols: [hex(opt.color), hex(foe())], unit: k * Math.min(1.25, Math.max(0.75, r.width / 760)), labels: true }); big.classList.toggle('near', bv.z > 1); $('mv-fit').disabled = bv.z <= 1; $('mv-in').disabled = bv.z >= 5;
+  }
+  function zoomMap(f, px, py) { // keeps the point under the pointer where it is
+    const r = big.getBoundingClientRect(), x = px === undefined ? 0 : px - r.left - r.width / 2, y = py === undefined ? 0 : py - r.top - r.height / 2, z = Math.min(5, Math.max(1, bv.z * f)), s = q => G.preview.scale(r.width, r.height, q);
+    const a = G.preview.move(x, y, s(bv.z)), b = G.preview.move(x, y, s(z)); bv.x += a[0] - b[0]; bv.y += a[1] - b[1]; bv.z = z; drawMap();
+  }
+  big.addEventListener('wheel', e => { e.preventDefault(); zoomMap(Math.exp(-Math.sign(e.deltaY) * Math.min(0.25, Math.abs(e.deltaY) * 0.002 + 0.03)), e.clientX, e.clientY); }, { passive: false });
+  big.addEventListener('dblclick', e => { if (bv.z > 1) { Object.assign(bv, whole()); drawMap(); } else zoomMap(2.5, e.clientX, e.clientY); });
+  big.addEventListener('pointerdown', e => { try { big.setPointerCapture(e.pointerId); } catch (x) { /* synthetic */ } bv.at.set(e.pointerId, { x: e.clientX, y: e.clientY }); bv.pinch = 0; });
+  big.addEventListener('pointermove', e => {
+    const t = bv.at.get(e.pointerId); if (!t) return; const r = big.getBoundingClientRect(), d = G.preview.move(e.clientX - t.x, e.clientY - t.y, G.preview.scale(r.width, r.height, bv.z) * bv.at.size); bv.x -= d[0]; bv.y -= d[1]; t.x = e.clientX; t.y = e.clientY;
+    if (bv.at.size === 2) { const [a, b] = [...bv.at.values()], l = hyp(a.x - b.x, a.y - b.y); if (bv.pinch) zoomMap(l / bv.pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); bv.pinch = l; } drawMap();
+  });
+  for (const t of ['pointerup', 'pointercancel']) big.addEventListener(t, e => { bv.at.delete(e.pointerId); bv.pinch = 0; });
+  addEventListener('resize', () => { if ($('mapview').open) drawMap(); });
+  $('mv-in').onclick = () => zoomMap(1.6); $('mv-fit').onclick = () => { Object.assign(bv, whole()); drawMap(); };
+  $('mv-new').onclick = () => { roll(opt.map); thumb(opt.map); Object.assign(bv, whole()); showMap(); };
+  $('mv-close').onclick = () => $('mapview').close(); $('mapview').addEventListener('click', e => { if (e.target !== $('mapview')) return; const r = $('mapview').getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('mapview').close(); });
+  $('mv-go').onclick = () => { $('mapview').close(); $('btn-go').click(); };
+  { const c = $('mv-oil'), k = 2; c.width = c.height = 22 * k; G.preview.derrick(c.getContext('2d'), 11 * k, 12 * k, k); }
   $('btn-go').onclick = () => { G.audio.init(); G.audio.play('click'); start(); };
   $('btn-resume').onclick = () => { G.audio.init(); const s = store.get('save'); if (s) begin(s.setup, s); };
 
@@ -154,7 +190,7 @@
     const key = setup.seed + ':' + sim.oreVer; if (key !== mkey) { mkey = key; paintMap(mbase, sim.map, sim.ore, G.THEMES[sim.map.theme]); }
     const d = mimg.data; for (let i = 0; i < N * N; i++) { const k = P.vis[i] ? 1 : P.expl[i] ? 0.55 : 0, j = i * 4; d[j] = k ? mbase[j] * k : 24; d[j + 1] = k ? mbase[j + 1] * k : 31; d[j + 2] = k ? mbase[j + 2] * k : 30; d[j + 3] = 255; } mx.putImageData(mimg, 0, 0);
     const col = p => p < 0 ? '#d8d2bd' : '#' + COLORS[sim.players[p].color].hex.toString(16).padStart(6, '0'), bright = p => p === ME ? '#fff' : col(p);
-    for (const b of sim.blds) if (view.seen(b)) { mx.fillStyle = col(b.p); mx.fillRect(b.cx, b.cy, b.w, b.h); } for (const u of sim.units) if (view.seen(u)) { mx.fillStyle = bright(u.p); mx.fillRect(u.x - 0.8, u.y - 0.8, 1.7, 1.7); }
+    for (const b of sim.blds) if (view.seen(b)) { mx.fillStyle = col(b.p); mx.fillRect(b.cx, b.cy, b.w, b.h); } for (const u of sim.units) if (view.seen(u)) { mx.fillStyle = bright(u.p); mx.fillRect(u.x - 1.1, u.y - 1.1, 2.2, 2.2); }
     const kx = w / (2 * N), ky = h / (2 * N); mc.setTransform(1, 0, 0, 1, 0, 0); mc.fillStyle = '#070a0a'; mc.fillRect(0, 0, w, h); mc.setTransform(kx, ky, -kx, ky, w / 2, 0); mc.imageSmoothingEnabled = true; mc.drawImage(mm, 0, 0);
     const cs = [[0, 0], [view.w - (body.className ? 0 : side()), 0], [view.w - side(), view.h], [0, view.h]].map(c => view.ground(c[0], c[1])); if (cs.every(Boolean)) { mc.strokeStyle = '#fff'; mc.lineWidth = 1.6; mc.beginPath(); cs.forEach((c, i) => i ? mc.lineTo(c.x, c.y) : mc.moveTo(c.x, c.y)); mc.closePath(); mc.stroke(); }
     if (alertAt) { const t = (performance.now() - alertAt.t) / 1000; if (t < 5) { mc.strokeStyle = '#ff5a40'; mc.lineWidth = 2; mc.beginPath(); mc.arc(alertAt.x, alertAt.y, 3 + (t * 14) % 14, 0, 7); mc.stroke(); } }
@@ -302,7 +338,7 @@
     if (!STILL) requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000); prev = now; if (mode === 'load' || !sim) return; let al = 1;
     if (mode === 'menu') {
       acc += raw; let n = 0; while (acc >= 1 / TPS && n++ < 4) { sim.step(); acc -= 1 / TPS; events(); } if (n >= 4) acc = 0; al = Math.min(1, acc * TPS); if (sim.over) demo();
-      const t = dspot || { x: 48, y: 48 }; view.x += (t.x - view.x) * Math.min(1, raw * 0.35); view.z += (t.y - view.z) * Math.min(1, raw * 0.35);
+      const t = dspot || { x: N / 2, y: N / 2 }; view.x += (t.x - view.x) * Math.min(1, raw * 0.35); view.z += (t.y - view.z) * Math.min(1, raw * 0.35);
     } else {
       if (net) {
         if (net.lead(sim) > 60) catchUp(30); $('load').hidden = net.lead(sim) <= 60; if (!$('load').hidden) { acc = 0; $('load').querySelector('i').style.width = sim.tick / (net.have * G.net.TURN) * 100 + '%'; return; }
@@ -324,7 +360,7 @@
   }
 
   // what js/online.js needs from the page
-  G.page = { opt, keep, note, preview, get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu: demo, hidden() { if (document.hidden && net && mode === 'play') catchUp(80); } };
+  G.page = { opt, keep, note, preview: lobbyMap, seed: id => maps[id].m.seed, get mode() { return mode; }, get sim() { return sim; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu: demo, hidden() { if (document.hidden && net && mode === 'play') catchUp(80); } };
   G.debug = { get net() { return net; }, get me() { return ME; }, get sim() { return sim; }, view, cmd, sel, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
   keep(); menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); demo();
   if (!STILL) requestAnimationFrame(frame);

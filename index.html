@@ -53,6 +53,12 @@
 <div id="load" hidden><p>Restoring your battle</p><div><i></i></div></div>
 
 <div id="fps" hidden></div>
+<dialog id="mapview" aria-label="Map">
+  <div class="seg" id="mv-tabs"></div>
+  <div id="mv-pic"><canvas id="big"></canvas><button id="mv-in">Zoom in</button><button id="mv-fit">Whole map</button></div>
+  <div id="mv-key"><span><i style="background:#ffd257"></i>Ore</span><span><i style="background:#62ead8"></i>Rich ore</span><span><canvas id="mv-oil"></canvas>Oil derrick</span><span id="mv-bridge"><i style="background:#c9bfa6;border-radius:2px"></i>Bridge</span><p id="mv-blurb"></p></div>
+  <div class="row"><button id="mv-go" class="go" autofocus>Start battle</button><button id="mv-new">New layout</button><button id="mv-close">Close</button></div>
+</dialog>
 <dialog id="pause">
   <h2>Paused</h2>
   <div class="opts" id="opts"></div>
@@ -84,6 +90,7 @@
 <script src="js/world.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/view.js"></script>
+<script src="js/preview.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/net.js"></script>
 <script src="js/ui.js"></script>
