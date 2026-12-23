@@ -101,6 +101,7 @@
         } else sc = ore ? hyp(cx - ore.x, cy - ore.y) + dh * 0.3 : dh;
         sc += ((x * 7 + y * 13) % 5) * 0.12;
         if (sc >= bs) continue;
+        if (D.q === 'def' && !s.nearBase(P.id, x, y, D.w, D.h, D.reach || 4)) continue; // defences stay at home
         if (!s.canPlace(P.id, type, x, y)) continue;
         // leave lanes between buildings so vehicles can get through
         let tight = false;

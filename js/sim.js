@@ -796,7 +796,7 @@
       const L = [], [fx, fy] = FACE[r]; for (let k = 0; k < deep; k++) for (let j = 0; j < (fx ? h : w); j++) { const x = fx > 0 ? cx + w + k : fx < 0 ? cx - 1 - k : cx + j, y = fy > 0 ? cy + h + k : fy < 0 ? cy - 1 - k : cy + j; if (x >= 0 && y >= 0 && x < N && y < N) L.push(y * N + x); } return L;
     }
     canPlace(p, type, cx, cy, r = 0) {
-      const D = B[type], d = this.span(type, r); if (cx < 1 || cy < 1 || cx + d.w > N - 1 || cy + d.h > N - 1 || !this.nearBase(p, cx, cy, d.w, d.h, D.reach || 4)) return false; // the test that rules out most places comes first: the computer tries hundreds
+      const D = B[type], d = this.span(type, r); if (cx < 1 || cy < 1 || cx + d.w > N - 1 || cy + d.h > N - 1 || !this.nearBase(p, cx, cy, d.w, d.h, D.reach || 4, D.q === 'def' && type !== 'silo')) return false; // the test that rules out most places comes first: the computer tries hundreds
       const P = this.players[p]; if (D.front) for (const i of this.apron(cx, cy, d.w, d.h, r, 1)) if (!this.pass(i) || this.map.type[i] !== T.GROUND || !P.expl[i]) return false;
       for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
         const i = (cy + y) * N + cx + x;
@@ -806,9 +806,10 @@
       for (const u of this.units) if (!u.fly && u.p !== p && !u.dead && u.x > cx && u.x < cx + d.w && u.y > cy && u.y < cy + d.h) return false;
       return true;
     }
-    nearBase(p, cx, cy, w, h, far) {
+    // Is this within reach of the base? guard: for a defence, which may also stand beside a derrick or a repair bay. Nothing is ever built off a defence, so they can't creep forward
+    nearBase(p, cx, cy, w, h, far, guard) {
       for (const b of this.blds) {
-        if (b.p !== p || b.dead || b.type === 'derrick' || b.wp || B[b.type].reach) continue;
+        if (b.p !== p || b.dead || b.wp || b.type === 'tower' || (!guard && (b.type === 'derrick' || b.type === 'depot'))) continue;
         const gx = Math.max(b.cx - (cx + w), cx - (b.cx + b.w), 0), gy = Math.max(b.cy - (cy + h), cy - (b.cy + b.h), 0);
         if (Math.max(gx, gy) <= far) return true;
       }
@@ -858,7 +859,7 @@
         if (!from.length || !this.allowed(P.id, q[0].type)) { if (!from.length && k !== 'air') { for (const it of q) P.credits += it.paid; q.length = 0; } else { P.credits += q[0].paid; q.shift(); } continue; }
         q[0].full = !this.fits(P.id, q[0].type); if (q[0].full) continue; // waits until there is room
         if (!advance(q[0], { cost: this.price(P.id, q[0].type), time: D.time }, from.length, P.make)) continue;
-        const it = q.shift(), b = from.find(f => f.prime) || from[0];
+        const it = q.shift(), b = this.outlet(P.id, D.from || home);
         const door = this.before(b, -0.4), u = this.addUnit(it.type, P.id, k === 'air' ? b.x : door.x, k === 'air' ? b.y : door.y, door.a);
         P.stat.built++; if (P.vets[k]) { u.rank = 1; u.xp = D.cost * 2.5; }
         if (k !== 'air') { const o = this.before(b, 0.75, (this.rnd() - 0.5) * 0.3); u.out = { x: o.x, y: o.y }; }
@@ -872,6 +873,8 @@
         this.emit('unit', { p: P.id, type: u.type, id: u.id, x: u.x, y: u.y });
       }
     }
+    // Where new units of a kind come out: the building made primary, or the oldest
+    outlet(p, type) { let a = null; for (const b of this.blds) if (b.p === p && b.type === type && !b.dead && b.up >= 1) { if (b.prime) return b; a = a || b; } return a; }
     power() {
       for (const P of this.players) {
         let s = 0, d = 0, radar = false; P.mill = false;
