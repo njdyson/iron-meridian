@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Saira+Stencil+One&display=swap">
 <link rel="stylesheet" href="css/game.css">
 <link rel="stylesheet" href="css/editor.css">
+<link rel="stylesheet" href="css/guide.css">
 </head>
 <body class="menu">
 <canvas id="view"></canvas>
@@ -31,7 +32,7 @@
 
 <main id="title">
   <section id="field" aria-label="Battlefield">
-    <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button><button id="btn-tree2">Tech tree</button><button id="btn-maps">Map editor</button></header>
+    <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button><button id="btn-guide" title="The tech tree, and what every unit and building does">Guide</button><button id="btn-maps">Map editor</button></header>
     <div id="resume" hidden><button id="btn-resume">Resume last battle</button><small></small></div>
     <div id="chosen">
       <button id="btn-map" title="Look closer" aria-label="Look closer at the map"><canvas id="pic"></canvas></button>
@@ -132,6 +133,10 @@
   <div id="tr-map"><svg id="tr-lines" aria-hidden="true"></svg></div>
   <section id="tr-info" aria-live="polite"></section>
 </dialog>
+<dialog id="guide" aria-label="Guide">
+  <header><h2>Guide</h2><button id="gd-close" title="Close (Esc)">Close</button></header>
+  <div id="gd-body" class="gd" tabindex="-1"></div>
+</dialog>
 <dialog id="pause">
   <h2>Paused</h2>
   <div class="opts" id="opts"></div>
@@ -189,6 +194,7 @@
 <script src="js/audio.js"></script>
 <script src="js/research.js"></script>
 <script src="js/tree.js"></script>
+<script src="js/guide.js"></script>
 <script src="js/net.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/online.js"></script>

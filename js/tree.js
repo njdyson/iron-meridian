@@ -15,6 +15,7 @@
   // The building that opens k: the plant if there is one, or else the one that comes last
   const home = {}; for (const k of [...Object.keys(U), ...Object.keys(B)]) { const d = def(k); if (AT[k] || !d.q || !d.req.length) continue; home[k] = d.req.find(r => PLANTS[r]) || d.req.reduce((a, r) => above[r].size > above[a].size ? r : a); }
   const opens = k => [...Object.keys(home).filter(q => home[q] === k), ...Object.keys(AT).filter(q => AT[q] && from(q).includes(k))];
+  const reqs = k => def(k).req.filter(r => r !== 'hq' && !def(k).req.some(s => s !== r && above[s].has(r) && !(r === MADE[def(k).q]))); // what a unit or defence needs, without what goes without saying
   const all = l => l.map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1'), money = n => '$' + n.toLocaleString();
 
   let P = null, pin = '', timer = 0;
@@ -44,7 +45,7 @@
     for (const q in AT) $('tn-' + q).classList.toggle('path', path.has(q)); for (const p of [...document.querySelectorAll('#tr-lines path')]) { const on = path.has(p.dataset.a) && path.has(p.dataset.b); p.classList.toggle('on', on); if (on) p.parentNode.append(p); } document.querySelectorAll('#tr-map button').forEach(b => b.classList.toggle('on', !!k && b.dataset.k === k)); o.textContent = '';
     if (!k) { el('p', '', 'Point at anything to see what it does and what it needs. Click to keep it there.', o); return; }
     const d = def(k), h = el('h3', '', d.name, o), w = d.w1 ? W[d.w1] : d.w && W[d.w]; el('span', '', [d.cost ? money(d.cost) : '', d.power ? `${d.power > 0 ? '+' : ''}${d.power} power` : '', w ? `fires ${w.range} cells` : ''].filter(Boolean).join(', '), h); el('p', '', d.tip, o);
-    const f = AT[k] ? B[k].design ? ['factory', 'radar'] : from(k) : d.req.filter(r => r !== 'hq' && !d.req.some(s => s !== r && above[s].has(r) && !(r === MADE[d.q]))), made = !AT[k] && MADE[d.q];
+    const f = AT[k] ? B[k].design ? ['factory', 'radar'] : from(k) : reqs(k), made = !AT[k] && MADE[d.q];
     const facts = el('p', 'facts', '', o); if (f.length) facts.append(el('span', '', `Needs: ${all(f)}`)); if (B[k] && B[k].design) facts.append(el('span', '', `Design: from a research centre, ${money(DESIGN[0].cost)}, then ${money(DESIGN[1].cost)} for a second and ${money(DESIGN[2].cost)} for a third`));
     if (made) facts.append(el('span', '', `Made at: ${B[d.from || made].name}`)); const L = AT[k] ? opens(k) : []; if (L.length) facts.append(el('span', '', `Opens: ${all(L)}`));
   }
@@ -58,5 +59,5 @@
     P = p; box().addEventListener('close', () => { clearInterval(timer); pin = ''; }); $('tr-close').onclick = () => box().close(); $('tr-map').onmouseleave = () => tell(pin); addEventListener('resize', () => { if (box().open) lines(); });
     box().addEventListener('keydown', e => { if (e.key.toLowerCase() === 'i' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); box().close(); } }); box().addEventListener('click', e => { if (e.target === box()) box().close(); });
   }
-  G.tree = { init, open, opens, AT, home };
+  G.tree = { init, open, opens, AT, home, from, needs: reqs, reqs: needsOf };
 })(globalThis.G = globalThis.G || {});
