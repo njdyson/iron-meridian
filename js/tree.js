@@ -1,13 +1,13 @@
 // The tech tree: every building, what it does, what it needs and what it opens, as a diagram over the page. It only looks at the tables and the Sim.
 // Where things stand is set by hand in AT. The lines and the lists come from req in data.js, so a new unit turns up here by itself.
 (function (G) {
-  const { U, B, W, PLANTS, POWERS, DESIGN } = G.data, $ = id => document.getElementById(id), def = k => U[k] || B[k];
+  const { U, B, W, PLANTS, DESIGN } = G.data, $ = id => document.getElementById(id), def = k => U[k] || B[k];
   // building: [column, row, what it does in a few words]
   const AT = {
     hq: [1, 2, 'Puts up buildings'], power: [1, 3, 'Makes power'], barracks: [2, 2, 'Trains soldiers'], refinery: [2, 4, 'Turns ore into money'],
-    factory: [3, 2, 'Builds vehicles'], radar: [3, 4, 'Shows the map'], depot: [3, 5, 'Mends vehicles, even far from home'],
-    armoury: [4, 2, 'Designs plants, studies one field'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens the strongest weapons'], airpad: [4, 5, 'Aircraft and paratroopers'],
-    works: [5, 1, ''], yard: [5, 2, ''], dynamo: [5, 3, ''], silo: [5, 4, 'One huge missile, again and again'], strip: [5, 5, 'Jets that strike and come home'],
+    factory: [3, 2, 'Builds vehicles'], radar: [3, 4, 'Shows the map'], depot: [3, 6, 'Mends vehicles, even far from home'],
+    armoury: [4, 2, 'Designs plants, studies one field'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens the strongest weapons'], airpad: [4, 6, 'Aircraft and paratroopers'],
+    works: [5, 1, ''], yard: [5, 2, ''], dynamo: [5, 3, ''], silo: [5, 4, 'Builds huge missiles to order'], atom: [5, 5, 'A lot of power, a huge blast'], strip: [5, 6, 'Jets that strike and return'],
   };
   const MADE = { inf: 'barracks', veh: 'factory', air: 'airpad' }, needsOf = k => B[k].design ? ['armoury'] : B[k].req; // a plant's design comes from a research centre
   const above = {}; for (const k in AT) (function up(q) { if (!above[q]) { above[q] = new Set(); for (const r of needsOf(q)) { above[q].add(r); up(r); for (const s of above[r]) above[q].add(s); } } })(k); // everything that has to come first
@@ -27,7 +27,7 @@
     for (const k in AT) {
       const [x, y, does] = AT[k], d = B[k], n = el('div', 'node' + (PLANTS[k] ? ' plant' : ''), '', m), h = el('button', 'top', '', n), t = el('span', '', '', h); n.id = 'tn-' + k; n.style.gridArea = `${y} / ${x}`; const i = el('img', '', '', null); i.src = art[k] || ''; i.alt = ''; h.prepend(i);
       el('b', '', d.name, t); el('small', '', does || PLANTS[k].gain, t); see(h, k);
-      const L = opens(k).filter(q => home[q]), pw = PLANTS[k] && PLANTS[k].support; if (L.length) { const r = el('div', 'opens', '', n); for (const q of L) { const b = el('button', '', '', r), g = el('img', '', '', b); g.src = art[q] || ''; g.alt = ''; b.setAttribute('aria-label', def(q).name); see(b, q); } if (pw) { const b = el('button', 'pw', POWERS[pw].name, r); see(b, k); } }
+      const L = opens(k).filter(q => home[q]); if (L.length) { const r = el('div', 'opens', '', n); for (const q of L) { const b = el('button', '', '', r), g = el('img', '', '', b); g.src = art[q] || ''; g.alt = ''; b.setAttribute('aria-label', def(q).name); see(b, q); } }
     }
     paint(); tell(pin); lines();
   }
@@ -44,7 +44,6 @@
     for (const q in AT) $('tn-' + q).classList.toggle('path', path.has(q)); for (const p of [...document.querySelectorAll('#tr-lines path')]) { const on = path.has(p.dataset.a) && path.has(p.dataset.b); p.classList.toggle('on', on); if (on) p.parentNode.append(p); } document.querySelectorAll('#tr-map button').forEach(b => b.classList.toggle('on', !!k && b.dataset.k === k)); o.textContent = '';
     if (!k) { el('p', '', 'Point at anything to see what it does and what it needs. Click to keep it there.', o); return; }
     const d = def(k), h = el('h3', '', d.name, o), w = d.w1 ? W[d.w1] : d.w && W[d.w]; el('span', '', [d.cost ? money(d.cost) : '', d.power ? `${d.power > 0 ? '+' : ''}${d.power} power` : '', w ? `fires ${w.range} cells` : ''].filter(Boolean).join(', '), h); el('p', '', d.tip, o);
-    if (PLANTS[k]) { const pw = POWERS[PLANTS[k].support]; el('p', '', `${pw.name}: ${pw.tip}`, o); }
     const f = AT[k] ? B[k].design ? ['factory', 'radar'] : from(k) : d.req.filter(r => r !== 'hq' && !d.req.some(s => s !== r && above[s].has(r) && !(r === MADE[d.q]))), made = !AT[k] && MADE[d.q];
     const facts = el('p', 'facts', '', o); if (f.length) facts.append(el('span', '', `Needs: ${all(f)}`)); if (B[k] && B[k].design) facts.append(el('span', '', `Design: from a research centre, ${money(DESIGN[0].cost)}, then ${money(DESIGN[1].cost)} for a second and ${money(DESIGN[2].cost)} for a third`));
     if (made) facts.append(el('span', '', `Made at: ${B[d.from || made].name}`)); const L = AT[k] ? opens(k) : []; if (L.length) facts.append(el('span', '', `Opens: ${all(L)}`));

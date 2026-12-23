@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, PLANTS, DESIGN, POWERS, LAY, LINE, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, PLANTS, DESIGN, MISSILE, LAY, LINE, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const PLAIN = { dmg: 1, arm: 1, quick: 1, raze: 1, heal: 0 }; // what units and defences carry before any research (study.js)
@@ -43,7 +43,6 @@
       // hover units also cross water, but keep clear of bridges, which are walled off by their railings
       this.blockH = new Uint8Array(NN); for (let i = 0; i < NN; i++) this.blockH[i] = this.map.type[i] === T.GROUND || this.map.type[i] === T.HOUSE || (this.map.type[i] === T.WATER && !this.byBridge(i % N + 0.5, (i / N | 0) + 0.5)) ? 0 : 1;
       this.obs = new Map(); // what engineers have laid, by cell: { i, k, p, hp, seen }. seen: one bit for each player who knows of it
-      this.jobs = []; // things due at a later tick: shells of a barrage
       this.oreCells = []; for (let i = 0; i < NN; i++) if (this.ore[i]) this.oreCells.push(i);
       this.oreMax = Uint16Array.from(this.ore);
       this.ver = 1; this.fields = new Map(); this.regVer = 0; this.region = new Int32Array(NN); this.regionH = new Int32Array(NN);
@@ -54,12 +53,12 @@
         return {
           mates, start: seats[i], // mates: one bit for each player on this side, this one included
           id: i, name: p.name, color: p.color, ai: p.ai || null, alive: true,
-          tech: {}, fields: [], stole: {}, plans: [], kit: PLAIN, make: 1, cheap: 0, ore: 1, raise: 1, oil: 1, grid: 1, over: 0, designs: [], drawn: 0, plants: [], hull: 1, slow: 1, vets: {}, dark: 0, peek: [], pw: {}, mill: false, spd: 1,
+          tech: {}, fields: [], stole: {}, plans: [], kit: PLAIN, make: 1, cheap: 0, ore: 1, raise: 1, oil: 1, grid: 1, over: 1, designs: [], drawn: 0, plants: [], hull: 1, slow: 1, vets: {}, dark: 0, peek: [], mill: false, spd: 1,
           credits: o.credits, supply: 0, drain: 0, low: false, radar: false,
           rate: d ? d.rate : 1, income: d ? d.income : 1,
           q: { bld: null, def: null, inf: [], veh: [], air: [] },
           expl: new Uint8Array(NN), vis: new Uint8Array(NN),
-          sup: 0, crew: 0, stat: { built: 0, lost: 0, killed: 0, razed: 0, mined: 0, spent: 0 }, brain: null,
+          crew: 0, stat: { built: 0, lost: 0, killed: 0, razed: 0, mined: 0, spent: 0 }, brain: null,
         };
       });
       this.players.forEach((p, i) => {
@@ -103,14 +102,13 @@
       for (const u of this.units) { u.px = u.x; u.py = u.y; u.pa = u.a; u.pt = u.ta; }
       for (const b of this.blds) b.pt = b.ta;
       for (const s of this.shots) { s.px = s.x; s.py = s.y; }
-      for (const p of this.players) if (p.alive) { this.produce(p); this.charge(p); if (p.brain && this.tick > 10) p.brain.think(); }
+      for (const p of this.players) if (p.alive) { this.produce(p); if (p.brain && this.tick > 10) p.brain.think(); }
       this.hash();
       for (const u of this.units) if (!u.dead) this.unit(u);
       this.separate();
       this.ground();
       for (const b of this.blds) if (!b.dead) this.building(b);
       if (this.held) this.riders();
-      this.later();
       this.fly();
       this.sweep();
       if (this.tick % 5 === 0) { this.watchSpies(); this.sight(); }
@@ -191,7 +189,8 @@
           const u = this.get(P.crew), n = v => Number.isFinite(v) ? v : 0, k = v => Math.min(1, Math.max(-1, n(v)));
           if (u && u.crew) Object.assign(u.crew, { f: k(c.f), s: k(c.s), a: wrap(k(c.a / 10) * 10), r: Math.max(1, n(c.r)), g: n(c.g) & 15 }); break;
         }
-        case 'power': this.support(P, c.k, c.x, c.y); break;
+        case 'missile': { const b = this.get(c.id); if (!this.noMissile(p, b)) b.want++; break; }
+        case 'scrap': { const b = this.get(c.id); if (b && b.type === 'silo' && b.p === p && !b.dead) this.scrap(b); break; }
         case 'jump': this.jump(p, this.get(c.id), c.x, c.y); break;
         case 'super': this.launch(P, c.x, c.y); break;
         case 'resign': for (const e of this.blds.concat(this.units, this.inside())) if (e.p === p) { e.hp = 0; this.kill(e, null); } break;
@@ -371,7 +370,7 @@
     }
 
     drive(u) {
-      const g = u.goal, d = U[u.type], hov = u.hov, top = d.speed * this.players[u.p].spd * u.kit.quick * (u.drag || 1) * (u.rush > this.tick ? 1.5 : 1);
+      const g = u.goal, d = U[u.type], hov = u.hov, top = d.speed * this.players[u.p].spd * u.kit.quick * (u.drag || 1);
       if (!g) { u.sp = 0; return; }
       if (u.fly) {
         const dx = g.x - u.x, dy = g.y - u.y, l = hyp(dx, dy);
@@ -646,7 +645,7 @@
     }
     helm(u) {
       if (CREW[u.type].foot) { this.walk(u, u.crew, CREW[u.type]); return; }
-      const c = u.crew, D = U[u.type], K = CREW[u.type], w = W[u.w], top = D.speed * K.speed * this.players[u.p].spd * u.kit.quick * u.drag * (u.rush > this.tick ? 1.5 : 1), want = c.f > 0 ? c.f * top : c.f * top * K.back;
+      const c = u.crew, D = U[u.type], K = CREW[u.type], w = W[u.w], top = D.speed * K.speed * this.players[u.p].spd * u.kit.quick * u.drag, want = c.f > 0 ? c.f * top : c.f * top * K.back;
       const near = (v, t, m) => Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m;
       c.v = near(c.v, want, (want * c.v < 0 || Math.abs(want) < Math.abs(c.v) ? K.brake : K.pull) * DT);
       const swing = w && !D.turret && !c.f && !c.s; // a gun fixed to the hull: standing still, the whole vehicle turns to where you look
@@ -768,7 +767,7 @@
       const u = {
         id: this.nid++, unit: 1, type, p, x, y, px: x, py: y, a: a || 0, pa: a || 0, ta: a || 0, pt: a || 0, hp, max: hp, armor: d.armor, r: d.r,
         w: d.w || null, fly: d.fly ? 1 : 0, hov: d.hover ? 1 : 0, crush: d.crush ? 1 : 0, cd: 0, tgt: 0, goal: null, wp: null, ord: { t: 'idle' }, sp: 0, stuck: 0,
-        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, drag: 1, land: 0, mend: 0, hold: 0, mag: 0, bed: 0, dug: 0, ammo: d.ammo || 0, rearm: 0, crew: null, in: 0, slot: 0, men: [], bare: 0, alt: 1, low: 0, home: 0, fs: '', v: 0, rush: 0, kit: this.players[p].kit,
+        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, drag: 1, land: 0, mend: 0, hold: 0, mag: 0, bed: 0, dug: 0, ammo: d.ammo || 0, rearm: 0, crew: null, in: 0, slot: 0, men: [], bare: 0, alt: 1, low: 0, home: 0, fs: '', v: 0, kit: this.players[p].kit,
       };
       this.units.push(u); this.ents.set(u.id, u); return u;
     }
@@ -779,7 +778,7 @@
       const d = Object.assign({}, B[type], this.span(type, r4));
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
-        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, mk: 0, refit: 0, field: '', lv: 0, plans: [], job: null, kit: p >= 0 ? this.players[p].kit : PLAIN,
+        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, mk: 0, refit: 0, field: '', lv: 0, plans: [], job: null, arms: 0, want: 0, mis: null, kit: p >= 0 ? this.players[p].kit : PLAIN,
       };
       b.pt = b.ta; if (this.canMark(p, type)) this.mark(b);
       this.blds.push(b); this.ents.set(b.id, b);
@@ -854,6 +853,7 @@
         if (advance(it, B[it.type], this.count(P.id, 'hq'), P.raise)) { it.ready = true; this.emit('ready', { p: P.id, type: it.type }); }
       }
       for (const b of this.centres(P.id)) if (b.job && advance(b.job, this.task(b.job), 1)) this.finish(b);
+      for (const b of this.blds) if (b.want && b.p === P.id && !b.dead) { b.mis = b.mis || { prog: 0, paid: 0 }; if (advance(b.mis, MISSILE, 1, P.over)) { b.mis = null; b.want--; b.arms++; this.emit('superready', { p: P.id, id: b.id }); } }
       for (const [k, home] of [['inf', 'barracks'], ['veh', 'factory'], ['air', 'airpad']]) {
         const q = P.q[k]; if (!q.length) continue; const D = U[q[0].type];
         const from = this.blds.filter(b => b.p === P.id && b.type === (D.from || home) && !b.dead && b.up >= 1);
@@ -879,7 +879,7 @@
     power() {
       for (const P of this.players) {
         this.recall(P); let s = 0, d = 0, radar = false; P.mill = false; P.plants = [];
-        for (const b of this.blds) if (b.p === P.id && !b.dead) { const w = B[b.type].power * (b.type === 'power' ? P.grid : 1); if (b.type === 'mill' && b.up >= 1) P.mill = true; if (PLANTS[b.type] && b.up >= 1 && !P.plants.includes(b.type)) P.plants.push(b.type); if (w > 0) s += Math.round(w * (0.5 + 0.5 * b.hp / b.max)); else d -= w; if (b.type === 'radar' && b.up >= 1) radar = true; }
+        for (const b of this.blds) if (b.p === P.id && !b.dead) { const w = B[b.type].power * (B[b.type].power > 0 ? P.grid : 1); if (b.type === 'mill' && b.up >= 1) P.mill = true; if (PLANTS[b.type] && b.up >= 1 && !P.plants.includes(b.type)) P.plants.push(b.type); if (w > 0) s += Math.round(w * (0.5 + 0.5 * b.hp / b.max)); else d -= w; if (b.type === 'radar' && b.up >= 1) radar = true; }
         P.hull = P.slow = 1; P.spd = 1; for (const k of P.plants) { const q = PLANTS[k]; P.hull *= q.veh || 1; P.slow *= q.slow || 1; P.spd *= q.spd || 1; }
         if (P.dark > this.tick) s = 0; // a spy has been at the power plants
         const was = P.low; P.supply = s; P.drain = d; P.low = d > s; P.radar = radar && !P.low;
@@ -937,27 +937,14 @@
     // Stop a vehicle or defence for a while. It then has a moment's grace, so nothing can be frozen for good.
     freeze(t, sec) { if (t.stun && this.tick < t.stun + 30 || t.armor === 'inf' || t.fly || (!t.unit && !t.wp)) return false; t.stun = this.tick + Math.round(sec * TPS); return true; }
 
-    // ---------- support powers ----------
-    charge(P) { if (P.radar) for (const q of P.plants) { const k = PLANTS[q].support, full = POWERS[k].time * TPS; for (let i = this.extra(P); i >= 0; i--) if ((P.pw[k] || 0) < full && (P.pw[k] = (P.pw[k] || 0) + 1) === full) this.emit('powerready', { p: P.id, k }); } }
-    armed(P, k) { return P.radar && P.plants.some(q => PLANTS[q].support === k) && P.pw[k] >= POWERS[k].time * TPS; } // is P's support power k ready to use?
-    // Can P use it here? It has to be a place you can see now.
-    canSupport(P, k, x, y) { const i = (y | 0) * N + (x | 0); return this.armed(P, k) && x >= 0 && y >= 0 && x < N && y < N && !!P.vis[i]; }
-    support(P, k, x, y) {
-      const d = POWERS[k]; if (!this.canSupport(P, k, x, y)) { this.emit('deny', { p: P.id, why: 'power' }); return; }
-      const s = this.map.starts[P.start], l = hyp(s.x - x, s.y - y) || 1;
-      if (k === 'rush') {
-        for (const e of this.units) if (this.ally(P.id, e.p) && !e.dead && hyp(e.x - x, e.y - y) < d.r) e.rush = this.tick + d.last * TPS;
-      } else if (k === 'barrage') {
-        const sx = Math.min(N - 1, Math.max(1, x + (s.x - x) / l * 18)), sy = Math.min(N - 1, Math.max(1, y + (s.y - y) / l * 18));
-        for (let i = 0; i < d.shells; i++) { const a = this.rnd() * 6.283, r = Math.sqrt(this.rnd()) * d.r; this.jobs.push({ at: this.tick + 20 + i * 4, p: P.id, sx, sy, x: x + G.num.cos(a) * r, y: y + G.num.sin(a) * r }); }
-      } else for (const e of this.units.concat(this.blds)) if (this.foe(P.id, e.p) && !e.dead && this.gap({ x, y }, e) < d.r) this.freeze(e, d.stun);
-      P.pw[k] = 0; this.emit('power', { p: P.id, k, x, y, r: d.r || 2 });
-    }
-    later() {
-      if (!this.jobs.length) return; const w = W.barrage;
-      for (const j of this.jobs) if (this.tick >= j.at) this.shots.push({ k: 'barrage', p: j.p, by: 0, x: j.sx, y: j.sy, px: j.sx, py: j.sy, sx: j.sx, sy: j.sy, id: 0, tx: j.x, ty: j.y, dmg: w.dmg * this.players[j.p].kit.dmg, w, l: 18, born: this.tick, air: 0, tair: 0 });
-      this.jobs = this.jobs.filter(j => this.tick < j.at);
-    }
+    // ---------- missiles ----------
+    // A silo keeps its own: b.arms stand ready, b.want are on order and b.mis is the one being built
+    arsenal(p) { let n = 0; for (const b of this.blds) if (b.p === p && b.type === 'silo' && !b.dead) n += b.arms + b.want; return n; }
+    // Why player p can't order a missile in silo b, or '': none (no silo of theirs), full (one for each war factory)
+    noMissile(p, b) { return !b || b.dead || b.type !== 'silo' || b.p !== p || b.up < 1 ? 'none' : this.arsenal(p) >= this.count(p, 'factory') ? 'full' : ''; }
+    // Take the last one off the order. The money comes back
+    scrap(b) { if (!b.want || --b.want || !b.mis) return; this.players[b.p].credits += b.mis.paid; b.mis = null; }
+
     // Medics and repair trucks mend whoever stands near. Two of them don't mend the same unit faster.
     mend(u, h) {
       const R = h.r | 0;
@@ -1007,7 +994,7 @@
         t.hit = this.tick; t.foe = by && by.x !== undefined ? by.in || by.id : 0;
         const br = this.players[tp].brain; if (br && by && by.x !== undefined) br.alarm(t, by);
       }
-      if (!t.unit && t.type === 'power' && this.tick % 10 === 0) this.power();
+      if (!t.unit && B[t.type].power > 0 && this.tick % 10 === 0) this.power();
       if (t.hp <= 0) this.kill(t, by);
     }
     kill(t, by) {
@@ -1024,9 +1011,10 @@
       if (t.unit) { this.emit('die', { type: t.type, p: t.p, x: t.x, y: t.y, a: t.a, fly: t.fly, flat: t.flat, in: t.in }); if (t.men.length) this.spill(t, by); }
       else { this.emit('bdie', { type: t.type, p: t.p, x: t.x, y: t.y, w: t.w, h: t.h }); if (t.type === 'strip') for (const u of this.units) if (u.home === t.id && u.low && !u.dead) { u.hp = 0; this.kill(u, by); } this.raze(t, by); if (B[t.type].blast && t.up >= 1 && by) this.burst(t, by); }
     }
-    burst(b, by) { // an arc plant goes up and takes whatever stands near it along, whoever it belongs to. Not when it is sold or its owner gives in
-      const { r, dmg } = B[b.type].blast; this.emit('burst', { p: b.p, x: b.x, y: b.y, r }); this.churn(b.x, b.y, 3);
+    burst(b, by) { // an arc or nuclear plant goes up and takes whatever stands near it along, whoever it belongs to. Not when it is sold or its owner gives in
+      const { r, dmg } = B[b.type].blast; this.churn(b.x, b.y, r * 0.55);
       for (const e of this.units.concat(this.blds)) { if (e.dead || this.up(e)) continue; const d = this.gap(b, e); if (d < r) this.hurt(e, dmg * (1 - 0.75 * d / r), 'none', by); }
+      this.emit('burst', { p: b.p, type: b.type, x: b.x, y: b.y, r }); // after what it destroyed, so that it is the last thing the page says
     }
     raze(b, by) { // take a building off the map
       this.quit(b); this.forget(b, by); b.dead = 1;
@@ -1034,9 +1022,7 @@
       this.reserve(); this.ver++; this.power(); if (b.men.length) this.spill(b, by);
     }
     launch(P, x, y) {
-      if (P.sup < SUPER_TIME * TPS || !this.has(P.id, 'silo')) return;
-      P.sup = 0;
-      const b = this.blds.find(q => q.p === P.id && q.type === 'silo' && !q.dead);
+      const b = this.blds.find(q => q.p === P.id && q.arms && !q.dead); if (!b || !(x >= 0 && y >= 0 && x < N && y < N)) return; b.arms--;
       this.shots.push({ k: 'nuke', p: P.id, x: b.x, y: b.y, px: b.x, py: b.y, sx: b.x, sy: b.y, tx: x, ty: y, born: this.tick, at: this.tick + 7 * TPS });
       this.emit('launch', { p: P.id, x: b.x, y: b.y, tx: x, ty: y });
     }
@@ -1065,7 +1051,7 @@
     unit(u) {
       const D = U[u.type], o = u.ord;
       if (u.stun > this.tick || u.land > this.tick) { u.sp = 0; if (u.crew) u.crew.v = u.crew.w = 0; return; }
-      if (u.cd > 0) u.cd -= u.rush > this.tick && this.tick % 4 === 0 && u.cd > 1 ? 2 : 1;
+      if (u.cd > 0) u.cd--;
       if (u.rank > 1 && u.hp < u.max && this.tick % 10 === 0) u.hp = Math.min(u.max, u.hp + u.max * 0.006 * PACE.mend);
       if (D.q === 'veh' && u.hp < u.max && u.kit.heal && (this.tick + u.id) % 20 === 0 && this.tick - u.hit > 200) u.hp = Math.min(u.max, u.hp + u.max * 0.01 * u.kit.heal);
       if (u.out) { u.goal = u.goal || { x: u.out.x, y: u.out.y, k: 0 }; this.drive(u); return; }
@@ -1220,7 +1206,6 @@
       }
       if (b.type === 'depot' && b.p >= 0 && (this.tick + b.id) % 10 === 0) this.mendAll(b);
       if (b.type === 'derrick' && b.p >= 0 && this.tick % 40 === 0) { const n = 20 * PACE.oil * this.players[b.p].oil; this.players[b.p].credits += n; this.players[b.p].stat.mined += n; }
-      if (b.type === 'silo') { const P = this.players[b.p]; for (let i = this.extra(P); i >= 0; i--) if (!P.low && P.sup < SUPER_TIME * TPS) { P.sup++; if (P.sup === SUPER_TIME * TPS) this.emit('superready', { p: b.p }); } }
       if (b.refit && --b.refit === 0) { this.mark(b); this.emit('refit', { p: b.p, type: b.type, x: b.x, y: b.y, id: b.id }); }
       if (!b.wp || b.p < 0 || b.stun > this.tick) return;
       const w = this.arm(b); if (b.cd > 0) b.cd--;
@@ -1272,7 +1257,7 @@
     sum() {
       let h = this.tick; const mix = v => { h = (Math.imul(h ^ (v | 0), 16777619) + 12345) | 0; };
       for (const u of this.units.concat(this.inside())) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); mix(u.in); mix(u.kit.dmg * 1000 + u.kit.arm * 100 + u.kit.quick * 10); }
-      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.mk); mix(b.lv * 128 + (b.field ? b.field.charCodeAt(0) : 0)); mix(b.kit.dmg * 1000); if (b.job) mix(b.job.prog * 1e6); } for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
+      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.mk); mix(b.lv * 128 + (b.field ? b.field.charCodeAt(0) : 0)); mix(b.kit.dmg * 1000); if (b.job) mix(b.job.prog * 1e6); mix(b.arms * 16 + b.want); if (b.mis) mix(b.mis.prog * 1e6); } for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
       return h;
     }
   }

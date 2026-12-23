@@ -18,8 +18,8 @@
     // k: plan (what: the plant whose design it is), vets (inf, veh or air), tech (what: a field of research, for its next level), cash, dark, peek or silo
     loot(p, b) {
       if (!b || b.unit || b.dead || b.up < 1 || b.p < 0 || !this.foe(p, b.p)) return null; const P = this.players[p], Q = this.players[b.p], cash = n => { const v = Math.min(n, Math.floor(Q.credits / 2)); return v > 0 ? { k: 'cash', what: v } : null; };
-      if (b.type === 'power') return { k: 'dark', what: SPY.dark }; if (b.type === 'radar') return { k: 'peek', what: SPY.peek }; if (b.type === 'refinery') return cash(SPY.cash);
-      if (b.type === 'silo') return Q.sup > 0 ? { k: 'silo', what: 0 } : null;
+      if (B[b.type].power > 0) return { k: 'dark', what: SPY.dark }; if (b.type === 'radar') return { k: 'peek', what: SPY.peek }; if (b.type === 'refinery') return cash(SPY.cash);
+      if (b.type === 'silo') return b.arms || b.mis ? { k: 'silo', what: b.arms ? 1 : 0 } : null;
       if (b.type === 'armoury') { const by = x => (Q.tech[x] || 0) - (P.tech[x] || 0), t = Object.keys(X).reduce((a, x) => by(x) > (a ? by(a) : 0) ? x : a, ''); return t ? { k: 'tech', what: t } : cash(SPY.cash / 2); }
       if (B[b.type].design) return P.designs.includes(b.type) ? cash(SPY.cash / 2) : { k: 'plan', what: b.type };
       const v = SPY.vets[b.type]; return v === undefined ? null : v && !P.vets[v] ? { k: 'vets', what: v } : cash(SPY.cash / 2);
@@ -34,7 +34,7 @@
         case 'cash': Q.credits -= l.what; P.credits += l.what; break;
         case 'dark': Q.dark = this.tick - this.tick % 5 + l.what * TPS; this.power(); break;
         case 'peek': P.peek[b.p] = this.tick + l.what * TPS; break;
-        case 'silo': Q.sup = 0; break;
+        case 'silo': if (b.arms) b.arms--; else { b.mis = null; b.want = 0; } break; // a finished missile, or else the one in the works
       }
       b.seen |= P.mates; this.emit('spied', { p: u.p, old: b.p, type: b.type, x: b.x, y: b.y, k: l.k, what: l.what });
     },

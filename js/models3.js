@@ -94,5 +94,15 @@
       b.box(0, 0.05, 1.1, 0.8, 0.45, 0.5, C.conc).box(0, 0.5, 1.1, 0.86, 0.07, 0.56, C.team, T1).box(0, 0.22, 1.36, 0.55, 0.14, 0.02, C.glass, { g: 0.6, b: 0 }).each([-1.15, 1.15], (p, x) => p.box(x, 0.05, 0, 0.3, 0.42, 0.7, C.drab2).each([-0.2, 0, 0.2], (q, z) => q.box(x * 1.14, 0.15, z, 0.02, 0.22, 0.1, C.black, { b: 0 }))).each([-0.35, 0.35], (p, x) => p.box(x, 0.12, 1.37, 0.12, 0.12, 0.015, C.brass, { b: 0 }));
       return def([{ g: b.done() }], 2.2);
     },
+    atom: () => { // a round reactor hall, a big cooling tower and a turbine house between them
+      const b = slab(3, 3), V = (r, y) => new THREE.Vector2(r, y), GLOW = 0xb6ff8a;
+      b.cyl(-0.62, 0.05, -0.5, 0.74, 0.74, 0.62, C.conc, { s: 24 }).add(new THREE.LatheGeometry([V(0.74, 0), V(0.71, 0.22), V(0.6, 0.44), V(0.4, 0.61), V(0.18, 0.7), V(0, 0.72)], 24), -0.62, 0.67, -0.5, C.white).ring(-0.62, 0.68, -0.5, 0.75, 0.05, C.team, { t: 1, s: 28 }).cyl(-0.62, 1.37, -0.5, 0.12, 0.1, 0.12, C.steel, { s: 10 });
+      for (let i = 0; i < 8; i++) { const a = i * 0.785; b.box(-0.62 + Math.cos(a) * 0.75, 0.05, -0.5 + Math.sin(a) * 0.75, 0.1, 0.6, 0.1, C.conc2, { ry: -a, b: 0 }); }
+      const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(V(0.58 - 0.24 * Math.sin(t * 2.2), t * 1.95)); } pts.push(V(0.33, 1.9));
+      b.add(new THREE.LatheGeometry(pts, 22), 0.8, 0.05, -0.62, C.conc).add(new THREE.LatheGeometry([V(0.33, 1.9), V(0.32, 1.2), V(0, 1.2)], 22), 0.8, 0.05, -0.62, C.black).add(new THREE.LatheGeometry([V(0.36, 1.5), V(0.37, 1.51), V(0.37, 1.66), V(0.365, 1.67)], 22), 0.8, 0.05, -0.62, C.team, { t: 1 }); // dark inside, like the small ones
+      b.box(0.2, 0.05, 0.82, 1.9, 0.5, 0.72, C.conc).box(0.2, 0.55, 0.82, 1.98, 0.08, 0.8, C.team, T1).box(0.2, 0.24, 1.185, 1.5, 0.12, 0.02, GLOW, { g: 0.8, b: 0 }).each([-0.45, 0, 0.45, 0.9], (p, x) => p.cyl(x, 0.63, 0.82, 0.11, 0.11, 0.14, C.steel, { s: 10 }));
+      b.cyl(-0.62, 0.3, 0.2, 0.09, 0.09, 0.4, C.rust, { ax: 'z', s: 8 }).cyl(0.8, 0.2, 0.12, 0.09, 0.09, 0.7, C.steel, { ax: 'z', s: 8 }).box(-1.12, 0.05, 0.85, 0.5, 0.34, 0.6, C.drab2).box(-1.12, 0.39, 0.85, 0.56, 0.05, 0.66, C.dark).cyl(-1.2, 0.05, 0.35, 0.035, 0.025, 1.5, C.red, { s: 6 });
+      return def([{ g: b.done() }], 2.1, { smoke: [[0.8, 2.1, -0.62], [0.7, 2.0, -0.55]] });
+    },
   });
 })(globalThis.G = globalThis.G || {});
