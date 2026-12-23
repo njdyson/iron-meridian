@@ -38,9 +38,12 @@
     order: (d, t) => { tone(d, t, 0.045, 1250, 1240, 0.1, 'square'); tone(d, t + 0.055, 0.05, 1560, 1550, 0.1, 'square'); },
     sell: (d, t) => { for (let i = 0; i < 4; i++) tone(d, t + i * 0.05, 0.08, 1500 + i * 260, 1500 + i * 260, 0.1, 'triangle'); hiss(d, t, 0.4, 700, 200, 0.35); },
     load: (d, t) => { hiss(d, t, 0.05, 1800, 500, 0.5); tone(d, t, 0.06, 210, 120, 0.4, 'square'); hiss(d, t + 0.09, 0.07, 1100, 300, 0.6); tone(d, t + 0.09, 0.09, 130, 70, 0.6, 'square'); },
+    crash: (d, t) => { hiss(d, t, 0.18, 2600, 200, 0.8); tone(d, t, 0.2, 130, 40, 0.9); tone(d, t, 0.25, 410, 190, 0.18, 'square'); hiss(d, t + 0.08, 0.25, 4200, 1500, 0.25, 'bandpass', 2); },
+    thud: (d, t) => { tone(d, t, 0.14, 95, 40, 0.9); hiss(d, t, 0.08, 600, 120, 0.5); },
+    skid: (d, t) => { hiss(d, t, 0.24, 1500, 900, 0.4, 'bandpass', 2.5); },
     launch: (d, t) => { hiss(d, t, 3, 200, 1300, 1); tone(d, t, 3, 45, 90, 0.8, 'sawtooth'); },
   };
-  const GAP = { rifle: 45, mg: 50, flak: 55, bunker: 50, hit: 50, die: 80, flame: 140 };
+  const GAP = { rifle: 45, mg: 50, flak: 55, bunker: 50, hit: 50, die: 80, flame: 140, skid: 150, crash: 200 };
   function play(k, v = 1, pan = 0) {
     if (!ac || ac.state !== 'running' || !S[k] || v < 0.03 || set.sound <= 0) return; const n = performance.now(); if (n - (last[k] || 0) < (GAP[k] || 30)) return; last[k] = n; S[k](chain(v, pan), ac.currentTime + 0.005);
   }
