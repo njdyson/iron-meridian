@@ -218,6 +218,20 @@
       if (best && s.canSupport(P, best.x, best.y)) this.cmd({ t: 'power', x: best.x, y: best.y });
     }
 
+    // Soldiers with nothing to do climb the watchtowers and move into houses on the way to the base.
+    garrison() {
+      const { s, P } = this, spare = s.units.filter(u => u.p === P.id && u.armor === 'inf' && u.w && !u.dead && u.ord.t === 'idle' && !this.wave.has(u.id)); if (spare.length < 4 || s.tick - (this.al ? this.al.at : -999) < 200) return;
+      const h = this.home, f = this.front, l = hyp(f.x - h.x, f.y - h.y) || 1, going = e => e.men.length + s.units.reduce((n, u) => n + (u.ord.t === 'load' && u.ord.id === e.id ? 1 : 0), 0); let best = null, bs = 1e9, held = 0;
+      for (const b of s.blds) {
+        const own = s.known(P.id, b), n = going(b); if (b.type === 'house' && n && own !== -1 && own === P.id) held++;
+        if (b.type === 'tower' && b.p === P.id && b.up >= 1 && n < B.tower.seats) { const v = hyp(b.x - h.x, b.y - h.y) - 100; if (v < bs) { bs = v; best = b; } }
+        if (b.type !== 'house' || this.d.tier < 2 || n >= 3 || (own >= 0 && own !== P.id) || !(b.seen >> P.id & 1)) continue;
+        const out = ((b.x - h.x) * (f.x - h.x) + (b.y - h.y) * (f.y - h.y)) / l, d = hyp(b.x - h.x, b.y - h.y); if (out < 8 || d > 50) continue; const v = d - n * 30; if (v < bs) { bs = v; best = b; }
+      }
+      if (!best || (best.type === 'house' && !best.men.length && held > 1)) return; const v = u => hyp(u.x - best.x, u.y - best.y) - (best.type === 'tower' ? G.data.W[u.w].range * 6 : 0); const u = spare.reduce((a, q) => v(q) < v(a) ? q : a);
+      this.cmd({ t: 'load', ids: [u.id], id: best.id });
+    }
+
     chores() {
       const { s, P } = this;
       for (const b of s.blds) if (b.p === P.id && !b.fix && b.hp < b.max * 0.75 && P.credits > 400) this.cmd({ t: 'repair', id: b.id });
@@ -230,6 +244,7 @@
         }
         if (u.type === 'mcv' && u.ord.t === 'idle') { if (!s.deploy(u)) this.cmd({ t: 'move', ids: [u.id], x: u.x + (s.rnd() - 0.5) * 12, y: u.y + (s.rnd() - 0.5) * 12 }); }
       }
+      this.garrison();
       if (P.sup >= SUPER_TIME * TPS) {
         let best = null, bs = 0;
         for (const b of s.blds) if (this.foe(b)) { let v = 0; for (const c of s.blds) if (c.p === b.p && hyp(c.x - b.x, c.y - b.y) < 5) v += B[c.type].cost + 100; if (v > bs) { bs = v; best = b; } }
