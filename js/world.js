@@ -69,35 +69,36 @@
         #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
         vMask=aMask; vLp=position; vLn=normal; vTeam=vec3(1.0); vFx=vec2(0.0); vec4 wp=vec4(transformed,1.0);
         #ifdef USE_INSTANCING
-        vTeam=iTeam; vFx=iFx; wp=instanceMatrix*wp;
+        vTeam=iTeam; vFx=iFx; if(vFx.y<0.0){ if(aMask.x<-0.5){ float tone=fract(-vFx.y*0.618); vColor.rgb*=mix(vec3(1.1),vec3(0.36,0.27,0.23),tone*tone); } vFx.y=0.0; } wp=instanceMatrix*wp;
         ${o.sway ? `float sw=sin(uTime*1.3+wp.x*0.7+wp.z*0.5)*${o.sway.toFixed(3)}*position.y; transformed.x+=sw; transformed.z+=sw*0.6;` : ''}
         #endif
         vWp=(modelMatrix*wp).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; uniform float uGrit, uPlain; ${FOG}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 paint=mix(vec3(dot(vTeam,vec3(0.3,0.59,0.11))),vTeam,0.84)*0.92; diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*paint, vMask.x);
+        vec3 paint=mix(vec3(dot(vTeam,vec3(0.3,0.59,0.11))),vTeam,0.84)*0.92; diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*paint, max(vMask.x,0.0)); float cloth=step(-0.5,vMask.x); // skin is marked -1 and stays clean
         float ga=texture2D(uDet, vec2(vLp.x+vLp.y*0.7, vLp.z-vLp.y*0.6)*0.45).a, gr=ga*0.5+0.25; vec4 ch=vec4(0.5); if(uPlain<0.5) gr=ga*0.5+texture2D(uDet, vec2(vLp.x-vLp.y, vLp.z+vLp.y)*0.9).r*0.5;
-        diffuseColor.rgb*=mix(0.7,1.2,gr)*mix(0.62,1.0,smoothstep(-0.15,0.4,vWp.y));
+        diffuseColor.rgb*=mix(1.0,mix(0.7,1.2,gr),cloth)*mix(0.62,1.0,smoothstep(-0.15,0.4,vWp.y));
         float wall=1.0-smoothstep(0.35,0.75,abs(vLn.y));
         vec2 pc=vLp.xz/0.37+0.5, pd=abs(fract(pc)-0.5), pw=fwidth(pc)*0.8+0.02; // plate seams on painted roofs
         float seam=max(smoothstep(pw.x+0.015,0.015,pd.x),smoothstep(pw.y+0.015,0.015,pd.y));
-        diffuseColor.rgb*=1.0-seam*0.3*vMask.x*step(0.6,vLn.y)*(1.0-smoothstep(0.1,0.5,pw.x));
+        diffuseColor.rgb*=1.0-seam*0.3*max(vMask.x,0.0)*step(0.6,vLn.y)*(1.0-smoothstep(0.1,0.5,pw.x));
         if(uPlain<0.5){ // the finest wear, left out when it would be too small to see
         // wear: rain streaks down walls, paint chipped to primer, mud thrown up from the ground
         float al=vLp.x*vLn.z-vLp.z*vLn.x;
         vec4 dt=texture2D(uDet, vec2(al*0.8+vLp.x*0.15, vLp.y*0.12+al*0.06)); ch=texture2D(uDet, vLp.xz*1.35+vLp.y*vec2(0.9,-0.7));
-        diffuseColor.rgb*=1.0-wall*smoothstep(0.3,0.8,dt.b)*0.34*(1.0-vMask.y);
-        float chip=smoothstep(0.6,0.68,ch.r*0.62+gr*0.45)*(1.0-vMask.y); diffuseColor.rgb=mix(diffuseColor.rgb, mix(vec3(0.1,0.085,0.07),vec3(0.2,0.19,0.18),ch.b), chip*mix(0.22,0.75,vMask.x));
-        } else diffuseColor.rgb*=(1.0-wall*0.1*(1.0-vMask.y))*(1.0-0.07*vMask.x*(1.0-wall)); // on average the same
+        diffuseColor.rgb*=1.0-wall*smoothstep(0.3,0.8,dt.b)*0.34*(1.0-vMask.y)*cloth;
+        float chip=smoothstep(0.6,0.68,ch.r*0.62+gr*0.45)*(1.0-vMask.y)*cloth; diffuseColor.rgb=mix(diffuseColor.rgb, mix(vec3(0.1,0.085,0.07),vec3(0.2,0.19,0.18),ch.b), chip*mix(0.22,0.75,max(vMask.x,0.0)));
+        } else diffuseColor.rgb*=(1.0-wall*0.1*(1.0-vMask.y))*(1.0-0.07*max(vMask.x,0.0)*(1.0-wall)); // on average the same
         diffuseColor.rgb=mix(diffuseColor.rgb, uMud*(0.45+0.6*ch.g), smoothstep(0.34,0.0,vMask.z+(gr-0.5)*0.4)*0.5*(1.0-vMask.y)*step(0.0,vLn.y+0.5));
         float ember=0.0; if(vFx.y>0.01){ float burn=smoothstep(0.0,0.05,0.2+vFx.y*0.42-ga*0.86-ch.b*0.14); // battle damage: charred holes that spread, with a glowing rim
         diffuseColor.rgb*=(1.0-vFx.y*0.35)*(1.0-burn*0.8)*mix(1.0,0.5,smoothstep(0.9,1.0,vFx.y)); ember=burn*(1.0-burn)*3.0*step(vFx.y,0.9)*step(0.12,vFx.y); }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if(uGrit>0.0){ // dents and grain, only worked out when the camera is close
           vec3 an=abs(vLn); vec2 q=an.y>max(an.x,an.z)?vLp.xz:an.x>an.z?vLp.zy:vLp.xy; vec4 m1=texture2D(uDet,q*3.6);
-          float bh=m1.g*0.0021*uGrit*(1.0-vMask.y); vec3 sx=dFdx(vViewPosition), sy=dFdy(vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float de=dot(sx,r1);
-          vec3 bn=abs(de)*normal+sign(de)*clamp(dFdx(bh),-0.004,0.004)*r1+sign(de)*clamp(dFdy(bh),-0.004,0.004)*r2; if(dot(bn,normal)>0.75*length(bn)&&abs(de)>1e-9) normal=normalize(bn); // left alone at the very edge of a shape, where the slope makes no sense diffuseColor.rgb*=1.0+(m1.r-0.5)*0.4*uGrit*(1.0-vMask.y);
+          float bh=m1.g*0.0021*uGrit*(1.0-vMask.y)*step(-0.5,vMask.x); vec3 sx=dFdx(vViewPosition), sy=dFdy(vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float de=dot(sx,r1);
+          vec3 bn=abs(de)*normal+sign(de)*clamp(dFdx(bh),-0.004,0.004)*r1+sign(de)*clamp(dFdy(bh),-0.004,0.004)*r2; if(dot(bn,normal)>0.75*length(bn)&&abs(de)>1e-9) normal=normalize(bn); // left alone at the very edge of a shape, where the slope makes no sense
+          diffuseColor.rgb*=1.0+(m1.r-0.5)*0.4*uGrit*(1.0-vMask.y)*step(-0.5,vMask.x);
         }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance+=diffuseColor.rgb*vMask.y*1.5*(1.0-vFx.y)+vec3(1.0,0.75,0.5)*vFx.x+vec3(0.9,0.22,0.03)*ember*0.7;`)
@@ -144,7 +145,7 @@
       const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, this.h[Math.round(p.getZ(i) * S) * HN + Math.round(p.getX(i) * S)]);
       g.computeVertexNormals();
       const m = this.map, K = 3, n = N * K, d = new Uint8Array(n * n * 4), wh = new Uint8Array(n * n), nz = G.map.valueNoise(m.seed + 31);
-      const near = (x, y) => { let q = 0; for (const s of m.starts) q = Math.max(q, smooth(9, 3, Math.sqrt((x - s.x) ** 2 + (y - s.y) ** 2)) * 0.75); for (const s of m.derricks) q = Math.max(q, smooth(3.4, 1, Math.sqrt((x - s.x - 1) ** 2 + (y - s.y - 1) ** 2))); for (const s of m.decor) q = Math.max(q, smooth(3, 1, Math.sqrt((x - s.x) ** 2 + (y - s.y) ** 2)) * 0.8); return q; };
+      const near = (x, y) => { let q = 0; for (const s of m.starts) q = Math.max(q, smooth(9, 3, Math.sqrt((x - s.x) ** 2 + (y - s.y) ** 2)) * 0.75); for (const s of m.derricks) q = Math.max(q, smooth(3.4, 1, Math.sqrt((x - s.x - 1) ** 2 + (y - s.y - 1) ** 2))); for (const s of m.decor) q = Math.max(q, smooth(2, 0, Math.sqrt(Math.max(0, Math.abs(x - s.x) - s.w / 2 + 0.2) ** 2 + Math.max(0, Math.abs(y - s.y) - s.h / 2 + 0.2) ** 2)) * 0.8); return q; };
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
         const wx = (x + 0.5) / K, wy = (y + 0.5) / K, i = (y * n + x), w = m.waterD(wx, wy), c = (wy | 0) * N + (wx | 0);
         const road = smooth(1.5, 0.7, m.roadD(wx, wy));
@@ -217,7 +218,7 @@
       const blur = a => { const t = new Float32Array(n * n), o = new Float32Array(n * n), c = v => Math.min(n - 1, Math.max(0, v)); for (const [s, q, A, B] of [[a, t, 1, n], [t, o, n, 1]]) for (let j = 0; j < n; j++) { let f = 0; for (let i = -R; i <= R; i++) f += s[c(i) * A + j * B]; for (let i = 0; i < n; i++) { q[i * A + j * B] = f / W; f += s[c(i + R + 1) * A + j * B] - s[c(i - R) * A + j * B]; } } return o; };
       const h = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x; h[i] = Math.max(-0.1, this.raw((x + 0.5) / K, (y + 0.5) / K)); wood[i] = m.type[(y / K | 0) * N + (x / K | 0)] === T.TREE ? 1 : 0; }
       const hb = blur(h), wb = blur(blur(wood)); for (let i = 0; i < n * n; i++) sh[i] = Math.min(1, Math.max(0, (hb[i] - h[i]) * 1.5) + wb[i] * 0.5);
-      for (const q of m.decor) for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { const X = Math.round(q.x * K) + x, Y = Math.round(q.y * K) + y; if (X >= 0 && Y >= 0 && X < n && Y < n) sh[Y * n + X] = Math.max(sh[Y * n + X], smooth(6, 2.5, Math.sqrt(x * x + y * y)) * 0.8); }
+      for (const q of m.decor) { const w = q.w * K / 2, l = q.h * K / 2, X = q.x * K, Y = q.y * K; for (let y = Math.floor(Y - l - 3); y <= Y + l + 3; y++) for (let x = Math.floor(X - w - 3); x <= X + w + 3; x++) if (x >= 0 && y >= 0 && x < n && y < n) { const g = Math.sqrt(Math.max(0, Math.abs(x + 0.5 - X) - w + 1) ** 2 + Math.max(0, Math.abs(y + 0.5 - Y) - l + 1) ** 2); sh[y * n + x] = Math.max(sh[y * n + x], smooth(3.2, 0, g) * 0.8); } }
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x; d[i * 4] = 255 * sh[i]; d[i * 4 + 1] = 255 * Math.min(1, wb[i] * 1.5); d[i * 4 + 2] = 255 * Math.min(1, m.roadD((x + 0.5) / K, (y + 0.5) / K) / 2); }
       return d;
     }

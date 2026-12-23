@@ -44,7 +44,7 @@
     silo: [`A missile flattens an area ${6 * 2} cells across, anywhere on the map`, 'It hurts your own side too', 'It lands about seven seconds after launch'],
     depot: [`Can stand up to ${B.depot.reach} cells outside your base`],
     derrick: ['$500 when you capture it', `Then about ${money(20 * PACE.oil * 30)} a minute`, 'Destroyed, it belongs to nobody until an engineer repairs it. No $500 for that one'],
-    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one', 'To knock one down, use Force fire'],
+    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one', `From a cabin that hides ${Math.min(...G.data.HOMES.map(h => h.seats))} to a barn or chapel that hides ${Math.max(...G.data.HOMES.map(h => h.seats))}`, 'To knock one down, use Force fire'],
     bridge: ['Nobody shoots at one unless told to: use Force fire, or hold Ctrl and click it', 'Missiles, and plants that blow up, bring one down too', `One engineer mends it in ${clock(SPAN.time)}, three in ${clock(SPAN.time / 3)}`],
   };
   // The groups of the guide, in order. rule: what everyone in it can do

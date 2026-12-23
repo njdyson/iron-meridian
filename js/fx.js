@@ -14,27 +14,29 @@
     tile(6, () => { x.fillStyle = 'rgba(255,255,255,.42)'; x.fillRect(5, 5, 118, 118); x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 6; x.strokeRect(7, 7, 114, 114); });
     tile(7, () => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 55, 0, 7); x.stroke(); });
     tile(8, () => { for (let i = 0; i < 90; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * 46, v = 200 + r() * 55 | 0; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 6 + r() * 11, 0.34, `${v},${v},${v}`); } });
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = false; t.flipY = false; return t;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; /* read as it is, see Quads */ t.premultiplyAlpha = false; t.flipY = false; return t;
   }
 
   class Quads {
     constructor(scene, cap, flat, tex, order) {
       this.cap = cap; this.n = 0; this.pos = new Float32Array(cap * 4); this.col = new Float32Array(cap * 4); this.mis = new Float32Array(cap * 4);
-      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+      const g = new THREE.InstancedBufferGeometry(); const e = flat ? [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] : [0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos((i + 0.5) * Math.PI / 4) * 0.5412, Math.sin((i + 0.5) * Math.PI / 4) * 0.5412]); // smoke is round, so it is drawn on eight sides: the empty corners of a square cost as much as the middle
+      g.setAttribute('position', new THREE.Float32BufferAttribute(e.flatMap(p => [p[0], p[1], 0]), 3)); g.setIndex(e.slice(2).flatMap((p, i) => [0, i + 1, i + 2]));
       this.at = [['iPos', this.pos], ['iCol', this.col], ['iMis', this.mis]].map(([k, a]) => { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
       const m = new THREE.ShaderMaterial({
         uniforms: Object.assign({ uTex: { value: tex } }, G.shared), depthWrite: false, transparent: !flat, stencilWrite: flat, stencilRef: 1, stencilFunc: flat ? THREE.EqualStencilFunc : THREE.AlwaysStencilFunc, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-        vertexShader: `attribute vec4 iPos,iCol,iMis; varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec2 vP;
+        // Smoke piles up many layers deep, so nearly all the work is done once for each puff, at its corners: fog, haze, and turning its colour into screen colour
+        vertexShader: `attribute vec4 iPos,iCol,iMis; varying vec2 vUv; varying vec4 vC; varying float vAdd; ${G.FOG}
           void main(){ float c=cos(iMis.x), s=sin(iMis.x); vec2 q=vec2(position.x*c-position.y*s, position.x*s+position.y*c)*iPos.w;
-          float k=iMis.y; vUv=(vec2(mod(k,4.0),floor(k/4.0))+position.xy*0.98+0.5)/vec2(4.0,3.0); vC=iCol; vAdd=iMis.z; vP=iPos.xz;
+          float k=iMis.y; vUv=(vec2(mod(k,4.0),floor(k/4.0))+position.xy*0.98+0.5)/vec2(4.0,3.0); vC=iCol; vAdd=1.0-iMis.z; float f=shroud(iPos.xz);
+          #ifdef RIDE
+          vC.a*=clearness(iPos.xz); f=1.0;
+          #endif
+          vec3 li=max(iCol.rgb*f,0.0); vC.rgb=mix(1.055*pow(li,vec3(0.41667))-0.055,li*12.92,vec3(lessThanEqual(li,vec3(0.0031308))));
           ${flat ? 'vec4 mv=viewMatrix*vec4(iPos.x+q.x*(1.0+iMis.w), iPos.y, iPos.z+q.y*(1.0+iMis.w), 1.0); gl_Position=projectionMatrix*mv; gl_Position.z-=0.0025*gl_Position.w;' : 'vec4 mv=viewMatrix*vec4(iPos.xyz,1.0); mv.xy+=q; gl_Position=projectionMatrix*mv;'} }`,
-        fragmentShader: `varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec2 vP; uniform sampler2D uTex; ${G.FOG}
-          void main(){ vec4 t=texture2D(uTex,vUv); float a=t.a*vC.a; if(a<0.004) discard; float f=shroud(vP);
-            #ifdef RIDE
-            a*=clearness(vP); f=1.0; if(a<0.004) discard;
-            #endif
-            vec4 o=vec4(t.rgb*vC.rgb*f,a); o=linearToOutputTexel(o); gl_FragColor=vec4(o.rgb*a, a*(1.0-vAdd)); }`,
+        fragmentShader: `varying vec2 vUv; varying vec4 vC; varying float vAdd; uniform sampler2D uTex;
+          void main(){ vec4 t=texture2D(uTex,vUv); float a=t.a*vC.a; if(a<0.004) discard; gl_FragColor=vec4(t.rgb*vC.rgb*a, a*vAdd); }`,
       });
       this.m = new THREE.Mesh(g, G.hazy(m)); this.m.frustumCulled = false; this.m.renderOrder = order; scene.add(this.m); this.g = g;
     }

@@ -149,9 +149,17 @@
     silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 3500, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Builds huge missiles, one at a time, when you order them: $2,500 each and about three minutes. You can hold one for each war factory you have.' },
     depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], max: 4, reach: 25, tip: 'Repairs any vehicle that stands beside it, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
     derrick: { name: 'Oil derrick', w: 2, h: 2, hp: 900, cost: 1000, time: 0, power: 0, sight: 5, req: [], neutral: 1, tip: 'Send an engineer to capture it for steady income. Once it is yours you can build defences beside it. A destroyed one can be repaired by an engineer, who takes it over.' },
-    house: { name: 'House', w: 2, h: 2, hp: 1000, cost: 300, time: 0, power: 0, sight: 5, seats: 5, ports: 1, high: 1.15, spill: 0.4, req: [], neutral: 1, tip: 'Five soldiers can hide in it and fire from the windows. Nobody sees them until they shoot or an enemy comes close.' },
+    house: { name: 'House', w: 2, h: 2, hp: 1000, cost: 300, time: 0, power: 0, sight: 5, seats: 5, ports: 1, high: 1.15, spill: 0.4, req: [], neutral: 1, tip: 'Soldiers can hide in it and fire from the windows: two in a cabin, eight in a barn or chapel. Nobody sees them until they shoot or an enemy comes close.' },
     bridge: { name: 'Bridge', w: 9, h: 5, hp: 2500, cost: 0, time: 0, power: 0, sight: 0, req: [], neutral: 1, tip: 'Anyone can cross it, and anyone can shoot it down with Force fire. Whoever is on it goes down with it. Engineers can mend it from the bank.' }, // not a building: see Sim.spans
   };
+
+  // The kinds of house in a village, by number: maps store the number, so add new ones at the end. w and h are its size facing down the map, and
+  // seats, hp and high replace those of B.house. The pictures are in village.js.
+  const HOMES = [
+    { name: 'Cottage', w: 2, h: 2, seats: 5, hp: 1000 }, { name: 'House', w: 2, h: 2, seats: 5, hp: 1000 }, { name: 'Tall house', w: 2, h: 2, seats: 5, hp: 1000 },
+    { name: 'Cabin', w: 1, h: 1, seats: 2, hp: 500 }, { name: 'Barn', w: 3, h: 2, seats: 8, hp: 1100 }, { name: 'Chapel', w: 2, h: 3, seats: 8, hp: 1700 },
+    { name: 'Row of shops', w: 3, h: 2, seats: 8, hp: 1500 }, { name: 'Windmill', w: 2, h: 2, seats: 3, hp: 900, high: 1.25 },
+  ].map(d => Object.assign({}, B.house, d));
 
   // What engineers lay on open ground, one to a cell. All of it troubles enemies only: your own side knows the way through.
   // time = seconds of work, slow = what is left of an enemy's speed, wear = health lost for each second an enemy spends in it.
@@ -224,5 +232,5 @@
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, DESIGN, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 22 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, DESIGN, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 23 };
 })(globalThis.G = globalThis.G || {});

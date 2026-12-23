@@ -45,7 +45,7 @@
       w.aimSun(c.x + fx * ahead, c.z + fz * ahead, ahead > 7 ? 17 : 13); w.finer(false); w.cone(o.x, o.z, c.yaw, FAR); w.grass(c.x + fx * 5, c.z + fz * 5, [-9, 9, -9, 9], lv < 2);
       this.crowd = this.busy > 60; this.busy = 0;
     },
-    solid(x, y, z) { if (x < 0 || z < 0 || x >= N || z >= N) return false; if (y < this.world.raw(x, z) + 0.1) return true; const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); return !!b && y < this.models[b.type].top * 0.9; },
+    solid(x, y, z) { if (x < 0 || z < 0 || x >= N || z >= N) return false; if (y < this.world.raw(x, z) + 0.1) return true; const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); return !!b && y < this.kind(b).top * 0.9; },
     // Is something worth drawing from the saddle, and how finely?
     front(x, z, k) { const c = this.ride, dx = x - c.x, dz = z - c.z, d = hyp(dx, dz); return d < FAR + k && (d < 9 + k || dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw) > d * 0.35); },
     crowds(u, x, z) { const c = this.ride, o = this.cam.position; if (c.foot) return u.id === c.id; return u.id !== c.id && !c.fp && hyp(x - o.x, z - o.z) < c.free * 0.8 && hyp(x - c.x, z - c.z) < c.free + 0.6; }, // a friend standing between the camera and the tank is left out of the picture
@@ -57,7 +57,7 @@
         if (u.id === me || u.dead || !this.seen(u) || this.hid(u)) continue; const dx = u.x - o.x, dz = u.y - o.z, t = (dx * v.x + dz * v.z) / (h * h); if (t < 0.5 || t > end) continue; if (Math.abs(dx * v.z - dz * v.x) / h > (this.ride.foot ? u.r + 0.06 : u.r * 1.05 + (this.sim.up(u) ? 0.3 : 0.08))) continue;
         const f = this.floor(u, u.x, u.y) + this.alt(u), y = o.y + v.y * t; if (y > f - 0.12 && y < f + this.models[u.type].top + 0.12) { end = t; e = u; }
       }
-      let t = 0.3; for (; t < end; t += 0.12) { const x = o.x + v.x * t, y = o.y + v.y * t, z = o.z + v.z * t; if (x < 0 || z < 0 || x >= N || z >= N) break; if (hyp(x - this.ride.x, z - this.ride.z) < 0.9) continue; if (y < Math.max(-0.34, this.world.at(x, z))) { e = null; break; } const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); if (b && b.id !== this.ride.at && this.seen(b) && y < this.models[b.type].top) { e = b; break; } }
+      let t = 0.3; for (; t < end; t += 0.12) { const x = o.x + v.x * t, y = o.y + v.y * t, z = o.z + v.z * t; if (x < 0 || z < 0 || x >= N || z >= N) break; if (hyp(x - this.ride.x, z - this.ride.z) < 0.9) continue; if (y < Math.max(-0.34, this.world.at(x, z))) { e = null; break; } const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); if (b && b.id !== this.ride.at && this.seen(b) && y < this.kind(b).top) { e = b; break; } }
       t = Math.min(t, end); return { x: o.x + v.x * t, y: o.y + v.y * t, z: o.z + v.z * t, e };
     },
   });
