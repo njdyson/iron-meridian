@@ -1,7 +1,7 @@
 // Particles, beams and ground marks.
 (function (G) {
   const { N } = G.map;
-  function atlas() { // 4x3 tiles: glow smoke fire ring / scorch track cell spark / worn earth
+  function atlas() { // 4x3 tiles: glow smoke fire ring / scorch track cell spark / worn earth, teardrop
     const s = 128, c = document.createElement('canvas'); c.width = s * 4; c.height = s * 3; const x = c.getContext('2d'), r = G.map.rng(4);
     const blob = (cx, cy, R, a, col) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2); };
     const tile = (i, f) => { x.save(); x.translate(i % 4 * s, (i >> 2) * s); x.beginPath(); x.rect(0, 0, s, s); x.clip(); f(); x.restore(); };
@@ -14,6 +14,10 @@
     tile(6, () => { x.fillStyle = 'rgba(255,255,255,.42)'; x.fillRect(5, 5, 118, 118); x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 6; x.strokeRect(7, 7, 114, 114); });
     tile(7, () => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 55, 0, 7); x.stroke(); });
     tile(8, () => { for (let i = 0; i < 90; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * 46, v = 200 + r() * 55 | 0; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 6 + r() * 11, 0.34, `${v},${v},${v}`); } });
+    tile(9, () => { // firing range: a drop with its point to the right, dark at the edge so it shows on snow and sand
+      const drop = (R, tip) => { const a = Math.acos(R / (tip - 46)); x.beginPath(); x.moveTo(tip, 64); x.lineTo(46 + Math.cos(a) * R, 64 + Math.sin(a) * R); x.arc(46, 64, R, a, 6.2832 - a); x.closePath(); x.fill(); };
+      x.fillStyle = 'rgba(70,70,70,.9)'; drop(36, 122); x.fillStyle = '#fff'; drop(27, 106);
+    });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; /* read as it is, see Quads */ t.premultiplyAlpha = false; t.flipY = false; return t;
   }
 
@@ -44,6 +48,31 @@
     flush() { this.g.instanceCount = this.n; this.m.visible = this.n > 0; for (const a of this.at) { a.clearUpdateRanges && a.clearUpdateRanges(); a.addUpdateRange && a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; } this.n = 0; }
   }
 
+  const LONG = 14, WIDE = 8, FAT = 0.33; // a drop is a grid laid over the ground, this many squares long and wide. FAT: radius of its round end, as a share of the range
+  class Drops { // where a gun can fire: one large teardrop each, with its point at the gun. Where several overlap they are painted once, so a group makes one area
+    constructor(scene, cap) {
+      const row = WIDE + 1, each = (LONG + 1) * row, idx = []; this.cap = cap; this.n = 0; this.each = each;
+      for (let k = 0; k < cap; k++) for (let i = 0; i < LONG; i++) for (let j = 0; j < WIDE; j++) { const a = k * each + i * row + j; idx.push(a, a + 1, a + row, a + 1, a + row + 1, a + row); }
+      const g = this.g = new THREE.BufferGeometry(), at = (k, n) => { const b = new THREE.BufferAttribute(new Float32Array(cap * each * n), n); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; }; g.setIndex(idx); this.pos = at('position', 3); this.q = at('q', 4);
+      const m = this.mat = new THREE.ShaderMaterial({
+        uniforms: Object.assign({ uOne: { value: 1 } }, G.shared), side: THREE.DoubleSide, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+        stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp, // only on open ground, and once
+        vertexShader: `attribute vec4 q; varying vec4 vQ; varying float vF; ${G.FOG} void main(){ vQ=q; vF=shroud(position.xz); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }`,
+        // q: along and across the drop as shares of the range, how near is too near, and the range itself
+        fragmentShader: `varying vec4 vQ; varying float vF; uniform float uOne;
+          void main(){ const float r=${FAT}, h=1.0-r, b=-r/h; float a=sqrt(1.0-b*b); vec2 p=vec2(abs(vQ.y),vQ.x); float k=dot(p,vec2(-b,a)), d=k<0.0?length(p):k>a*h?length(p-vec2(0.0,h))-r:dot(p,vec2(a,b));
+          if(d>0.0) discard; d*=vQ.w; float w=max(0.09,fwidth(d)*1.6), edge=smoothstep(-2.0*w,-w,d)*uOne, near=length(p)<vQ.z?0.35:1.0;
+          float o=mix((0.13+0.15*vQ.x)*near,0.9,edge); gl_FragColor=vec4(mix(vec3(1.0,0.42,0.06),vec3(1.0,0.62,0.2),edge)*o*vF,o); }`,
+      });
+      this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.renderOrder = 3.2; scene.add(this.m);
+    }
+    put(x, z, a, r, min, world) {
+      if (this.n >= this.cap) return; let i = this.n++ * this.each; const c = Math.cos(a), s = Math.sin(a), P = this.pos.array, Q = this.q.array;
+      for (let u = 0; u <= LONG; u++) for (let v = 0; v <= WIDE; v++, i++) { const l = u / LONG * 1.02, t = (v / WIDE * 2 - 1) * (FAT + 0.02), X = x + (c * l - s * t) * r, Z = z + (s * l + c * t) * r; P[i * 3] = X; P[i * 3 + 1] = Math.max(-0.3, world.at(X, Z)) + 0.05; P[i * 3 + 2] = Z; Q[i * 4] = l; Q[i * 4 + 1] = t; Q[i * 4 + 2] = min / r; Q[i * 4 + 3] = r; }
+    }
+    flush() { this.m.visible = this.n > 0; if (!this.n) return; this.g.setDrawRange(0, this.n * LONG * WIDE * 6); this.mat.uniforms.uOne.value = this.n === 1 ? 1 : 0; for (const [a, k] of [[this.pos, 3], [this.q, 4]]) { a.clearUpdateRanges && a.clearUpdateRanges(); a.addUpdateRange && a.addUpdateRange(0, this.n * this.each * k); a.needsUpdate = true; } this.n = 0; }
+  }
+
   class Beams { // glowing line segments, a fixed width in world units
     constructor(scene, cap) {
       this.cap = cap; this.n = 0; const g = this.g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -61,7 +90,7 @@
 
   class FX {
     constructor(scene) {
-      const t = atlas(); this.air = new Quads(scene, 3000, false, t, 5); this.gnd = new Quads(scene, 2600, true, t, 3); this.beams = new Beams(scene, 500);
+      const t = atlas(); this.air = new Quads(scene, 3000, false, t, 5); this.gnd = new Quads(scene, 2600, true, t, 3); this.beams = new Beams(scene, 500); this.drops = new Drops(scene, 40);
       this.p = []; this.marks = []; this.lines = []; this.chunks = []; this.shake = 0; this.world = null;
     }
     clear() { this.p = []; this.marks = []; this.lines = []; this.chunks = []; this.shake = 0; }
@@ -105,7 +134,7 @@
       this.chunks.length = w;
       this.shake *= Math.exp(-dt * 5);
     }
-    flush() { this.air.flush(); this.gnd.flush(); this.beams.flush(); }
+    flush() { this.air.flush(); this.gnd.flush(); this.drops.flush(); this.beams.flush(); }
   }
   G.FX = FX; void N;
 })(globalThis.G = globalThis.G || {});
