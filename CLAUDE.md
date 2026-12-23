@@ -13,6 +13,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/editor.js`, `css/editor.css`: the map editor. `js/library.js`: saved maps in the browser, share links and codes.
 - `js/sim.js`: the whole battle at 20 ticks a second. `js/ai.js`: computer opponent, which gives the same commands as a player.
 - `js/air.js`: runways, jets and the transport helicopter's landings. `js/spy.js`: disguise, being spotted, and what each building gives a spy. Both add methods to `Sim`, so all the rules for `sim.js` apply.
+- `js/study.js`: research and upgraded defences, also part of `Sim`. `js/research.js`: the research tab, which only shows them.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
 - `js/models2.js`: the same for the units and buildings that came with the factions, plus the parachute.
 - `js/models2.js`: models for the later units and buildings, including each side's own.
@@ -73,6 +74,9 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Jets (`jet: 1`) belong to a place on a runway (`u.home`, `u.slot`) and `u.fs` is where they are in the round trip: park, out, roll, air, back, final, in. An attack order stays until the target is dead, with trips home to rearm. They have their own room (`jets` on a building, `room(p, 2)`).
 - A Heron (`lands: 1`) comes down by itself when it has nowhere to go, and soldiers get in and out only on the ground. An `unload` in the air becomes a `drop` order.
 - Spies: never act on or show an enemy spy without asking `sim.hid(p, u)`. The view draws one as a rifleman of the watching player's own. What each building gives is in `SPY` in `data.js`, and `sim.loot(p, b)` says it for one building. A stolen design goes in `players[i].plans`, which `allowed` reads.
+- Research is a choice of strategy, which Nick asked for: five fields in `X`, three levels each, and only `FIELDS` (two) of them in a battle. A research centre (type `armoury`) keeps the field it starts on (`b.field`, `b.job`), and `players[i].fields` holds the choice, so selling a centre doesn't give it back. Ask `sim.cannot(p, k)` before offering a level: it says why not. `learn` turns levels into the player's multipliers (`dmg`, `arm`, `spd`, `make`, `ore`, `raise` and so on): use those, never `tech`, in the rules. A spy steals one level, even of a field its side can't choose.
+- Technology upgrades defences (`MK`): `b.mk` is set, and `sim.arm(b)` is what a building fires. Never read `W[b.wp]` for a building.
+- Computers pick two fields by side (`LEAN` in `ai.js`) and keep to them.
 - Computers buy only a few jets, carriers and spies each (`jets`, `rides`, `spies` in `ai.js`). Without those limits battles between them ran about nine minutes longer.
 
 ## Tests
@@ -82,6 +86,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `node test/units.js`: spies, runways and jets, carriers and Herons, paratroopers, the armoured harvester, and a replay of two computers using them.
 - `node test/duel.js`: the same money on each unit type, everything against everything. Look for units that beat all or lose to all.
 - `node test/sides.js [n] [ai] [seed]`: every pairing of sides on every map, from both corners. Each side should win about half. With n = 8 (144 battles) differences of 5 wins or so are noise. Judge by at least two sets of maps (`node test/sides.js 2` and `node test/sides.js 2 hard 11`): one set of 108 can be 10 wins out. If a side trails, look at its money at five minutes before its weapons.
+- `node test/fields.js [rounds] [ai] [seed]`: is there one best pair of research fields? Every pair against every other. `node test/research.js`: the tab on the real page, with pictures.
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
 - `node test/many.js`: maps and rules for three and four, and allies. `node test/many.js three|four|teams [n]`: computers against each other, to see that every base wins its share, and how long steps take with 160 units.
 - `node test/party.js`: the same on the real page, with watching after a defeat and a four-base map in the editor.
