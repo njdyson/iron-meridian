@@ -5,7 +5,7 @@
   // How fast everything goes, all in one place. The tables below hold plain numbers that compare one thing with another,
   // and are multiplied by these once at load. More than 1 is more of it: longer times, more seconds between shots.
   // hit and cd together set how long a fight lasts: about cd / hit times as long as with both at 1.
-  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 6, power: 1.6, dig: 5, oil: 0.5, raze: 1.7 };
+  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 6, power: 1.6, dig: 5, oil: 0.5, raze: 1.7, hold: 1.3 };
 
   // damage multiplier by target armour
   const WARHEAD = {
@@ -148,7 +148,7 @@
     turret: { name: 'Gun turret', w: 1, h: 1, hp: 850, cost: 700, time: 10, power: -15, sight: 8, w1: 'turret', turret: 3, q: 'def', req: ['hq', 'barracks'], tip: 'Anti-tank gun.' },
     sam: { name: 'Missile site', w: 1, h: 1, hp: 700, cost: 800, time: 11, power: -25, sight: 10, w1: 'sam', turret: 5, q: 'def', req: ['hq', 'radar'], tip: 'Shoots down aircraft. Cannot hit ground targets.' },
     arc: { name: 'Arc tower', w: 1, h: 1, hp: 900, cost: 1500, time: 16, power: -70, sight: 8, w1: 'arc', turret: 0, q: 'def', req: ['hq', 'dynamo'], tip: 'Devastating lightning. Goes dead without power.' },
-    battery: { name: 'Rocket battery', w: 1, h: 1, hp: 750, cost: 1000, time: 12, power: -30, sight: 9, w1: 'battery', turret: 4, q: 'def', req: ['hq', 'yard'], tip: 'Rockets for both aircraft and vehicles.' },
+    battery: { name: 'Rocket battery', w: 1, h: 1, hp: 900, cost: 1000, time: 12, power: -30, sight: 9, w1: 'battery', turret: 4, q: 'def', req: ['hq', 'yard'], tip: 'Rockets for both aircraft and vehicles.' },
     bastion: { name: 'Bastion gun', w: 2, h: 2, hp: 1600, cost: 1700, time: 18, power: -50, sight: 9, w1: 'bastion', turret: 1.6, q: 'def', req: ['hq', 'works'], tip: 'A fortress gun with very long range. Slow, and helpless up close.' },
     silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 5000, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Launches one huge missile every six and a half minutes.' },
     depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], max: 4, reach: 25, tip: 'Repairs any vehicle that stands beside it, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
@@ -217,7 +217,7 @@
   for (const k in WARHEAD) WARHEAD[k].bldg = r2(WARHEAD[k].bldg * PACE.raze); // so a fight that is won ends in a base that falls, not a stalemate
   for (const k in W) { const w = W[k]; w.dmg = r2(w.dmg * (once[k] || PACE.hit)); w.cd = r2(w.cd * (k === 'snipe' ? PACE.cd / PACE.hit : PACE.cd)); if (w.stun) w.stun = r2(w.stun * PACE.cd); }
   for (const k in U) { const u = U[k]; u.speed = r2(u.speed * PACE.move); u.time = Math.round(u.time * PACE[u.q]); if (u.turn) u.turn = r2(u.turn * PACE.turn); if (u.turret) u.turret = r2(u.turret * PACE.turn); if (u.heal) u.heal.rate = r2(u.heal.rate * PACE.mend); }
-  for (const k in B) { const b = B[k]; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
+  for (const k in B) { const b = B[k]; if (b.w1 || k === 'tower') b.hp = Math.round(b.hp * PACE.hold / 10) * 10; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
   for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); if (c.cd) c.cd = r2(c.cd * PACE.cd); }
   for (const l of DESIGN) l.time = Math.round(l.time * PACE.up);
   for (const k in X) for (const l of X[k].lv) l.time = Math.round(l.time * PACE.up);
