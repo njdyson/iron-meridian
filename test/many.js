@@ -1,8 +1,8 @@
 // MAPS=plain,canyon in front keeps to those maps.
 // Battles with three and four players, and allies. node test/many.js        quick checks of maps and rules
 // node test/many.js three|four|teams [battles per map] [ai] [first seed]    computers against each other: does every base win its share?
-const G = require('./load.js'), { U, TPS, FAC } = G.data, { N, T } = G.map, { fork } = require('child_process'), M = process.env.MAPS ? process.env.MAPS.split(',') : Object.keys(G.map.MAPS), F = Object.keys(FAC), mode = process.argv[2];
-const setup = (map, seed, n, teams, ai, credits = 7500) => ({ map, seed, credits, players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, color: i, ai, fac: F[(i + seed) % 3], team: teams ? (i < 2 ? 1 : 2) : undefined })) });
+const G = require('./load.js'), { U, TPS } = G.data, { N, T } = G.map, { fork } = require('child_process'), M = process.env.MAPS ? process.env.MAPS.split(',') : Object.keys(G.map.MAPS), mode = process.argv[2];
+const setup = (map, seed, n, teams, ai, credits = 7500) => ({ map, seed, credits, players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, color: i, ai, team: teams ? (i < 2 ? 1 : 2) : undefined })) });
 if (mode === 'one') {
   process.on('message', j => {
     const s = new G.Sim(setup(j.map, j.seed, j.mode === 'three' ? 3 : 4, j.mode === 'teams', j.ai)), out = [], ms = []; let most = 0;
@@ -32,7 +32,7 @@ if (mode === 'one') {
   { const s = mk(4), d = s.blds.find(b => b.type === 'derrick'); d.p = 1; s.issue(1, { t: 'resign' }); run(s, 40); ok('one player out of four gone: the battle goes on', !s.over && !s.players[1].alive); for (const p of [2, 3]) s.issue(p, { t: 'resign' }); run(s, 40); ok('the last one standing wins', s.over && s.over.winner === 0); }
   { const p = i => ({ name: '', color: i }), s = new G.Sim({ map: 'basin', seed: 1, credits: 0, players: [Object.assign(p(0), { start: 2 }), p(1), Object.assign(p(2), { start: 2 }), Object.assign(p(3), { start: 99 })] }); ok('everyone gets a base of their own, whatever is asked for', new Set(s.players.map(q => q.start)).size === 4 && s.players[0].start === 2); }
   for (const [n, t] of [[3, false], [4, true]]) { const a = new G.Sim(setup('bridges', 6, n, t, 'hard')), b = new G.Sim(setup('bridges', 6, n, t, 'hard')); run(a, 7000); run(b, 7000); ok(`${n} players: the same battle twice ends the same (${a.units.length} units)`, a.sum() === b.sum()); }
-  require('../js/roster.js'); const R = G.roster, me = (c, team, seat) => ({ name: 'x', color: c, fac: 'league', team, seat });
-  { const L = R.cast('teams', [me(1, 1, 0), me(1, 1, 1), me(2, 1, 2)], [{ ai: 'easy' }, { ai: 'easy' }, { ai: 'hard', fac: 'coast' }], 4); ok('teams: two in each, a colour each, allies side by side', L.filter(p => p.team === 1).length === 2 && new Set(L.map(p => p.color)).size === 4 && new Set(L.map(p => p.start)).size === 4 && L.every(p => (p.start < 2) === (p.team === 1))); ok('a computer takes the empty seat', L[3].ai === 'hard' && L[3].fac === 'coast' && L[3].team === 2); ok('more people than seats make a bigger battle', R.fit('duel', 3) === 'three' && R.fit('three', 4) === 'four' && R.fit('teams', 3) === 'teams'); }
+  require('../js/roster.js'); const R = G.roster, me = (c, team, seat) => ({ name: 'x', color: c, team, seat });
+  { const L = R.cast('teams', [me(1, 1, 0), me(1, 1, 1), me(2, 1, 2)], [{ ai: 'easy' }, { ai: 'easy' }, { ai: 'hard' }], 4); ok('teams: two in each, a colour each, allies side by side', L.filter(p => p.team === 1).length === 2 && new Set(L.map(p => p.color)).size === 4 && new Set(L.map(p => p.start)).size === 4 && L.every(p => (p.start < 2) === (p.team === 1))); ok('a computer takes the empty seat', L[3].ai === 'hard' && L[3].team === 2); ok('more people than seats make a bigger battle', R.fit('duel', 3) === 'three' && R.fit('three', 4) === 'four' && R.fit('teams', 3) === 'teams'); }
   void U; void TPS; process.exitCode = bad ? 1 : 0; console.log(bad ? bad + ' problems' : 'all good');
 }

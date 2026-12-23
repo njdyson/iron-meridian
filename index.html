@@ -25,14 +25,14 @@
   <p id="cap" hidden></p>
   <div id="grid"></div>
   <div id="digs" hidden></div>
-  <button id="support" hidden></button>
+  <div id="support" hidden></div>
   <button id="super" hidden></button>
-  <footer><button id="btn-fix" title="Repair buildings (R)">Repair</button><button id="btn-sell" title="Sell buildings (X)">Sell</button></footer>
+  <footer><button id="btn-fix" title="Repair buildings (R)">Repair</button><button id="btn-sell" title="Sell buildings (X)">Sell</button><button id="btn-tree" title="What everything needs and opens (I)">Tech tree</button></footer>
 </aside>
 
 <main id="title">
   <section id="field" aria-label="Battlefield">
-    <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button><button id="btn-maps">Map editor</button></header>
+    <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button><button id="btn-tree2">Tech tree</button><button id="btn-maps">Map editor</button></header>
     <div id="resume" hidden><button id="btn-resume">Resume last battle</button><small></small></div>
     <div id="chosen">
       <button id="btn-map" title="Look closer" aria-label="Look closer at the map"><canvas id="pic"></canvas></button>
@@ -45,7 +45,6 @@
   <section id="setup" aria-label="Battle settings">
     <h2>Kind of battle</h2><div id="kinds" class="seg four"></div>
     <h2>Players</h2><div id="seats" class="seats"></div>
-    <h2>Your side</h2><div id="facs" class="seg"></div><div id="side-tip" class="about"></div>
     <div class="foot"><button id="btn-go" class="go">Start battle</button><button id="btn-net" class="go alt" hidden>Play friends online</button><button id="btn-back" class="go alt" hidden>Rejoin your online battle</button></div>
   </section>
 </main>
@@ -65,12 +64,12 @@
     <li><b>The map.</b> Once you have a radar station, press Tab or the button on the radar for a large map. The battle goes on while you look. Click to go somewhere, or right-click to send whoever is selected.</li>
     <li><b>Power.</b> If you use more than you make, production slows and arc towers and radar shut down.</li>
     <li><b>Carriers.</b> Select soldiers and right-click a troop carrier or a Heron helicopter to climb in. Send it off, then press U to get out. A Heron crosses water and lands by itself.</li>
-    <li><b>Spies.</b> A spy looks like one of your rival's own soldiers. Right-click a building to slip inside and steal from it: a factory gives you a design that only their side has, a refinery gives money, a power plant goes dark. Towers and engineers see through the disguise up close.</li>
+    <li><b>Spies.</b> A spy looks like one of your rival's own soldiers. Right-click a building to slip inside and steal from it: an advanced plant gives you its design, a refinery gives money, a power plant goes dark. Towers and engineers see through the disguise up close.</li>
     <li><b>Paratroopers.</b> Send up to eight soldiers into an airfield, press <kbd>J</kbd> and click anywhere you have explored. A plane flies over and they jump. If it is shot down on the way, they are lost, so look out for missile sites.</li>
     <li><b>Jets.</b> A runway needs an airfield first and parks four Peregrines. Right-click a target and they take off, strike and come back to rearm. Missile sites and flak trucks shoot them down.</li>
     <li><b>Units.</b> Drag a box to select, right-click to move or attack. Tanks crush infantry, rockets beat tanks and gunships, machine guns beat infantry.</li>
-    <li><b>Sides.</b> Each has its own units, one of its own defences, a bonus and a support power, which charges once you have a radar station.</li>
-    <li><b>Research.</b> There are five fields: firepower, armour, mobility, industry and technology. You can only choose two in a battle, so pick them to suit your plan. Each research centre takes on one field and works through its three levels, and the last level needs a weapons lab. Technology lets you upgrade your defences: select one and press Upgrade.</li>
+    <li><b>Advanced plants.</b> Everyone starts alike. A research centre can work out the design of a heavy works, a coastal yard or an arc plant. Once built, a plant opens its own units, a defence and a support power, which charges while you have a radar station. The first design is cheap, the second needs a weapons lab and costs a lot more, so pick the one that suits the map and your rival. Lose the plant and you can't build its units until you put up another. An arc plant blows up when it is destroyed, so leave room round it. Press I to see what leads to what.</li>
+    <li><b>Research.</b> A centre also researches improvements. There are five fields: firepower, armour, mobility, industry and technology. You can only choose two in a battle, so pick them to suit your plan. Each research centre takes on one field and works through its three levels, and the last level needs a weapons lab. Technology lets you upgrade your defences: select one and press Upgrade.</li>
     <li><b>Support.</b> An ore mill makes ore worth more. Medics and repair trucks mend whoever stands near them.</li>
     <li><b>Winning.</b> Destroy every enemy building. In a 2 v 2, allies share what they see and win together. Medics, repair trucks and engineers help your ally too.</li>
   </ul>
@@ -127,6 +126,11 @@
   <canvas id="wm-cv" tabindex="-1" autofocus></canvas>
   <footer><p id="wm-tip"></p><span class="u inf">Soldiers</span><span class="u">Vehicles</span><span class="u air">Aircraft</span><span class="u own">White edge: yours</span></footer>
 </dialog>
+<dialog id="tree" aria-label="Tech tree">
+  <header><h2>Tech tree</h2><p id="tr-key"></p><button id="tr-close" title="Close (I or Esc)">Close</button></header>
+  <div id="tr-map"><svg id="tr-lines" aria-hidden="true"></svg></div>
+  <section id="tr-info" aria-live="polite"></section>
+</dialog>
 <dialog id="pause">
   <h2>Paused</h2>
   <div class="opts" id="opts"></div>
@@ -152,7 +156,6 @@
       <label id="l-named"><span>Name</span><input id="l-name" maxlength="16" autocomplete="off" spellcheck="false"></label>
       <div id="l-team"><span>Team</span><div id="l-teams" class="seg"></div></div>
       <div id="l-paint"><span>Colour</span><div id="l-cols"></div></div>
-      <div id="l-facs" class="seg"></div><div id="l-about" class="about"></div>
     </div>
     <div class="row"><button id="l-go" class="go">Start battle</button><button id="l-out">Leave</button></div>
   </section>
@@ -184,6 +187,7 @@
 <script src="js/editor.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/research.js"></script>
+<script src="js/tree.js"></script>
 <script src="js/net.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/online.js"></script>

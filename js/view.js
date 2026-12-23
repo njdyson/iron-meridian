@@ -229,7 +229,7 @@
     }
     ranges(al) {
       if (this.ride || !this.sel.size || this.sel.size > 40) return; const { W } = G.data, s = this.sim, L = [...this.sel].map(i => s.get(i)).filter(e => e && !e.dead && this.holder(e) >= 0 && this.seen(e)), at = (e, r) => ({ x: e.unit ? e.px + (e.x - e.px) * al : e.x, z: e.unit ? e.py + (e.y - e.py) * al : e.y, r });
-      const gun = e => e.men.length && s.defOf(e).ports && this.holder(e) >= 0 ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : e.unit ? W[e.w] : s.arm(e); this.ring(L.filter(gun).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; this.ring([at(e, e.type === 'house' ? Math.max(...e.men.map(u => U[u.type].sight)) : e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
+      const gun = e => e.men.length && s.defOf(e).ports && this.holder(e) >= 0 ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : e.unit ? W[e.w] : s.arm(e); this.ring(L.filter(gun).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; if (!e.unit && B[e.type].blast) this.ring([at(e, B[e.type].blast.r)], true); this.ring([at(e, e.type === 'house' ? Math.max(...e.men.map(u => U[u.type].sight)) : e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
     }
 
     marks(al) { // selection rings, rally points
@@ -259,6 +259,7 @@
         const e = { x: x + d.w / 2, y: y + d.h / 2, w: d.w, h: d.h, r4: r }, c = ok ? [0.6, 1, 0.5] : [1, 0.35, 0.2], dot = (out, side, s) => { const p = this.sim.before(e, out, side); g.put(p.x, w.at(p.x, p.y) + 0.12, p.y, s, 0, 0, ...c, 0.95, 0.5); };
         for (let k = 0; k < 3; k++) { const o = 0.6 + k * 0.7 + this.t * 0.8 % 0.7; for (let j = -3; j <= 3; j++) dot(o - Math.abs(j) * 0.13, j * 0.15, 0.24); }
       }
+      if (D.blast) this.ring([{ x: x + d.w / 2, z: y + d.h / 2, r: D.blast.r }], true); // what it would take along if it blew up
       if (D.w1 || type === 'tower') this.ring([{ x: x + d.w / 2, z: y + d.h / 2, r: D.sight + (d.w > 1 ? 1 : 0) }], false);
       if (D.w1) { const R = (this.sim.canMark(this.viewer, type) ? G.data.MK[type].w : G.data.W[D.w1]).range; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283 + this.t * 0.1, X = x + 0.5 + Math.cos(a) * R, Z = y + 0.5 + Math.sin(a) * R; g.put(X, w.at(X, Z) + 0.1, Z, 0.3, 0, 0, 1, 1, 0.6, 0.9, 0.6); } }
     }
@@ -340,6 +341,7 @@
         case 'capture': case 'fixed': fx.wave(e.x, y + 0.2, e.y, 5, 0.7, [0.7, 1, 0.6]); fx.sparks(e.x, y + 0.8, e.y, 24, 2.6, [0.8, 1, 0.6]); break;
         case 'rank': fx.wave(e.x, y + 0.1, e.y, 2, 0.6, [1, 0.9, 0.4]); fx.sparks(e.x, y + 0.6, e.y, 14, 1.8, [1, 0.85, 0.35]); break;
         case 'launch': fx.smoke(e.x, y + 0.3, e.y, 24, 1.1, 2.6, 0.65, 0.3); fx.shake = Math.max(fx.shake, 0.25); break;
+        case 'burst': fx.flash(e.x, y + 0.8, e.y, e.r * 3, [0.5, 0.75, 1], 0.4); fx.flash(e.x, y + 1, e.y, e.r * 1.6, [1, 0.8, 0.5], 0.9); fx.wave(e.x, y + 0.15, e.y, e.r * 2.2, 0.7, [0.3, 0.55, 0.9]); fx.wave(e.x, y + 0.2, e.y, e.r * 1.5, 1, [1, 0.6, 0.3]); for (let i = 0; i < 14; i++) { const a = i * 0.45 + Math.random() * 0.4, R = e.r * (0.5 + Math.random() * 0.5), X = e.x + Math.cos(a) * R, Z = e.y + Math.sin(a) * R; fx.bolt([e.x, y + 1.6, e.y], [X, w.at(X, Z) + 0.1, Z]); fx.fire(X, w.at(X, Z) + 0.2, Z, 1, 1.1, 1.1); } fx.smoke(e.x, y + 0.5, e.y, 16, 1.6, 3.4, 0.3, 0.55); fx.mark(e.x, y + 0.03, e.y, e.r * 1.9, 4, 1, 240); if (near) fx.shake = Math.max(fx.shake, 0.9); break;
         case 'nuke': {
           fx.flash(e.x, y + 1, e.y, 30, [1, 0.92, 0.75], 0.55); fx.flash(e.x, y + 2, e.y, 14, [1, 0.6, 0.25], 1.4); fx.wave(e.x, y + 0.2, e.y, 20, 0.9); fx.wave(e.x, y + 0.3, e.y, 13, 1.5, [1, 0.5, 0.2]);
           for (let i = 0; i < 60; i++) { const a = Math.random() * 6.3, r = Math.random() * 5; fx.fire(e.x + Math.cos(a) * r, y + 0.3, e.y + Math.sin(a) * r, 1, 1.5, 1.4); } for (let i = 0; i < 26; i++) { fx.add({ x: e.x + (Math.random() - 0.5), y: y + i * 0.2, z: e.y + (Math.random() - 0.5), vx: 0, vy: 1.9, vz: 0, k: 1, c: [0.32, 0.25, 0.2], s0: 1.5, s1: 3.4, life: 4 + Math.random() * 2, al: 0.85, vr: 0.4 }); }

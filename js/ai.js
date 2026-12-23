@@ -1,9 +1,9 @@
 // Computer opponent. It plays by the player's rules: same prices, same
 // prerequisites, and it only aims at things its own units can see.
 (function (G) {
-  const { ORE, TPS, PACE, U, B, X, FIELDS, MK, SPY, FAC, POWERS, LAY, DIFF, SUPER_TIME } = G.data;
+  const { ORE, TPS, PACE, U, B, X, FIELDS, MK, SPY, PLANTS, POWERS, LAY, DIFF, SUPER_TIME } = G.data;
   const { N } = G.map;
-  const LEAN = { league: { guns: 3, plate: 3, drive: 1, ore: 2, tech: 2 }, coast: { guns: 2, plate: 1, drive: 3, ore: 3, tech: 1 }, volta: { guns: 2, plate: 2, drive: 1, ore: 2, tech: 3 } }; // how likely a computer of each side is to pick each field
+  const LEAN = { works: { guns: 3, plate: 3, drive: 1, ore: 2, tech: 2 }, yard: { guns: 2, plate: 1, drive: 3, ore: 3, tech: 1 }, dynamo: { guns: 2, plate: 2, drive: 1, ore: 2, tech: 3 } }; // how likely a computer is to pick each field, by the plant it goes for first
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
 
   class AI {
@@ -41,7 +41,8 @@
       if (q.bld && q.bld.ready) this.place('bld');
       if (q.def && q.def.ready) this.place('def');
       if (!q.bld) { const t = this.want(sec); if (t) this.cmd({ t: 'build', type: t }); }
-      if (this.n('armoury') && P.credits > 1700) { const k = this.aims().find(k => !s.cannot(P.id, k)); if (k) this.cmd({ t: 'study', k }); }
+      if (this.n('armoury')) { const k = this.goal(); if (k && !s.undrawn(P.id, k) && P.credits > (P.drawn ? 5500 : 900)) this.cmd({ t: 'study', k }); }
+      if (this.n('armoury') && d.tier > 1 && P.designs.length && this.n(P.designs[0]) && P.credits > 1700) { const k = this.aims().find(k => !s.cannot(P.id, k)); if (k) this.cmd({ t: 'study', k }); }
       if (!q.def && this.n('refinery') && this.n('factory') && !this.thrift) {
         const have = ['bunker', 'turret', 'arc', 'sam', 'battery', 'bastion'].reduce((a, t) => a + this.n(t), 0);
         const air = s.units.some(u => u.fly && this.foe(u));
@@ -50,14 +51,19 @@
         else if (d.tier > 1 && P.credits > 5500 && s.allowed(P.id, 'silo') && spare > 130) this.cmd({ t: 'build', type: 'silo' });
         else if (this.n('tower') < Math.min(2, d.tier) && sec > 170 && P.credits > 700 && s.allowed(P.id, 'tower')) this.cmd({ t: 'build', type: 'tower' }); // sees trouble coming
         else if (have < Math.min(d.def + (P.tech.tech ? 1 : 0), sec / (d.def > 5 ? 60 : 130)) && P.credits > 900) {
-          const best = { league: 'bastion', coast: 'battery', volta: 'arc' }[P.fac], t = d.tier > 1 && s.allowed(P.id, best) && spare > 90 && s.rnd() < 0.5 ? best : s.rnd() < 0.5 ? 'bunker' : 'turret';
+          const L = ['bastion', 'battery', 'arc'].filter(k => s.allowed(P.id, k)), best = L[Math.floor(s.rnd() * L.length)], t = d.tier > 1 && best && spare > 90 && s.rnd() < 0.5 ? best : s.rnd() < 0.5 ? 'bunker' : 'turret';
           if (t === 'bunker' || spare > 20) this.cmd({ t: 'build', type: t });
         }
       }
     }
-    // Two fields of research for the whole battle, picked when it first matters. Each side leans its own way, but any pair can come up.
+    // Which plant to work towards: any of the three to begin with, and much later, with money to spare, a second. Never the third.
+    goal() {
+      const { s, P, d } = this; if (!this.first) this.first = Object.keys(PLANTS)[Math.floor(s.rnd() * 3)]; if (!P.designs.length) return this.first;
+      if (P.drawn > 1 || P.designs.length > 1 || d.tier < 2 || s.tick < 900 * PACE.bld * TPS || !this.n('lab')) return ''; const L = Object.keys(PLANTS).filter(k => !P.designs.includes(k)); return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
+    }
+    // Two fields of research for the whole battle, picked when it first matters. The first plant leans one way or another, but any pair can come up.
     aims() {
-      if (!this.plan) { const L = Object.assign({}, LEAN[this.P.fac]); this.plan = []; while (this.plan.length < FIELDS) { let r = this.s.rnd() * Object.values(L).reduce((a, b) => a + b, 0), k = ''; for (const q in L) { k = q; if ((r -= L[q]) <= 0) break; } this.plan.push(k); delete L[k]; } }
+      if (!this.plan) { const L = Object.assign({}, LEAN[this.P.designs[0]]); this.plan = []; while (this.plan.length < FIELDS) { let r = this.s.rnd() * Object.values(L).reduce((a, b) => a + b, 0), k = ''; for (const q in L) { k = q; if ((r -= L[q]) <= 0) break; } this.plan.push(k); delete L[k]; } }
       return this.plan;
     }
     want(sec) {
@@ -71,12 +77,14 @@
       if (n('refinery') < Math.min(2, d.ref)) return 'refinery';
       if (!n('depot') && sec > 130) return 'depot'; // somewhere to mend
       if (!n('radar') && sec > 150) return spare < 60 ? 'power' : 'radar';
+      if (!n('armoury') && sec > (d.tier > 1 ? 190 : 420) && P.credits > 1000) return spare < 40 ? 'power' : 'armoury';
+      for (const k of P.designs) if (!n(k) && P.credits > 1000) return spare < 10 - B[k].power ? 'power' : k;
       if (d.tier > 1) {
         if (!n('mill') && sec > 260 && P.credits > 1800 && n('factory')) return spare < 50 ? 'power' : 'mill';
         if (!n('lab') && sec > 330 && P.credits > 1200) return spare < 90 ? 'power' : 'lab';
         if (!n('airpad') && sec > 400 && P.credits > 1200) return 'airpad';
         if (n('refinery') < d.ref && sec > 300) return 'refinery';
-        if (n('armoury') < (sec > 560 && this.plan && P.tech[this.plan[0]] ? 2 : 1) && sec > 420 && P.credits > (n('armoury') ? 2600 : 1800)) return spare < 40 ? 'power' : 'armoury';
+        if (n('armoury') < 2 && sec > 560 && this.plan && P.tech[this.plan[0]] && P.credits > 2600) return spare < 40 ? 'power' : 'armoury';
         if (!n('strip') && this.jets < 5 && n('lab') && n('airpad') && sec > 520 && P.credits > 2600 && s.allowed(P.id, 'strip')) return spare < 50 ? 'power' : 'strip';
         if (n('lab') && !n('silo') && spare < 150) return 'power';
       }
@@ -90,7 +98,7 @@
       const fx = foe.x - h.x, fy = foe.y - h.y, fl = hyp(fx, fy) || 1;
       let best = null, bs = 1e9;
       const ore = type === 'refinery' ? this.oreSpot() : null;
-      const own = s.blds.filter(b => b.p === P.id && !b.dead && b.type !== 'derrick');
+      const own = s.blds.filter(b => b.p === P.id && !b.dead && b.type !== 'derrick'), hot = own.find(b => B[b.type].blast); // hot: something that may blow up, to keep away from
       for (let y = Math.max(2, (h.y | 0) - 20); y < Math.min(N - 4, h.y + 20); y++) for (let x = Math.max(2, (h.x | 0) - 20); x < Math.min(N - 4, h.x + 20); x++) {
         const cx = x + D.w / 2, cy = y + D.h / 2; let sc;
         const dh = hyp(cx - h.x, cy - h.y);
@@ -98,8 +106,9 @@
         else if (D.w1) {
           const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = -f + Math.abs(dh - 8) * 0.5;
           for (const b of own) if (b.wp) { const q = hyp(b.x - cx, b.y - cy); if (q < 4.5) sc += (4.5 - q) * 3; }
-        } else sc = ore ? hyp(cx - ore.x, cy - ore.y) + dh * 0.3 : dh;
-        sc += ((x * 7 + y * 13) % 5) * 0.12;
+        } else if (D.blast) { sc = Math.abs(dh - 13); for (const b of own) sc += Math.max(0, D.blast.r - 1 - hyp(b.x - cx, b.y - cy)) * 4; } // well clear of everything else
+        else sc = ore ? hyp(cx - ore.x, cy - ore.y) + dh * 0.3 : dh;
+        if (hot && !D.w1) sc += Math.max(0, 7 - hyp(hot.x - cx, hot.y - cy)) * 3; sc += ((x * 7 + y * 13) % 5) * 0.12;
         if (sc >= bs) continue;
         if (D.q === 'def' && !s.nearBase(P.id, x, y, D.w, D.h, D.reach || 4)) continue; // defences stay at home
         if (!s.canPlace(P.id, type, x, y)) continue;
@@ -154,7 +163,7 @@
     alarm(t, by) { if (!this.wave.has(t.id)) this.al = { x: by.x, y: by.y, at: this.s.tick }; }
     target() {
       const { s, P } = this, h = this.home, prey = this.prey; let best = null, bs = 1e9;
-      const w = { refinery: -14, power: -8, hq: -4, factory: -6 };
+      const w = { refinery: -14, power: -8, hq: -4, factory: -6, works: -8, yard: -12, dynamo: -12 };
       for (const b of s.blds) if (this.foe(b) && !b.dead) { const v = hyp(b.x - h.x, b.y - h.y) + (w[b.type] || 0) + s.rnd() * 12 + (b.p === prey ? 0 : 45); if (v < bs) { bs = v; best = b; } }
       if (!best) for (const u of s.units) if (this.foe(u)) best = u;
       return best;
@@ -226,9 +235,10 @@
       this.cmd({ t: 'lay', ids: [u.id], k, x: x - dy * w, y: y + dx * w, x2: x + dy * w, y2: y - dx * w });
     }
 
-    // Use the support power on the best spot in sight, once it is worth spending.
-    support() {
-      const { s, P } = this, k = FAC[P.fac].support, d = POWERS[k]; if (!P.radar || P.pw < d.time * TPS) return;
+    // Use a support power on the best spot in sight, once it is worth spending.
+    support() { for (const q of this.P.plants) { const k = PLANTS[q].support; if (this.s.armed(this.P, k)) this.strike(k); } }
+    strike(k) {
+      const { s, P } = this, d = POWERS[k];
       let best = null, bs = 1100;
       if (k === 'rush') { // when a good part of an attack is in the fight
         const L = s.units.filter(u => this.wave.has(u.id) && !u.dead && !u.fly && s.sees(P.id, u)); bs = 3; for (const e of L) if (e.tgt) { const v = L.filter(f => hyp(f.x - e.x, f.y - e.y) < d.r).length; if (v > bs) { bs = v; best = e; } }
@@ -238,7 +248,7 @@
         for (const e of L) { let v = 0; for (const f of L) if (hyp(f.x - e.x, f.y - e.y) < d.r) v += worth(f); if (v > bs) { bs = v; best = e; } }
         if (best && k === 'pulse' && !s.units.some(u => u.p === P.id && u.w && hyp(u.x - best.x, u.y - best.y) < 9)) best = null; // no use freezing them with nobody there to finish the job
       }
-      if (best && s.canSupport(P, best.x, best.y)) this.cmd({ t: 'power', x: best.x, y: best.y });
+      if (best && s.canSupport(P, k, best.x, best.y)) this.cmd({ t: 'power', k, x: best.x, y: best.y });
     }
 
     // How well a place is guarded against aircraft (air), or against soldiers dropped beside it
@@ -283,13 +293,13 @@
       const men = this.army().filter(u => u.armor === 'inf' && u.w && !u.dug && !u.bed && !this.post.has(u.id) && u.ord.t === 'idle' && !u.tgt && !this.wave.has(u.id) && hyp(u.x - b.x, u.y - b.y) < 25).slice(0, B.airpad.seats); if (men.length < 6) return;
       this.squad = { at: b.id, ids: men.map(u => u.id), until: s.tick + 40 * TPS }; this.cmd({ t: 'load', ids: men.map(u => u.id), id: b.id });
     }
-    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, strip: 6, airpad: 4 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
+    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, strip: 6, airpad: 4, works: 4, yard: 6, dynamo: 6 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
     spying(u) { // into the building it is likeliest to reach that has something worth taking
       const { s, P } = this; let b = null, bs = 1e9; for (const q of s.blds) if (this.foe(q) && (q.seen >> P.id & 1)) { const l = s.loot(P.id, q); if (!l) continue; let v = hyp(q.x - u.x, q.y - u.y) * 0.5 + { plan: 0, tech: 5, dark: 25, vets: 5, cash: 12, peek: 30, silo: 0 }[l.k] + s.rnd() * 10; for (const e of s.blds) if (e.p === q.p && SPY.see[e.type] && hyp(e.x - q.x, e.y - q.y) < SPY.see[e.type]) v += 12; if (v < bs) { bs = v; b = q; } }
       if (b) this.cmd({ t: 'enter', ids: [u.id], id: b.id });
     }
 
-    // Two soldiers with nothing to do move into a house on the way to the base. Not up the watchtowers: with computers doing that, battles took 6 minutes longer and more of them never ended (test/sides.js).
+    // Two soldiers with nothing to do move into a house on the way to the base. Not up the watchtowers: with computers doing that, battles took 6 minutes longer and more of them never ended (test/plants.js).
     garrison() {
       const { s, P } = this, spare = s.units.filter(u => u.p === P.id && u.armor === 'inf' && u.w && !u.dead && u.ord.t === 'idle' && !this.wave.has(u.id)); if (spare.length < 7 || s.tick - (this.al ? this.al.at : -999) < 200) return;
       const h = this.home, f = this.front, l = hyp(f.x - h.x, f.y - h.y) || 1, going = e => e.men.length + s.units.reduce((n, u) => n + (u.ord.t === 'load' && u.ord.id === e.id ? 1 : 0), 0); let best = null, bs = 1e9, held = 0;
