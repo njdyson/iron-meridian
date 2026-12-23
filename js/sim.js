@@ -667,17 +667,18 @@
     board(P, id) {
       const was = this.get(P.crew), u = this.get(id); if (was && was.crew) { const k = was.crew.was; was.crew = null; this.order(was, { t: k }); } P.crew = 0;
       if (!u || !u.unit || u.dead || u.p !== P.id || !CREW[u.type] || u.land > this.tick || (u.in && !this.defOf(this.get(u.in)).ports)) return;
-      const k = u.ord.t === 'harvest' ? 'harvest' : 'idle'; this.order(u, { t: 'idle' }); u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, l: 0, w: 0, pf: 0, go: 0, tow: 0, tw: 0, wall: -99, ram: -99, rid: 0, mg: 0, was: k }; // was: what it goes back to
+      const k = u.ord.t === 'harvest' ? 'harvest' : 'idle'; this.order(u, { t: 'idle' }); u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, l: 0, w: 0, pf: 0, go: 0, tow: 0, tw: 0, wall: -99, ram: -99, rid: 0, mg: 0, pg: 0, was: k }; // was: what it goes back to
       P.crew = u.id; this.emit('crew', { p: P.id, id: u.id });
     }
     walk(u, c, K) { // a soldier: goes where the keys say, relative to where they look, and shoots along the line of sight
-      const still = u.in || u.bed > 0 || u.dug, D = U[u.type]; if (u.bed > 0 || u.dug) this.settle(u); // up a tower or behind sandbags there is nowhere to walk
+      const e = u.in && this.get(u.in), room = e && e.type === 'house', still = (u.in && !room) || u.bed > 0 || u.dug, D = U[u.type], press = c.g & 16 && !c.pg; c.pg = c.g & 16; if (e) { u.px = u.x; u.py = u.y; } if (u.bed > 0 || u.dug) this.settle(u); // up a tower or behind sandbags there is nowhere to walk
       const top = D.speed * K.speed * this.players[u.p].spd * u.kit.quick * u.drag * (c.g & 4 ? K.scope : 1), l = Math.max(1, hyp(c.f, c.s)), near = (v, t) => { const m = (Math.abs(t) < Math.abs(v) ? K.brake : K.pull) * DT; return Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m; };
       c.v = near(c.v, still ? 0 : c.f / l * top * (c.f < 0 ? K.back : 1)); c.w = near(c.w, still ? 0 : c.s / l * top * 0.8); u.a = u.ta = c.a; u.tgt = 0; const ca = G.num.cos(c.a), sa = G.num.sin(c.a), x = u.x, y = u.y;
-      if (c.v || c.w) this.shift(u, (ca * c.v - sa * c.w) * DT, (sa * c.v + ca * c.w) * DT); u.sp = hyp(u.x - x, u.y - y); u.goal = u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null;
+      const dx = (ca * c.v - sa * c.w) * DT, dy = (sa * c.v + ca * c.w) * DT;
+      if (room) { const p = this.inRoom(e, u.x + dx, u.y + dy); u.x = p.x; u.y = p.y; } else if (dx || dy) this.shift(u, dx, dy); u.sp = hyp(u.x - x, u.y - y); u.goal = !u.in && u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null;
       if (D.heal && !u.in && (this.tick + u.id) % 10 === 0) this.mend(u, D.heal);
-      if (c.g & 16 && !still && this.use(u)) return;
-      const w = W[u.w]; if (!w || !(c.g & 1) || u.cd > 0) return; const e = u.in && this.get(u.in), H = e ? this.defOf(e) : {}, R = K.range * (H.high || 1), off = u.sp > 0.01 ? K.wild[0] : c.g & 4 ? 0 : K.wild[1], a = c.a + (this.rnd() - 0.5) * 2 * off, m = G.num.cos(a), n = G.num.sin(a), end = Math.min(R, c.r + 0.5), from = H.over ? Math.max(0, end - 2) : 0;
+      if (u.in) { if (press && this.leave(u)) return; } else if (c.g & 16 && !still && this.use(u, press)) return;
+      const w = W[u.w]; if (!w || !(c.g & 1) || u.cd > 0) return; const H = e ? this.defOf(e) : {}, R = K.range * (H.high || 1), off = u.sp > 0.01 ? K.wild[0] : c.g & 4 ? 0 : K.wild[1], a = c.a + (this.rnd() - 0.5) * 2 * off, m = G.num.cos(a), n = G.num.sin(a), end = Math.min(R, c.r + 0.5), from = H.over ? Math.max(0, end - 2) : 0;
       const dmg = w.dmg * (1 + u.rank * 0.2) * u.kit.dmg; if (e && e.type === 'house') for (const P of this.players) if (P.vis[e.cy * N + e.cx]) e.spot |= P.mates;
       if (w.v) { // a rocket. With the sight on an aircraft it finds its own way there, as it does for anyone else
         const q = w.air && c.g & 8 ? this.first(u.p, u.x, u.y, u.x + m * R, u.y + n * R, 0.4, 0, true).e : null; if (q) this.fire(u, w, q);
@@ -687,15 +688,29 @@
       const q = this.first(u.p, u.x + m * from, u.y + n * from, u.x + m * (K.fat ? R : end), u.y + n * (K.fat ? R : end), K.fat || 0.06, u.in); u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); u.shot = this.tick;
       this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit }); if (q.e && this.fair(u.p, q.e)) this.strike(u, q.e, dmg, w.head, 0);
     }
-    // What an engineer or a spy walked by a person can do right where they stand: a building to go into, or a bridge to mend. The page asks too, to offer it
+    // What a soldier walked by a person can do right where they stand, as { b, how }, or null. how: mend a bridge, enter a building for good (engineers and spies),
+    // or load, which is to go into a house or up a tower and stay themselves. The page asks too, to offer it
     near(u) {
-      if (u.type !== 'engineer' && u.type !== 'spy') return null; let best = null, bd = 0.7;
-      for (const b of this.blds) { if (b.dead || b.type === 'house' || b.up < 1 || this.barred(u.p, b)) continue; const d = this.gap(u, b); if (d < bd && (u.type === 'spy' ? this.canSpy(u.p, b) : !this.ally(u.p, b.p) || b.hp < b.max)) { bd = d; best = b; } }
-      if (!best && u.type === 'engineer') for (const b of this.spans) if (this.canMend(b) && !this.barred(u.p, b) && this.gap(u, b) < 0.9 && !this.onSpan(b, u)) best = b; return best;
+      const spy = u.type === 'spy'; let best = null, bd = 0.7; const free = Object.assign({}, u, { crew: null });
+      for (const b of this.blds) {
+        const d = this.gap(u, b); if (d >= bd || b.dead || b.up < 1 || this.barred(u.p, b)) continue; const own = b.type !== 'house' && (spy ? this.canSpy(u.p, b) : u.type === 'engineer' && (!this.ally(u.p, b.p) || b.hp < b.max));
+        if (own) { bd = d; best = { b, how: 'enter' }; } else if (B[b.type].ports && this.mayLoad(free, b)) { bd = d; best = { b, how: 'load' }; }
+      }
+      if (!best && u.type === 'engineer') for (const b of this.spans) if (this.canMend(b) && !this.barred(u.p, b) && this.gap(u, b) < 0.9 && !this.onSpan(b, u)) best = { b, how: 'mend' }; return best;
     }
-    use(u) { // true if that was the end of them
-      const b = this.near(u); if (!b) return false; if (b.deck) { b.hp = Math.min(b.max, b.hp + b.max / (SPAN.time * TPS)); if (b.hp >= b.max) { if (b.dead) { b.dead = 0; this.redeck(); } this.emit('span', { x: b.x, y: b.y, id: b.id, up: 1 }); } return false; }
-      this.enter(u, b); return !!u.dead;
+    use(u, press) { // true if they are not out there any more. press: the key has only just gone down, so that nobody goes in and out as long as it is held
+      const q = this.near(u); if (!q) return false; const b = q.b, c = u.crew;
+      if (q.how === 'mend') { b.hp = Math.min(b.max, b.hp + b.max / (SPAN.time * TPS)); if (b.hp >= b.max) { if (b.dead) { b.dead = 0; this.redeck(); } this.emit('span', { x: b.x, y: b.y, id: b.id, up: 1 }); } return false; }
+      if (q.how === 'enter') { this.enter(u, b); return !!u.dead; }
+      if (!press) return false; const x = u.x, y = u.y; u.crew = null; const ok = this.load(u, b); u.crew = c; if (!ok) { if (b.men.length && this.foe(u.p, b.men[0].p)) b.spot |= this.players[u.p].mates; return false; } // somebody else is in there
+      c.v = c.w = 0; if (b.type === 'house') { const p = this.inRoom(b, x, y); u.x = u.px = p.x; u.y = u.py = p.y; } return true;
+    }
+    // Inside a house there is one room, as large as the house. Keeps a point far enough from its walls
+    inRoom(b, x, y) { const w = b.w / 2 - 0.3, h = b.h / 2 - 0.3; return { x: Math.min(b.x + w, Math.max(b.x - w, x)), y: Math.min(b.y + h, Math.max(b.y - h, y)) }; }
+    // One soldier walks out on the side they look towards, or by the way in. False if there is no ground close by
+    leave(u) {
+      const e = this.get(u.in), c = u.crew, out = Math.max(e.w, e.h) / 2 + 0.7; let i = -1; for (const p of [{ x: e.x + G.num.cos(c.a) * out, y: e.y + G.num.sin(c.a) * out }, e.door]) { i = this.nearest(p.x, p.y, 0); if (i >= 0 && hyp(i % N + 0.5 - p.x, (i / N | 0) + 0.5 - p.y) < 1.6) break; i = -1; } if (i < 0) return false;
+      e.men = e.men.filter(q => q !== u); if (!e.men.length) e.spot = 0; u.in = 0; this.held--; u.x = u.px = i % N + 0.5; u.y = u.py = (i / N | 0) + 0.5; c.v = c.w = 0; this.units.push(u); this.hash(); this.emit('unload', { p: u.p, id: e.id, x: e.x, y: e.y, n: 1 }); return true;
     }
     // A vehicle. From a standstill, or on pressing forward again, it sets off to where the driver looks (go) and then keeps its course, so that the gun can look elsewhere.
     // c.v: speed along the hull, c.l: sideways, c.w: how fast it turns. c.tow adds up the turns that carry the view along, c.tw is this tick's share.
@@ -831,7 +846,7 @@
       const men = e.men, reg = this.region[i], cx = i % N + 0.5, cy = (i / N | 0) + 0.5; e.men = []; e.spot = 0;
       men.forEach((u, k) => {
         const r = k ? 0.55 * Math.sqrt(k) : 0, j = this.nearest(cx + G.num.cos(k * 2.4) * r, cy + G.num.sin(k * 2.4) * r, reg); u.x = u.px = j % N + 0.5 + (k % 2 ? 0.2 : -0.2); u.y = u.py = (j / N | 0) + 0.5 + (k % 3 - 1) * 0.2;
-        u.in = 0; this.held--; this.units.push(u); if (u.crew) { this.players[u.p].crew = 0; u.crew = null; } this.order(u, { t: 'idle' });
+        u.in = 0; this.held--; this.units.push(u); if (u.crew) u.crew.v = u.crew.w = 0; this.order(u, { t: 'idle' });
       });
       this.hash(); this.emit('unload', { p: men[0].p, id: e.id, x: e.x, y: e.y, n: men.length }); if (Number.isFinite(x) && Number.isFinite(y)) this.formation(men, x, y, 'move'); return true;
     }
