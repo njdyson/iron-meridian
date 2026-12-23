@@ -17,7 +17,7 @@
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) { this.models[k] = G.models.make[k](); }
-      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
+      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
@@ -158,8 +158,9 @@
         const an = this.state(u.id, live), a = u.pa + wrap(u.a - u.pa) * al, ta = u.pt + wrap(u.ta - u.pt) * al, alt = this.alt(u), y = this.floor(u, x, z) + alt + (u.fly ? Math.sin(this.t * 1.8 + u.id) * 0.07 : 0);
         const mv = Math.min(1, u.sp / 0.05), d = hyp(x - (an.x === undefined ? x : an.x), z - (an.z === undefined ? z : an.z)); an.x = x; an.z = z; if (d < 1) an.walk += d * (u.armor === 'inf' ? 9 : 5); an.mv += (mv - an.mv) * Math.min(1, dt * 12);
         if (u.hs === 'dig') { an.walk += dt * 9; if (Math.random() < dt * 14) fx.add({ x: x + Math.cos(a) * 0.8, y: y + 0.15, z: z + Math.sin(a) * 0.8, vx: (Math.random() - 0.5) * 1.2, vy: 1.6, vz: (Math.random() - 0.5) * 1.2, k: 0, c: [1, 0.75, 0.25], s0: 0.13, s1: 0.05, life: 0.45, al: 0.9, g: 6 }); }
-        const inf = u.armor === 'inf', since = s.tick + al - (u.shot || -99), md = this.models[u.type]; if (inf) { const k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = (an.kn || 0) + ((md.kneel && since < 50 && u.sp < 0.01 ? 1 : 0) - (an.kn || 0)) * k; }
+        const inf = u.armor === 'inf', since = s.tick + al - (u.shot || -99), md = this.models[u.type]; if (inf) { const k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = (an.kn || 0) + ((md.kneel && (since < 50 || u.dug) && u.sp < 0.01 ? 1 : 0) - (an.kn || 0)) * k; }
         const bs = this.base(x, y, z, a, !u.fly && !inf && !(u.hov && w.map.type[(z | 0) * N + (x | 0)]), inf ? this.big : 1); if (u.fly) { const lean = Math.min(1, u.sp / 0.2) * 0.2; an.lean = (an.lean || 0) + (lean - (an.lean || 0)) * Math.min(1, dt * 4); bs.multiply(this.M2.makeRotationZ(-an.lean)); }
+        if (u.bed > 0) { if (an.bag === undefined) an.bag = a; const o = this.o; o.position.set(x, y - 0.02 - (1 - u.bed) * 0.2, z); o.rotation.set(0, -an.bag, 0); o.scale.setScalar(this.big); o.updateMatrix(); this.push(this.bagG, o.matrix, NEUTRAL, 0, 0); } else an.bag = undefined;
         if (u.land > s.tick) { const o = this.o; o.position.set(x, y + 0.35, z); o.rotation.set(Math.sin(this.t * 1.6 + u.id) * 0.12, u.id, Math.cos(this.t * 1.3 + u.id) * 0.12); o.scale.setScalar(1.25); o.updateMatrix(); this.push(this.chuteG, o.matrix, this.color(u.p), 0, 0); }
         if (u.stun > s.tick && Math.random() < dt * 9) { const r = () => (Math.random() - 0.5) * u.r * 2, p = [x + r(), y + 0.15, z + r()], q = [x + r(), y + 0.45 + Math.random() * 0.2, z + r()]; fx.line({ a: p, b: q, w: 0.04, c: [0.45, 0.75, 1], life: 0.15, al: 1 }); fx.sparks(q[0], q[1], q[2], 2, 1, [0.6, 0.85, 1]); }
         this.model(u.type, bs, { ta: ta - a, team: this.color(u.p), recoil: Math.max(0, 1 - (s.tick + al - (u.shot || -99)) / 7), walk: an.walk, move: an.mv, aim: an.aim, kneel: an.kn, load: u.cargo / G.data.LOAD, seed: u.id, hit: Math.max(0, 0.3 - (s.tick + al - u.hit) * 0.07) * (inf ? 0.4 : 0.55), dmg: u.armor !== 'inf' && u.hp < u.max * 0.6 ? 0.6 - u.hp / u.max * 0.6 : 0 });
@@ -224,6 +225,9 @@
     marks(al) { // selection rings, rally points
       this.ranges(al);
       const g = this.fx.gnd, s = this.sim, w = this.world;
+      for (const id of this.sel) { // a dotted line to whoever a selected unit is following
+        const u = s.get(id), L = u && u.unit && u.p === this.viewer && u.ord.t === 'guard' && s.get(u.ord.id); if (!L) continue; const d = hyp(L.x - u.x, L.y - u.y), n = Math.min(40, Math.floor(d / 0.5)); for (let i = 1; i < n; i++) { const x = u.x + (L.x - u.x) * i / n, z = u.y + (L.y - u.y) * i / n; g.put(x, w.at(x, z) + 0.1, z, 0.16, 0, 0, 0.45, 1, 0.5, 0.8, 0.4); }
+      }
       for (const id of this.sel) {
         const e = s.get(id); if (!e || !this.seen(e)) continue; const mine = e.p === this.viewer, pal = !mine && this.viewer >= 0 && s.ally && s.ally(this.viewer, e.p), c = mine ? [0.75, 1, 0.55] : pal ? [0.45, 0.75, 1] : e.p < 0 ? [1, 0.95, 0.7] : [1, 0.35, 0.25];
         if (e.unit) { const x = e.px + (e.x - e.px) * al, z = e.py + (e.y - e.py) * al; g.put(x, this.floor(e, x, z) + 0.05, z, (e.r + 0.16) * 2.3, 0, 7, c[0], c[1], c[2], 0.95, 0.2); }

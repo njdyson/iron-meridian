@@ -367,6 +367,9 @@
   function trap() { const p = P(), L = 0.27; for (const [x, z, a] of [[-0.24, -0.2, 0.3], [0.23, 0.22, 1.2], [0.24, -0.26, 2]]) for (const [u, v] of [[1, 0], [-0.5, 0.87], [-0.5, -0.87]]) { const c = Math.cos(a), s = Math.sin(a), X = (u * c - v * s) * L, Z = (u * s + v * c) * L; p.bar([x - X * 0.8, 0.52, z - Z * 0.8], [x + X, 0, z + Z], 0.042, 0.042, C.rust, { s: 4 }); } return p.done(); }
   function mine() { return P().cyl(0, 0, 0, 0.17, 0.15, 0.06, C.drab2, { s: 10 }).cyl(0, 0.06, 0, 0.07, 0.06, 0.035, C.brass, { s: 8 }).done(); }
 
+  // Sandbags round a soldier who has bedded in: a horseshoe, open at the back
+  function bags() { const p = P(); for (const [n, r, y, k] of [[7, 0.36, 0, 0], [6, 0.35, 0.09, 0.5]]) for (let i = 0; i < n; i++) { const a = (i + k - 3) * 0.62; p.box(Math.cos(a) * r, y, Math.sin(a) * r, 0.12, 0.1, 0.23, C.sand, { ry: -a, b: 0.03 }); } return p.done(); }
+
   // What is left of a building: broken slabs, bent beams and wall stumps on its footprint.
   function rubble(w, h) {
     const r = G.map.rng(w * 7 + h), p = P(), n = Math.round(w * h * 5), J = k => (r() - 0.5) * k; p.box(0, -0.06, 0, w - 0.2, 0.09, h - 0.2, 0x4a443c, { b: 0.02 });
@@ -393,5 +396,5 @@
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, flag, snow: false, bridge, shell, missile, nuke, rubble, scaffold, wire, trap, mine, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, flag, snow: false, bridge, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});
