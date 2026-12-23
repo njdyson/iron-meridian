@@ -148,7 +148,7 @@
         const an = this.state(b.id, live), hp = b.hp / b.max;
         const home = b.type === 'house'; if (this.ride && this.ride.fp && this.ride.at === b.id) continue; // seen from inside
         if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
-        this.model(home ? 'house' + b.k : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false, b.mk ? 1.1 : 1), { ta: b.pt + wrap(b.ta - b.pt) * al, team: this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.type === 'silo' && b.p >= 0 ? s.players[b.p].sup / (G.data.SUPER_TIME * TPS) : 0 });
+        this.model(home ? 'house' + b.k : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false, b.mk ? 1.1 : 1), { ta: b.pt + wrap(b.ta - b.pt) * al, team: this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
         if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.models['house' + b.k].top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6), this.color(p), 0, 0); }
         if (b.field) this.push(this.badgeG[b.field], this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), this.color(b.p), 0, 0);
         if (b.mk) this.push(this.studG[b.w], this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), this.color(b.p), 0, 0);
@@ -285,7 +285,7 @@
         o.position.set(px, py + 0.5, pz); o.rotation.set(down ? Math.PI : 0, 0, 0); o.scale.setScalar(1); o.updateMatrix(); this.push(this.nukeG, o.matrix, NEUTRAL, 0, 0);
         const k = down ? 1 : -1; for (let i = 0; i < 2; i++) { fx.fire(px, py + 0.4 + k * 0.7, pz, 1, 0.5, 0.3); fx.smoke(px, py + k * 1.1, pz, 1, 0.7, 2.4, 0.6, 0.1); } return;
       }
-      const e = q.at0 || (q.at0 = { h0: q.k === 'barrage' ? 9 : Math.max(-0.3, w.at(q.sx, q.sy)) + (q.air ? 2.3 : 0.5 + this.perch(this.sim.get(q.by))) }), l = hyp(q.tx - q.sx, q.ty - q.sy) || 1, t = Math.min(1, hyp(x - q.sx, z - q.sy) / l), h1 = Math.max(-0.3, w.at(q.tx, q.ty)) + (q.tair ? 2.3 : 0.25);
+      const e = q.at0 || (q.at0 = { h0: Math.max(-0.3, w.at(q.sx, q.sy)) + (q.air ? 2.3 : 0.5 + this.perch(this.sim.get(q.by))) }), l = hyp(q.tx - q.sx, q.ty - q.sy) || 1, t = Math.min(1, hyp(x - q.sx, z - q.sy) / l), h1 = Math.max(-0.3, w.at(q.tx, q.ty)) + (q.tair ? 2.3 : 0.25);
       const arc = q.w.arc ? l * 0.42 : q.w.head === 'rocket' ? Math.min(0.9, l * 0.12) : 0, y = e.h0 + (h1 - e.h0) * t + 4 * arc * t * (1 - t); const sl = (h1 - e.h0) / l + 4 * arc * (1 - 2 * t) / l;
       o.position.set(x, y, z); o.rotation.set(0, -Math.atan2(q.ty - q.sy, q.tx - q.sx), Math.atan(sl), 'YXZ'); o.scale.setScalar(q.w.arc ? 1.7 : 1); o.updateMatrix(); o.rotation.order = 'XYZ';
       const rk = q.w.head === 'rocket'; this.push(rk ? this.missileG : this.shellG, o.matrix, NEUTRAL, rk ? 0 : 0.6, 0);
@@ -321,7 +321,7 @@
         }
         case 'hit': {
           const h = y + (e.air ? 2.3 : e.b ? 0.5 : 0.25);
-          { const k = { howitzer: 0.95, barrage: 1.05, bomb: 1.15, hail: 0.6, bastion: 0.8 }[e.k]; if (k) { fx.blast(e.x, y, e.y, k); break; } }
+          { const k = { howitzer: 0.95, bomb: 1.15, hail: 0.6, bastion: 0.8 }[e.k]; if (k) { fx.blast(e.x, y, e.y, k); break; } }
           fx.flash(e.x, h, e.y, 1.15, null, 0.1); fx.fire(e.x, h, e.y, 4, 0.26, 0.3); fx.smoke(e.x, h, e.y, 2, 0.3, 0.8, 0.22, 0.5); fx.sparks(e.x, h, e.y, 6, 2); if (!e.air && !e.b) fx.mark(e.x, y + 0.02, e.y, 0.6, 4, 0.6, 25); break;
         }
         case 'die': {
@@ -332,7 +332,6 @@
           break;
         }
         case 'bdie': { const team = this.color(e.p), n = e.w * e.h, rk = e.w + 'x' + e.h; this.fallen.push({ rub: this.rub[rk] || (this.rub[rk] = G.models.rubble(e.w, e.h)), x: e.x, z: e.y, w: e.w, h: e.h, team, t: 0, s: 0, life: 40 }); fx.blast(e.x, y + 0.3, e.y, 1 + n * 0.13, team); for (let i = 0; i < n; i++) { const X = e.x + (Math.random() - 0.5) * e.w, Z = e.y + (Math.random() - 0.5) * e.h; setTimeout(() => { if (this.world === w) { fx.blast(X, w.raw(X, Z) + 0.15, Z, 0.7 + Math.random() * 0.5, team); } }, 60 + i * 80 + Math.random() * 90); } for (let i = 0; i < n * 2; i++) fx.smoke(e.x + (Math.random() - 0.5) * e.w, y + 0.2, e.y + (Math.random() - 0.5) * e.h, 1, 1.1, 3.2, 0.28, 0.5); fx.mark(e.x, y + 0.03, e.y, Math.max(e.w, e.h) * 1.7, 4, 1, 120); break; }
-        case 'power': if (e.k === 'rush') { for (const k of [2.1, 1.4, 0.8]) fx.wave(e.x, y + 0.12, e.y, e.r * k, 0.7, [0.35, 0.3, 0.08]); break; } if (e.k !== 'pulse') break; fx.wave(e.x, y + 0.12, e.y, e.r * 2.1, 0.7, [0.12, 0.3, 0.55]); fx.wave(e.x, y + 0.14, e.y, e.r * 1.4, 0.45, [0.2, 0.4, 0.6]); fx.glow(e.x, y, e.y, e.r * 2.6, [0.1, 0.22, 0.5], 0.5); fx.flash(e.x, y + 0.5, e.y, e.r * 0.7, [0.3, 0.55, 0.8], 0.25); for (let i = 0; i < 9; i++) { const a = i * 0.7 + Math.random() * 0.4, R = e.r * (0.55 + Math.random() * 0.4), X = e.x + Math.cos(a) * R, Z = e.y + Math.sin(a) * R; fx.bolt([e.x, y + 1.2, e.y], [X, w.at(X, Z) + 0.1, Z]); } break;
         case 'laid': fx.smoke(e.x, y + 0.1, e.y, 3, 0.3, 0.7, 0.5, 0.3); break;
         case 'unlaid': if (e.why === 'blow') fx.blast(e.x, y, e.y, 0.95); else if (e.k !== 'mine') { fx.sparks(e.x, y + 0.2, e.y, 6, 1.5); fx.smoke(e.x, y + 0.1, e.y, 2, 0.3, 0.7, 0.5, 0.3); } break;
         case 'sell': fx.smoke(e.x, y + 0.2, e.y, 14, 0.9, 1.3, 0.55, 0.4); break;
@@ -342,7 +341,12 @@
         case 'capture': case 'fixed': fx.wave(e.x, y + 0.2, e.y, 5, 0.7, [0.7, 1, 0.6]); fx.sparks(e.x, y + 0.8, e.y, 24, 2.6, [0.8, 1, 0.6]); break;
         case 'rank': fx.wave(e.x, y + 0.1, e.y, 2, 0.6, [1, 0.9, 0.4]); fx.sparks(e.x, y + 0.6, e.y, 14, 1.8, [1, 0.85, 0.35]); break;
         case 'launch': fx.smoke(e.x, y + 0.3, e.y, 24, 1.1, 2.6, 0.65, 0.3); fx.shake = Math.max(fx.shake, 0.25); break;
-        case 'burst': fx.flash(e.x, y + 0.8, e.y, e.r * 3, [0.5, 0.75, 1], 0.4); fx.flash(e.x, y + 1, e.y, e.r * 1.6, [1, 0.8, 0.5], 0.9); fx.wave(e.x, y + 0.15, e.y, e.r * 2.2, 0.7, [0.3, 0.55, 0.9]); fx.wave(e.x, y + 0.2, e.y, e.r * 1.5, 1, [1, 0.6, 0.3]); for (let i = 0; i < 14; i++) { const a = i * 0.45 + Math.random() * 0.4, R = e.r * (0.5 + Math.random() * 0.5), X = e.x + Math.cos(a) * R, Z = e.y + Math.sin(a) * R; fx.bolt([e.x, y + 1.6, e.y], [X, w.at(X, Z) + 0.1, Z]); fx.fire(X, w.at(X, Z) + 0.2, Z, 1, 1.1, 1.1); } fx.smoke(e.x, y + 0.5, e.y, 16, 1.6, 3.4, 0.3, 0.55); fx.mark(e.x, y + 0.03, e.y, e.r * 1.9, 4, 1, 240); if (near) fx.shake = Math.max(fx.shake, 0.9); break;
+        case 'burst': if (e.type === 'atom') { // no lightning: a white flash, a ring of dust and a tall column of smoke
+          fx.flash(e.x, y + 1, e.y, e.r * 3.2, [1, 0.95, 0.8], 0.7); fx.flash(e.x, y + 2, e.y, e.r * 1.5, [1, 0.6, 0.25], 1.6); fx.wave(e.x, y + 0.15, e.y, e.r * 2.3, 1.1, [1, 0.75, 0.4]); fx.wave(e.x, y + 0.2, e.y, e.r * 1.6, 1.6, [0.8, 0.5, 0.3]);
+          for (let i = 0; i < 22; i++) { const a = i * 0.2856 * 3 + Math.random() * 0.3, R = e.r * (0.25 + Math.random() * 0.75), X = e.x + Math.cos(a) * R, Z = e.y + Math.sin(a) * R; fx.fire(X, w.at(X, Z) + 0.2, Z, 1, 1.4, 1.5); fx.smoke(X, w.at(X, Z) + 0.3, Z, 1, 1.2, 3.5, 0.4, 0.5); }
+          for (let i = 0; i < 9; i++) fx.smoke(e.x, y + 0.5 + i * 0.7, e.y, 3, i > 5 ? 2.6 : 1.3, 5, 0.28, 0.6); fx.mark(e.x, y + 0.03, e.y, e.r * 2, 4, 1, 300); fx.shake = Math.max(fx.shake, near ? 1.4 : 0.4); break;
+        }
+          fx.flash(e.x, y + 0.8, e.y, e.r * 3, [0.5, 0.75, 1], 0.4); fx.flash(e.x, y + 1, e.y, e.r * 1.6, [1, 0.8, 0.5], 0.9); fx.wave(e.x, y + 0.15, e.y, e.r * 2.2, 0.7, [0.3, 0.55, 0.9]); fx.wave(e.x, y + 0.2, e.y, e.r * 1.5, 1, [1, 0.6, 0.3]); for (let i = 0; i < 14; i++) { const a = i * 0.45 + Math.random() * 0.4, R = e.r * (0.5 + Math.random() * 0.5), X = e.x + Math.cos(a) * R, Z = e.y + Math.sin(a) * R; fx.bolt([e.x, y + 1.6, e.y], [X, w.at(X, Z) + 0.1, Z]); fx.fire(X, w.at(X, Z) + 0.2, Z, 1, 1.1, 1.1); } fx.smoke(e.x, y + 0.5, e.y, 16, 1.6, 3.4, 0.3, 0.55); fx.mark(e.x, y + 0.03, e.y, e.r * 1.9, 4, 1, 240); if (near) fx.shake = Math.max(fx.shake, 0.9); break;
         case 'nuke': {
           fx.flash(e.x, y + 1, e.y, 30, [1, 0.92, 0.75], 0.55); fx.flash(e.x, y + 2, e.y, 14, [1, 0.6, 0.25], 1.4); fx.wave(e.x, y + 0.2, e.y, 20, 0.9); fx.wave(e.x, y + 0.3, e.y, 13, 1.5, [1, 0.5, 0.2]);
           for (let i = 0; i < 60; i++) { const a = Math.random() * 6.3, r = Math.random() * 5; fx.fire(e.x + Math.cos(a) * r, y + 0.3, e.y + Math.sin(a) * r, 1, 1.5, 1.4); } for (let i = 0; i < 26; i++) { fx.add({ x: e.x + (Math.random() - 0.5), y: y + i * 0.2, z: e.y + (Math.random() - 0.5), vx: 0, vy: 1.9, vz: 0, k: 1, c: [0.32, 0.25, 0.2], s0: 1.5, s1: 3.4, life: 4 + Math.random() * 2, al: 0.85, vr: 0.4 }); }

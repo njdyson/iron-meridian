@@ -1,6 +1,6 @@
 // The research tab in the sidebar: a card for each advanced plant's design, then one for each field, with its three levels and what comes next. The rules are in study.js.
 (function (G) {
-  const { X, B, U, PLANTS, DESIGN, POWERS } = G.data;
+  const { X, B, U, PLANTS, DESIGN } = G.data;
   const PIC = {
     guns: 'M8 40V18q0-10 6-14q6 4 6 14v22zM26 40V18q0-10 6-14q6 4 6 14v22zM44 40V18q0-10 6-14q6 4 6 14v22z', plate: 'M32 3l22 7v14c0 9-9 15-22 20C19 39 10 33 10 24V10z',
     drive: 'M28 3h8l1.500 6 5 2 5.500-3 5.500 5.500-3 5.500 2 5 6 1.500v8l-6 1.500-2 5 3 5.500-5.500 5.500-5.500-3-5 2-1.500 6h-8l-1.500-6-5-2-5.500 3-5.500-5.500 3-5.500-2-5-6-1.500v-8l6-1.500 2-5-3-5.500 5.500-5.500 5.500 3 5-2zM32 20a9 9 0 100 18 9 9 0 000-18z',
@@ -22,7 +22,7 @@
     if (!Q.designs.length) el('p', 'lead', 'Pick one to begin with. The design of a second costs three times as much.', g);
     for (const k in PLANTS) {
       const p = PLANTS[k], why = s.undrawn(me, k), up = s.has(me, k), c = el('section', 'field plant' + (why === 'done' || up ? ' mine' : ''), '', g), hd = el('header', '', '', c), i = el('img', '', '', hd); c.id = 'pl-' + k; c.title = B[k].tip; i.src = P.art(k) || ''; i.alt = ''; el('b', '', B[k].name, hd);
-      const L = G.tree.opens(k).map(q => (U[q] || B[q]).name); el('p', '', `${L.join(', ')}. ${POWERS[p.support].name}.`, c); if (!up) { el('p', 'good', p.gain, c); el('p', 'bad', p.loss, c); }
+      const L = G.tree.opens(k).map(q => (U[q] || B[q]).name); el('p', '', `${L.join(', ')}.`, c); if (!up) { el('p', 'good', p.gain, c); el('p', 'bad', p.loss, c); }
       if (up) { el('p', 'good', 'Standing', c); continue; } if (why === 'done') { el('p', 'good', 'Design ready. Build it from the Buildings tab', c); continue; }
       if (why === 'busy') { const w = el('div', 'work', '', c); el('i', '', '', w); el('span', '', '', w); const x = el('button', '', '×', w); x.title = 'Stop and get the money back'; x.setAttribute('aria-label', `Stop the design of the ${small(k)}`); x.onclick = () => { P.cmd({ t: 'drop', k }); P.click(0.6); }; continue; }
       const b = el('button', 'start', '', c), d = DESIGN[s.nth(me)]; b.id = 'rs-' + k; if (why) { b.disabled = true; b.textContent = WHY()[why]; continue; } el('span', '', 'Design', b); el('small', '', `$${d.cost.toLocaleString()}, ${time(d.time)}`, b); b.onclick = () => { b.blur(); P.start(k); };

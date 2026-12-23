@@ -36,8 +36,8 @@
     },
     // Give a centre its field. It is chosen when the centre is ordered. Only a captured one still has to be told
     assign(b, k) { b.field = k; b.lv = this.players[b.p].stole[k] || 0; this.power(); },
-    // Stop the work in a centre and give the money back
-    quit(b) { const j = b.job; if (!j) return; b.job = null; this.players[b.p].credits += j.paid; },
+    // Stop the work in a centre or silo and give the money back
+    quit(b) { while (b.want) this.scrap(b); const j = b.job; if (!j) return; b.job = null; this.players[b.p].credits += j.paid; },
     finish(b) { const { k, lv } = b.job, p = b.p; b.job = null; if (lv) b.lv = lv; else b.plans.push(k); this.power(); this.emit('tech', { p, k, lv }); },
     // A level that comes from elsewhere, such as a spy: into the centre for that field if there is one, or else kept for good
     learn(P, k, lv) { const b = this.centres(P.id).find(b => b.field === k); if (b) b.lv = Math.max(b.lv, lv); else P.stole[k] = Math.max(P.stole[k] || 0, lv); this.power(); },
@@ -49,12 +49,11 @@
       for (const k in X) { const v = C.reduce((a, b) => b.field === k && b.up >= 1 ? Math.max(a, b.lv) : a, P.stole[k] || 0); if (v) tech[k] = v; }
       for (const b of C) b.plans.forEach(k => plans.add(k)); P.designs = [...new Set([...P.plans, ...plans])]; for (const b of L) if (PLANTS[b.type] && !P.plans.includes(b.type)) plans.add(b.type); P.drawn = plans.size;
       const sum = q => { let v = 0; for (const f in X) v += (X[f][q] || 0) * (tech[f] || 0); return v; }, best = q => { for (const f in X) if (X[f].best && X[f].best[q] && tech[f] >= X[f].lv.length) return X[f].best[q]; return 0; };
-      P.tech = tech; P.make = 1 + sum('make'); P.cheap = sum('cheap'); P.ore = 1 + sum('ore'); P.raise = 1 + sum('raise'); P.oil = best('oil') || 1; P.over = best('charge'); P.grid = best('grid') || 1;
+      P.tech = tech; P.make = 1 + sum('make'); P.cheap = sum('cheap'); P.ore = 1 + sum('ore'); P.raise = 1 + sum('raise'); P.oil = best('oil') || 1; P.over = best('charge') || 1; P.grid = best('grid') || 1;
       const k = { dmg: 1 + sum('dmg'), arm: 1 - sum('arm'), quick: 1 + sum('spd'), raze: best('raze') || 1, heal: best('heal') }, was = P.kit; if (KIT.every(q => k[q] === was[q])) return; P.kit = k;
       for (const L of [this.units, this.blds, this.inside()]) for (const e of L) if (e.p === P.id && !e.dead) e.kit = better(e.kit, k);
     },
     price(p, type) { return U[type] ? Math.round(U[type].cost * (1 - this.players[p].cheap)) : B[type].cost; }, // what player p pays for a unit or building
-    extra(P) { return P.over && this.tick % 2 === 0 ? 1 : 0; }, // more charge for the support power and the missile this tick
 
     // ---------- upgraded defences ----------
     arm(b) { return b.mk ? MK[b.type].w : W[b.wp]; }, // what a building fires

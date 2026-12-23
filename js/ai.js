@@ -1,9 +1,9 @@
 // Computer opponent. It plays by the player's rules: same prices, same
 // prerequisites, and it only aims at things its own units can see.
 (function (G) {
-  const { ORE, TPS, PACE, U, B, X, FIELDS, MK, SPY, PLANTS, POWERS, LAY, DIFF, SUPER_TIME } = G.data;
+  const { ORE, TPS, PACE, U, B, X, FIELDS, MK, SPY, PLANTS, LAY, DIFF } = G.data;
   const { N } = G.map;
-  const LEAN = { works: { guns: 3, plate: 3, drive: 1, ore: 2, tech: 2 }, yard: { guns: 2, plate: 1, drive: 3, ore: 3, tech: 1 }, dynamo: { guns: 2, plate: 2, drive: 1, ore: 2, tech: 3 } }; // how likely a computer is to pick each field, by the plant it goes for first
+  const LEAN = { works: { guns: 3, plate: 2, drive: 1, ore: 3, tech: 1 }, yard: { guns: 2, plate: 2, drive: 3, ore: 2, tech: 1 }, dynamo: { guns: 2, plate: 2, drive: 1, ore: 3, tech: 2 } }; // how likely a computer is to pick each field, by the plant it goes for first
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
 
   class AI {
@@ -32,7 +32,6 @@
       if (k % 15 === 0) { this.build(); this.train(); }
       if (k % 20 === 0) this.fight();
       if (k % 60 === 0) this.chores();
-      if (k % 40 === 0) this.support();
       if (k % 50 === 0) { this.sorties(); this.raid(); this.jumps(); }
     }
 
@@ -48,7 +47,7 @@
         const air = s.units.some(u => u.fly && this.foe(u));
         const spare = P.supply - P.drain;
         if (air && this.n('sam') < Math.min(3, d.def / 3) && s.allowed(P.id, 'sam')) this.cmd({ t: 'build', type: 'sam' });
-        else if (d.tier > 1 && P.credits > 5500 && s.allowed(P.id, 'silo') && spare > 130) this.cmd({ t: 'build', type: 'silo' });
+        else if (d.tier > 1 && P.credits > 5000 && s.allowed(P.id, 'silo') && spare > 130) this.cmd({ t: 'build', type: 'silo' });
         else if (this.n('tower') < Math.min(2, d.tier) && sec > 170 && P.credits > 700 && s.allowed(P.id, 'tower')) this.cmd({ t: 'build', type: 'tower' }); // sees trouble coming
         else if (have < Math.min(d.def + (P.tech.tech ? 1 : 0), sec / (d.def > 5 ? 60 : 130)) && P.credits > 900) {
           const L = ['bastion', 'battery', 'arc'].filter(k => s.allowed(P.id, k)), best = L[Math.floor(s.rnd() * L.length)], t = d.tier > 1 && best && spare > 90 && s.rnd() < 0.5 ? best : s.rnd() < 0.5 ? 'bunker' : 'turret';
@@ -91,6 +90,7 @@
         if (n('lab') && !n('silo') && spare < 150) return 'power';
       }
       if (P.credits > 3500 && n('factory') < 2) return 'factory';
+      if (!n('atom') && n('lab') && spare < 150 && P.credits > 3200 && s.allowed(P.id, 'atom')) return 'atom';
       if (P.credits > 5000 && n('barracks') < 2) return 'barracks';
       if (spare < 100 && P.credits > 2500) return 'power';
       return null;
@@ -237,21 +237,7 @@
       this.cmd({ t: 'lay', ids: [u.id], k, x: x - dy * w, y: y + dx * w, x2: x + dy * w, y2: y - dx * w });
     }
 
-    // Use a support power on the best spot in sight, once it is worth spending.
-    support() { for (const q of this.P.plants) { const k = PLANTS[q].support; if (this.s.armed(this.P, k)) this.strike(k); } }
-    strike(k) {
-      const { s, P } = this, d = POWERS[k];
-      let best = null, bs = 1100;
-      if (k === 'rush') { // when a good part of an attack is in the fight
-        const L = s.units.filter(u => this.wave.has(u.id) && !u.dead && !u.fly && s.sees(P.id, u)); bs = 3; for (const e of L) if (e.tgt) { const v = L.filter(f => hyp(f.x - e.x, f.y - e.y) < d.r).length; if (v > bs) { bs = v; best = e; } }
-      } else {
-        const L = s.units.filter(u => this.foe(u) && !u.fly && !u.dead && s.sees(P.id, u)).concat(s.blds.filter(b => this.foe(b) && s.sees(P.id, b)));
-        const worth = e => k === 'pulse' ? (e.armor === 'inf' || (!e.unit && !e.wp) ? 0 : (U[e.type] || B[e.type]).cost) : (U[e.type] || B[e.type]).cost * (e.unit ? 1 : 0.5);
-        for (const e of L) { let v = 0; for (const f of L) if (hyp(f.x - e.x, f.y - e.y) < d.r) v += worth(f); if (v > bs) { bs = v; best = e; } }
-        if (best && k === 'pulse' && !s.units.some(u => u.p === P.id && u.w && hyp(u.x - best.x, u.y - best.y) < 9)) best = null; // no use freezing them with nobody there to finish the job
-      }
-      if (best && s.canSupport(P, k, best.x, best.y)) this.cmd({ t: 'power', k, x: best.x, y: best.y });
-    }
+
 
     // How well a place is guarded against aircraft (air), or against soldiers dropped beside it
     guard(q, air) { let n = 0; for (const e of this.s.blds) if (e.wp && this.foe(e) && e.up >= 1 && hyp(e.x - q.x, e.y - q.y) < (air ? 12 : 9) && (e.seen >> this.P.id & 1)) n += air ? (e.wp === 'sam' ? 1.5 : 0) : e.wp === 'sam' ? 0 : 1; if (air) for (const u of this.s.units) if (u.type === 'flak' && this.foe(u) && this.s.sees(this.P.id, u) && hyp(u.x - q.x, u.y - q.y) < 9) n += 1; else if (u.type === 'rocket' && this.foe(u) && this.s.sees(this.P.id, u) && hyp(u.x - q.x, u.y - q.y) < 6) n += 0.3; return n; }
@@ -328,7 +314,8 @@
         if (u.type === 'mcv' && u.ord.t === 'idle') { if (!s.deploy(u)) this.cmd({ t: 'move', ids: [u.id], x: u.x + (s.rnd() - 0.5) * 12, y: u.y + (s.rnd() - 0.5) * 12 }); }
       }
       this.garrison();
-      if (P.sup >= SUPER_TIME * TPS) {
+      const silo = s.blds.find(b => b.p === P.id && b.type === 'silo' && !b.dead); if (silo && P.credits > 4000 && silo.want < 1 && !s.noMissile(P.id, silo)) this.cmd({ t: 'missile', id: silo.id });
+      if (silo && silo.arms) {
         let best = null, bs = 0;
         for (const b of s.blds) if (this.foe(b)) { let v = 0; for (const c of s.blds) if (c.p === b.p && hyp(c.x - b.x, c.y - b.y) < 5) v += B[c.type].cost + 100; if (v > bs) { bs = v; best = b; } }
         if (best) this.cmd({ t: 'super', x: best.x, y: best.y });
