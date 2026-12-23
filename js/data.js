@@ -193,24 +193,36 @@
   // the damage that gets through. sight: extra cells seen. A shell from the side or from behind does side or rear times the damage.
   // coax: has a second gun, on the right button. wild: how far a fast gun strays, in radians. What a gun does follows from its entry in W:
   // shells fly straight on, arcing ones come down where you point, the rest hit at once. A vehicle without a gun can only be driven.
+  // How each one handles. wheel: it has wheels, and this is the tightest circle it can drive, in cells: it can't turn on the spot. Without it, tracks or a cushion of air.
+  // grip: how fast sliding sideways is stopped (cells/s, each second). roll: how much of the brake is felt with nothing pressed. mass: what counts when it rams something.
   const CREW = {
-    buggy: { speed: 1.25, back: 0.5, turn: 2.6, pull: 5, brake: 10, range: 8, cd: 0.24, take: 0.6, sight: 6, wild: 0.04 },
-    tank: { speed: 1.25, back: 0.6, turn: 1.9, pull: 4, brake: 8, range: 11, cd: 1.6, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.8, coax: 1 },
-    carrier: { speed: 1.2, back: 0.5, turn: 2.2, pull: 4, brake: 8, range: 7.5, cd: 0.28, take: 0.6, sight: 5, wild: 0.04 },
-    flak: { speed: 1.2, back: 0.5, turn: 2.2, pull: 4, brake: 8, range: 9, cd: 0.34, take: 0.6, sight: 5, wild: 0.03 },
-    skim: { speed: 1.25, back: 0.7, turn: 2.2, pull: 3, brake: 3, range: 10, cd: 1.4, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.7 }, // slides on before it stops
-    jam: { speed: 1.2, back: 0.6, turn: 2.2, pull: 4, brake: 8, range: 8.5, cd: 3.4, take: 0.6, sight: 5 },
-    hail: { speed: 1.2, back: 0.6, turn: 1.8, pull: 3.5, brake: 8, range: 12, cd: 5.2, take: 0.7, sight: 5 },
-    howitzer: { speed: 1.2, back: 0.6, turn: 1.6, pull: 3, brake: 8, range: 14, cd: 4.6, take: 0.7, sight: 6 },
-    heavy: { speed: 1.2, back: 0.6, turn: 1.4, pull: 2.5, brake: 7, range: 11, cd: 1.6, take: 0.7, sight: 5, side: 1.25, rear: 1.7, splash: 0.9, coax: 1 },
-    lance: { speed: 1.2, back: 0.6, turn: 1.7, pull: 3, brake: 7, range: 11, cd: 2.4, take: 0.7, sight: 5 },
-    harvester: { speed: 1.2, back: 0.6, turn: 1.8, pull: 3, brake: 8, take: 0.7, sight: 5 },
-    miner: { speed: 1.2, back: 0.6, turn: 1.7, pull: 3, brake: 8, range: 7.5, cd: 0.28, take: 0.7, sight: 5, wild: 0.04 },
-    fixer: { speed: 1.2, back: 0.6, turn: 2, pull: 3.5, brake: 8, take: 0.6, sight: 5 },
-    mcv: { speed: 1.2, back: 0.6, turn: 1.4, pull: 2.5, brake: 7, take: 0.7, sight: 5 },
-    // On foot: forward and sideways go by where you look. wild: how far off a shot can go, in radians, on the move and from the hip. Dead straight when standing still with the scope up.
-    marks: { foot: 1, speed: 1.15, back: 0.7, turn: 0, pull: 9, brake: 14, range: 15, cd: 1.9, take: 0.8, sight: 5, wild: [0.09, 0.035], scope: 0.45 },
+    buggy: { speed: 1.25, back: 0.5, turn: 2.6, wheel: 0.5, grip: 9, roll: 0.3, mass: 1, pull: 5, brake: 11, range: 8, cd: 0.24, take: 0.6, sight: 6, wild: 0.04 },
+    tank: { speed: 1.25, back: 0.6, turn: 1.9, grip: 24, roll: 0.5, mass: 4, pull: 4, brake: 8, range: 11, cd: 1.6, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.8, coax: 1 },
+    carrier: { speed: 1.2, back: 0.5, turn: 2.2, wheel: 0.65, grip: 11, roll: 0.3, mass: 2, pull: 4, brake: 9, range: 7.5, cd: 0.28, take: 0.6, sight: 5, wild: 0.04 },
+    flak: { speed: 1.2, back: 0.5, turn: 2.2, wheel: 0.6, grip: 10, roll: 0.3, mass: 1.5, pull: 4, brake: 9, range: 9, cd: 0.34, take: 0.6, sight: 5, wild: 0.03 },
+    skim: { speed: 1.25, back: 0.7, turn: 2.2, grip: 3.2, roll: 0.6, mass: 2, pull: 3.4, brake: 4, range: 10, cd: 1.4, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.7 }, // slides on before it stops
+    jam: { speed: 1.2, back: 0.6, turn: 2.2, wheel: 0.6, grip: 10, roll: 0.3, mass: 1.5, pull: 4, brake: 9, range: 8.5, cd: 3.4, take: 0.6, sight: 5 },
+    hail: { speed: 1.2, back: 0.6, turn: 1.8, wheel: 0.7, grip: 10, roll: 0.35, mass: 2, pull: 3.5, brake: 8, range: 12, cd: 5.2, take: 0.7, sight: 5 },
+    howitzer: { speed: 1.2, back: 0.6, turn: 1.6, grip: 24, roll: 0.5, mass: 3, pull: 3, brake: 8, range: 14, cd: 4.6, take: 0.7, sight: 6 },
+    heavy: { speed: 1.2, back: 0.6, turn: 1.4, grip: 24, roll: 0.45, mass: 7, pull: 2.5, brake: 7, range: 11, cd: 1.6, take: 0.7, sight: 5, side: 1.25, rear: 1.7, splash: 0.9, coax: 1 },
+    lance: { speed: 1.2, back: 0.6, turn: 1.7, grip: 24, roll: 0.5, mass: 5, pull: 3, brake: 7, range: 11, cd: 2.4, take: 0.7, sight: 5 },
+    harvester: { speed: 1.2, back: 0.6, turn: 1.8, grip: 24, roll: 0.5, mass: 5, pull: 3, brake: 8, take: 0.7, sight: 5 },
+    miner: { speed: 1.2, back: 0.6, turn: 1.7, wheel: 0.6, grip: 14, roll: 0.35, mass: 6, pull: 3, brake: 8, range: 7.5, cd: 0.28, take: 0.7, sight: 5, wild: 0.04 },
+    fixer: { speed: 1.2, back: 0.6, turn: 2, wheel: 0.65, grip: 10, roll: 0.3, mass: 2, pull: 3.5, brake: 8, take: 0.6, sight: 5 },
+    mcv: { speed: 1.2, back: 0.6, turn: 1.4, grip: 24, roll: 0.45, mass: 8, pull: 2.5, brake: 7, take: 0.7, sight: 5 },
+    // On foot: forward and sideways go by where you look. wild: how far off a shot can go, in radians, on the move and from the hip. Dead straight when standing still
+    // with the weapon at the eye, which slows them to `scope` of their speed and brings things `zoom` times nearer. fat: how near a shot must pass to hit.
+    marks: { foot: 1, speed: 1.15, back: 0.7, turn: 0, pull: 9, brake: 14, range: 15, cd: 1.9, take: 0.8, sight: 5, wild: [0.09, 0.035], scope: 0.45, zoom: 10 },
+    rifle: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 10, brake: 14, range: 7.5, cd: 0.42, take: 0.7, sight: 4, wild: [0.06, 0.03], scope: 0.6, zoom: 2 },
+    rocket: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 9, brake: 14, range: 9.5, cd: 2, take: 0.7, sight: 4, wild: [0.06, 0.025], scope: 0.5, zoom: 2.5, side: 1.2, rear: 1.5, splash: 0.6 },
+    flame: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 9, brake: 14, range: 3.4, cd: 0.25, take: 0.7, sight: 4, wild: [0.05, 0.05], scope: 0.7, zoom: 1.6, fat: 0.25 },
+    coil: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 8, brake: 14, range: 5.6, cd: 1.7, take: 0.7, sight: 4, wild: [0.05, 0.03], scope: 0.6, zoom: 2, fat: 0.15 },
+    engineer: { foot: 1, speed: 1.25, back: 0.7, turn: 0, pull: 10, brake: 14, take: 0.7, sight: 4, scope: 0.6, zoom: 4 },
+    medic: { foot: 1, speed: 1.25, back: 0.7, turn: 0, pull: 10, brake: 14, take: 0.7, sight: 4, scope: 0.6, zoom: 4 },
+    spy: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 10, brake: 14, take: 0.7, sight: 4, scope: 0.6, zoom: 4 },
   };
+  // Ramming, only by a vehicle that a person drives. Damage grows with the square of the speed they close at. hit: to vehicles, for each unit of mass. man: to soldiers. min: slower than this only pushes.
+  const RAM = { hit: 8, man: 45, min: 0.8, side: 1.15, rear: 1.3 };
 
   const COLORS = [
     { name: 'Crimson', hex: 0xd12a1c }, { name: 'Cobalt', hex: 0x2a62d9 }, { name: 'Gold', hex: 0xe8a80c },
@@ -224,12 +236,12 @@
   for (const k in W) { const w = W[k]; w.dmg = r2(w.dmg * (once[k] || PACE.hit)); w.cd = r2(w.cd * (k === 'snipe' ? PACE.cd / PACE.hit : PACE.cd)); if (w.stun) w.stun = r2(w.stun * PACE.cd); }
   for (const k in U) { const u = U[k]; u.speed = r2(u.speed * PACE.move); u.time = Math.round(u.time * PACE[u.q]); if (u.turn) u.turn = r2(u.turn * PACE.turn); if (u.turret) u.turret = r2(u.turret * PACE.turn); if (u.heal) u.heal.rate = r2(u.heal.rate * PACE.mend); }
   for (const k in B) { const b = B[k]; if (b.w1 || k === 'tower') b.hp = Math.round(b.hp * PACE.hold / 10) * 10; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
-  for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); if (c.cd) c.cd = r2(c.cd * PACE.cd); }
+  for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); if (c.grip) c.grip = r2(c.grip * PACE.move); if (c.cd) c.cd = r2(c.cd * PACE.cd); }
   for (const k in X) for (const l of X[k].lv) l.time = Math.round(l.time * PACE.up);
   REFIT.time = Math.round(REFIT.time * PACE.def);
   for (const k in MK) { const m = MK[k], w = W[B[k].w1]; m.w = Object.assign({}, w, { dmg: r2(w.dmg * m.dmg), range: r2(w.range + m.range) }); m.price = Math.round(B[k].cost * REFIT.price / 10) * 10; }
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, NEXT, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 25 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, NEXT, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 26 };
 })(globalThis.G = globalThis.G || {});

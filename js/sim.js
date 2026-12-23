@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, RAM, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const PLAIN = { dmg: 1, arm: 1, quick: 1, raze: 1, heal: 0 }; // what units and defences carry before any research (study.js)
@@ -187,7 +187,7 @@
         case 'crew': this.board(P, c.id); break;
         case 'helm': { // how the driver holds the controls, until the next one. f: forward, s: steer, a: aim in radians, r: how far off the aim point is, g: 1 main gun, 2 second gun, 4 scope up, 8 sight on an aircraft
           const u = this.get(P.crew), n = v => Number.isFinite(v) ? v : 0, k = v => Math.min(1, Math.max(-1, n(v)));
-          if (u && u.crew) Object.assign(u.crew, { f: k(c.f), s: k(c.s), a: wrap(k(c.a / 10) * 10), r: Math.max(1, n(c.r)), g: n(c.g) & 15 }); break;
+          if (u && u.crew) Object.assign(u.crew, { f: k(c.f), s: k(c.s), a: wrap(k(c.a / 10) * 10), r: Math.max(1, n(c.r)), g: n(c.g) & 31 }); break;
         }
         case 'missile': { const b = this.get(c.id); if (!this.noMissile(p, b)) b.want++; break; }
         case 'scrap': { const b = this.get(c.id); if (b && b.type === 'silo' && b.p === p && !b.dead) this.scrap(b); break; }
@@ -518,6 +518,7 @@
             const push = Math.min(0.12, (r - d) * 0.5);
             let wa = 0.5; if (a.goal && !b.goal) wa = 0.25; else if (b.goal && !a.goal) wa = 0.75;
             if (a.armor === 'inf' && b.armor !== 'inf') wa = 0.95; else if (b.armor === 'inf' && a.armor !== 'inf') wa = 0.05;
+            if (a.crew && b.armor !== 'inf' && a.armor !== 'inf' || b.crew && a.armor !== 'inf' && b.armor !== 'inf') wa = this.mass(b) / (this.mass(a) + this.mass(b)); // with a person at the wheel, weight decides who gives way
             if (a.bed > 0) wa = 0; else if (b.bed > 0) wa = 1; // bedded in: only the other one gives way
             // slide past each other rather than meeting head-on
             const s = a.goal && b.goal ? 0.35 : 0;
@@ -528,7 +529,7 @@
         }
       }
     }
-    squash(v, by) { v.hp = 0; v.flat = 1; this.kill(v, by); }
+    squash(v, by) { if (by.crew) this.emit('strike', { p: by.p, id: v.id, type: v.type, n: Math.ceil(v.hp), where: 'over', dead: true }); v.hp = 0; v.flat = 1; this.kill(v, by); }
 
     // ---------- wire, traps and mines ----------
     canLay(p, i) { const o = this.obs.get(i); return this.map.type[i] !== T.WATER && this.pass(i) && !this.ore[i] && !this.rsv[i] && this.players[p].expl[i] === 1 && !(o && o.seen >> p & 1); }
@@ -661,34 +662,66 @@
     }
     fits(p, type) { const n = this.needs(type); if (!n) return true; const [a, b] = this.room(p, this.berths(type)); return a + n <= b; }
 
-    // ---------- a vehicle driven by a person, or a marksman ----------
+    // ---------- a vehicle driven by a person, or a soldier walked by one ----------
     // One for each player. Anything else as the id gets out.
     board(P, id) {
       const was = this.get(P.crew), u = this.get(id); if (was && was.crew) { const k = was.crew.was; was.crew = null; this.order(was, { t: k }); } P.crew = 0;
       if (!u || !u.unit || u.dead || u.p !== P.id || !CREW[u.type] || u.land > this.tick || (u.in && !this.defOf(this.get(u.in)).ports)) return;
-      const k = u.ord.t === 'harvest' ? 'harvest' : 'idle'; this.order(u, { t: 'idle' }); u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, w: 0, mg: 0, was: k }; // was: what it goes back to
+      const k = u.ord.t === 'harvest' ? 'harvest' : 'idle'; this.order(u, { t: 'idle' }); u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, l: 0, w: 0, pf: 0, go: 0, tow: 0, tw: 0, wall: -99, ram: -99, rid: 0, mg: 0, was: k }; // was: what it goes back to
       P.crew = u.id; this.emit('crew', { p: P.id, id: u.id });
     }
-    walk(u, c, K) { // a marksman: goes where the keys say, relative to where they look, and shoots along the line of sight
-      const still = u.in || u.bed > 0 || u.dug; if (u.bed > 0 || u.dug) this.settle(u); // up a tower or behind sandbags there is nowhere to walk
-      const top = U[u.type].speed * K.speed * this.players[u.p].spd * u.kit.quick * u.drag * (c.g & 4 ? K.scope : 1), l = Math.max(1, hyp(c.f, c.s)), near = (v, t) => { const m = (Math.abs(t) < Math.abs(v) ? K.brake : K.pull) * DT; return Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m; };
+    walk(u, c, K) { // a soldier: goes where the keys say, relative to where they look, and shoots along the line of sight
+      const still = u.in || u.bed > 0 || u.dug, D = U[u.type]; if (u.bed > 0 || u.dug) this.settle(u); // up a tower or behind sandbags there is nowhere to walk
+      const top = D.speed * K.speed * this.players[u.p].spd * u.kit.quick * u.drag * (c.g & 4 ? K.scope : 1), l = Math.max(1, hyp(c.f, c.s)), near = (v, t) => { const m = (Math.abs(t) < Math.abs(v) ? K.brake : K.pull) * DT; return Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m; };
       c.v = near(c.v, still ? 0 : c.f / l * top * (c.f < 0 ? K.back : 1)); c.w = near(c.w, still ? 0 : c.s / l * top * 0.8); u.a = u.ta = c.a; u.tgt = 0; const ca = G.num.cos(c.a), sa = G.num.sin(c.a), x = u.x, y = u.y;
       if (c.v || c.w) this.shift(u, (ca * c.v - sa * c.w) * DT, (sa * c.v + ca * c.w) * DT); u.sp = hyp(u.x - x, u.y - y); u.goal = u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null;
-      if (!(c.g & 1) || u.cd > 0) return; const e = u.in && this.get(u.in), D = e ? this.defOf(e) : {}, w = W[u.w], R = K.range * (D.high || 1), off = u.sp > 0.01 ? K.wild[0] : c.g & 4 ? 0 : K.wild[1], a = c.a + (this.rnd() - 0.5) * 2 * off, m = G.num.cos(a), n = G.num.sin(a), end = Math.min(R, c.r + 0.5), from = D.over ? Math.max(0, end - 2) : 0;
-      const q = this.first(u.p, u.x + m * from, u.y + n * from, u.x + m * end, u.y + n * end, 0.06, u.in); u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); u.shot = this.tick; if (e && e.type === 'house') for (const P of this.players) if (P.vis[e.cy * N + e.cx]) e.spot |= P.mates;
-      this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit }); if (q.e && this.fair(u.p, q.e)) this.strike(u, q.e, w.dmg * (1 + u.rank * 0.2) * u.kit.dmg, w.head, 0);
+      if (D.heal && !u.in && (this.tick + u.id) % 10 === 0) this.mend(u, D.heal);
+      if (c.g & 16 && !still && this.use(u)) return;
+      const w = W[u.w]; if (!w || !(c.g & 1) || u.cd > 0) return; const e = u.in && this.get(u.in), H = e ? this.defOf(e) : {}, R = K.range * (H.high || 1), off = u.sp > 0.01 ? K.wild[0] : c.g & 4 ? 0 : K.wild[1], a = c.a + (this.rnd() - 0.5) * 2 * off, m = G.num.cos(a), n = G.num.sin(a), end = Math.min(R, c.r + 0.5), from = H.over ? Math.max(0, end - 2) : 0;
+      const dmg = w.dmg * (1 + u.rank * 0.2) * u.kit.dmg; if (e && e.type === 'house') for (const P of this.players) if (P.vis[e.cy * N + e.cx]) e.spot |= P.mates;
+      if (w.v) { // a rocket. With the sight on an aircraft it finds its own way there, as it does for anyone else
+        const q = w.air && c.g & 8 ? this.first(u.p, u.x, u.y, u.x + m * R, u.y + n * R, 0.4, 0, true).e : null; if (q) this.fire(u, w, q);
+        else { const tx = u.x + m * R, ty = u.y + n * R; this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a, tx, ty }); this.shots.push({ k: u.w, p: u.p, by: u.id, x: u.x, y: u.y, px: u.x, py: u.y, sx: u.x, sy: u.y, id: 0, tx, ty, dmg, w, l: R, born: this.tick, air: 0, tair: 0, free: K, hand: 1, skip: u.in, over: from }); }
+        u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); u.shot = this.tick; return;
+      }
+      const q = this.first(u.p, u.x + m * from, u.y + n * from, u.x + m * (K.fat ? R : end), u.y + n * (K.fat ? R : end), K.fat || 0.06, u.in); u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); u.shot = this.tick;
+      this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit }); if (q.e && this.fair(u.p, q.e)) this.strike(u, q.e, dmg, w.head, 0);
     }
+    // What an engineer or a spy walked by a person can do right where they stand: a building to go into, or a bridge to mend. The page asks too, to offer it
+    near(u) {
+      if (u.type !== 'engineer' && u.type !== 'spy') return null; let best = null, bd = 0.7;
+      for (const b of this.blds) { if (b.dead || b.type === 'house' || b.up < 1 || this.barred(u.p, b)) continue; const d = this.gap(u, b); if (d < bd && (u.type === 'spy' ? this.canSpy(u.p, b) : !this.ally(u.p, b.p) || b.hp < b.max)) { bd = d; best = b; } }
+      if (!best && u.type === 'engineer') for (const b of this.spans) if (this.canMend(b) && !this.barred(u.p, b) && this.gap(u, b) < 0.9 && !this.onSpan(b, u)) best = b; return best;
+    }
+    use(u) { // true if that was the end of them
+      const b = this.near(u); if (!b) return false; if (b.deck) { b.hp = Math.min(b.max, b.hp + b.max / (SPAN.time * TPS)); if (b.hp >= b.max) { if (b.dead) { b.dead = 0; this.redeck(); } this.emit('span', { x: b.x, y: b.y, id: b.id, up: 1 }); } return false; }
+      this.enter(u, b); return !!u.dead;
+    }
+    // A vehicle. From a standstill, or on pressing forward again, it sets off to where the driver looks (go) and then keeps its course, so that the gun can look elsewhere.
+    // c.v: speed along the hull, c.l: sideways, c.w: how fast it turns. c.tow adds up the turns that carry the view along, c.tw is this tick's share.
     helm(u) {
       if (CREW[u.type].foot) { this.walk(u, u.crew, CREW[u.type]); return; }
-      const c = u.crew, D = U[u.type], K = CREW[u.type], w = W[u.w], top = D.speed * K.speed * this.players[u.p].spd * u.kit.quick * u.drag, want = c.f > 0 ? c.f * top : c.f * top * K.back;
-      const near = (v, t, m) => Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m;
-      c.v = near(c.v, want, (want * c.v < 0 || Math.abs(want) < Math.abs(c.v) ? K.brake : K.pull) * DT);
-      const swing = w && !D.turret && !c.f && !c.s; // a gun fixed to the hull: standing still, the whole vehicle turns to where you look
-      c.w = swing ? Math.max(-K.turn, Math.min(K.turn, wrap(c.a - u.a) * 6)) : near(c.w, (c.f < 0 ? -c.s : c.s) * K.turn, 9 * DT); u.a = wrap(u.a + c.w * DT); // backing up steers like a car
-      const x = u.x, y = u.y, ca = G.num.cos(u.a), sa = G.num.sin(u.a), d = c.v * DT; if (d) this.nudge(u, ca * d, sa * d);
-      const got = (u.x - x) * ca + (u.y - y) * sa; if (Math.abs(got) < Math.abs(d) * 0.7) c.v = got / DT; // run into something: the speed is gone
+      const c = u.crew, D = U[u.type], K = CREW[u.type], w = W[u.w], clamp = (v, m) => Math.max(-m, Math.min(m, v)), near = (v, t, m) => Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m, fixed = w && !D.turret;
+      const top = D.speed * K.speed * this.players[u.p].spd * u.kit.quick * u.drag; let off = wrap(c.a - u.a);
+      if (c.f > 0 && c.pf <= 0) c.go = 1; c.pf = c.f; if (c.f <= 0 || c.s) c.go = 0; else if (fixed) c.go = 1; else if (Math.abs(off) < 0.06) c.go = 0;
+      const swing = fixed && !c.f && !c.s; // a gun fixed to the hull: standing still, the whole vehicle turns to where you look
+      // steering. Wheels need to roll to turn (unless a wall is in the way, or they would never get off it), and too fast a turn makes them slide. Tracks turn on the spot
+      const v0 = Math.abs(c.v); let lim = K.turn; if (K.wheel) lim = Math.min(lim, Math.max(lim * (swing ? 0.6 : this.tick - c.wall < 12 ? 0.8 : 0.25), v0 / K.wheel), 1.35 * K.grip / Math.max(0.1, v0)); else if (!D.hover) lim *= 1 - 0.3 * Math.min(1, v0 / top);
+      const auto = c.go || swing, rev = K.wheel || !c.f ? c.v < -0.1 || (c.f < 0 && c.v < 0.1) : c.f < 0; c.w = near(c.w, auto ? clamp(off * 5, lim) : (rev ? -c.s : c.s) * lim, (auto ? 12 : 8) * DT); let turn = c.w * DT; // backing up steers like a car
+      // speed: pulls hardest from rest, rolls on for a while when nothing is pressed
+      let want = c.f > 0 ? c.f * top * (c.go ? Math.max(0.35, G.num.cos(off)) : 1) : c.f * top * K.back; want *= 1 - (K.wheel ? 0.1 : D.hover ? 0 : 0.25) * Math.min(1, Math.abs(c.w) / K.turn);
+      const rate = want * c.v < 0 ? K.brake : !c.f ? K.brake * K.roll : Math.abs(want) < v0 ? K.brake * 0.6 : K.pull * Math.max(0.35, Math.min(1.1, 1.4 - v0 / top)); c.v = near(c.v, want, rate * DT);
+      // the hull turns under its own speed, and grip takes up what is left going sideways
+      const ct = G.num.cos(turn), st = G.num.sin(turn), v = c.v, l = c.l; c.v = v * ct + l * st; c.l = near(l * ct - v * st, 0, K.grip * DT); u.a = wrap(u.a + turn);
+      const x = u.x, y = u.y, ca = G.num.cos(u.a), sa = G.num.sin(u.a), dx = (ca * c.v - sa * c.l) * DT, dy = (sa * c.v + ca * c.l) * DT, d = hyp(dx, dy); if (d) this.nudge(u, dx, dy);
+      const mx = u.x - x, my = u.y - y, m = hyp(mx, my), lost = hyp(dx - mx, dy - my) / DT;
+      if (lost > 0.1 && lost > d / DT * 0.08) { // up against something. Head on the speed is gone, at a slant it slides along and is turned that way
+        const back = c.v < 0 ? -1 : 1; if (lost > 1) this.emit('bump', { p: u.p, id: u.id, x: u.x, y: u.y, n: lost });
+        const q = wrap(G.num.atan2(my * back, mx * back) - u.a); c.wall = this.tick; if (m > d * 0.3 && !c.s) { const t = clamp(q, 2.5 * DT); u.a = wrap(u.a + t); turn += t; c.v = back * m / DT * 0.98; c.l = 0; } else { c.v = (mx * ca + my * sa) / DT; c.l = (my * ca - mx * sa) / DT; }
+      }
       u.sp = hyp(u.x - x, u.y - y); u.goal = u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null; // on the move, friends make way
-      u.ta = D.turret ? turnTo(u.ta, c.a, D.turret * DT) : u.a; u.tgt = 0; if (c.mg > 0) c.mg--;
+      c.tw = auto ? 0 : turn; c.tow += c.tw; u.ta = D.turret ? turnTo(wrap(u.ta + turn), c.a + c.tw, D.turret * DT) : u.a; u.tgt = 0; if (c.mg > 0) c.mg--;
+      this.ram(u, c, K, D); if (u.dead) return;
       if (D.heal && (this.tick + u.id) % 10 === 0) this.mend(u, D.heal); if (ORE[u.type]) this.scoop(u);
       if (w && c.g & 1 && u.cd <= 0) this.shoot(u, c, K, w);
       if (K.coax && c.g & 2 && c.mg <= 0) {
@@ -696,6 +729,28 @@
         this.emit('fire', { id: u.id, k: 'mg', x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit });
         if (q.e && this.fair(u.p, q.e)) this.strike(u, q.e, g.dmg * (1 + u.rank * 0.2) * u.kit.dmg, g.head, 0);
       }
+    }
+    mass(u) { return CREW[u.type] && CREW[u.type].mass || 3; }
+    // What a driven vehicle runs into. Soldiers go under, or are thrown aside. Between vehicles the lighter one comes off worse. Friends are only pushed, never hurt.
+    ram(u, c, K, D) {
+      const ca = G.num.cos(u.a), sa = G.num.sin(u.a); let vx = ca * c.v - sa * c.l, vy = sa * c.v + ca * c.l; if (hyp(vx, vy) < 0.3) return;
+      for (const t of this.units.slice()) {
+        if (t === u || t.dead || t.ghost || t.out || t.home || this.up(t) || t.land > this.tick) continue; const man = t.armor === 'inf', dx = t.x - u.x, dy = t.y - u.y, d = hyp(dx, dy); if (d >= u.r + t.r + (man ? 0.17 : 0.12) || d < 0.001) continue;
+        const foe = !this.truce && this.foe(u.p, t.p) && !this.hid(u.p, t), nx = dx / d, ny = dy / d, T_ = t.crew, tx = G.num.cos(t.a), ty = G.num.sin(t.a), tv = T_ && !CREW[t.type].foot ? T_.v : t.sp * TPS, hit = (vx - tx * tv) * nx + (vy - ty * tv) * ny; if (hit < 0.1) continue;
+        if (man) {
+          if (!foe || hit < 0.4) continue; const n = RAM.man * hit * hit * (t.bed >= 1 ? BED.take : 1);
+          if (D.crush || n >= t.hp) this.squash(t, u); else if (this.tick - (t.thrown || -99) > 10) { t.thrown = this.tick; this.strike(u, t, n, 'none', 0); if (!t.dead && !(t.bed > 0)) this.shift(t, nx * 0.3, ny * 0.3); } else continue;
+          const k = 1 - 0.14 / Math.sqrt(K.mass); vx *= k; vy *= k; continue;
+        }
+        const a = K.mass, b = this.mass(t), fresh = c.rid !== t.id || this.tick - c.ram > 10, hard = fresh && hit > RAM.min, len = hyp(vx, vy), give = hit * b / (a + b) * (hard ? 1 : 0.25); this.shift(t, nx * hit * a / (a + b) * DT, ny * hit * a / (a + b) * DT);
+        c.rid = t.id; c.ram = this.tick; // leaning on it goes on pushing, but only a fresh run at it hurts
+        if (hard) {
+          this.emit('ram', { p: u.p, id: u.id, x: (u.x + t.x) / 2, y: (u.y + t.y) / 2, n: hit });
+          if (foe) { const E = RAM.hit * a * b / (a + b) * hit * hit * 2; this.strike(u, t, E * a / (a + b), 'none', RAM, vx / len, vy / len); this.hurt(u, E * b / (a + b) * 0.5, 'none', t); if (u.dead) return; }
+        }
+        vx -= nx * give; vy -= ny * give;
+      }
+      c.v = vx * ca + vy * sa; c.l = vy * ca - vx * sa;
     }
     // Fire the main gun of a driven vehicle along its barrel, in the way that kind of gun works
     shoot(u, c, K, w) {
@@ -743,7 +798,9 @@
     }
     // One tick of a shell that was aimed by hand: it goes straight on until something is in the way.
     glide(s) {
-      const dx = s.tx - s.x, dy = s.ty - s.y, l = hyp(dx, dy), v = Math.min(l, s.w.v * DT), ux = l ? dx / l : 1, uy = l ? dy / l : 0, q = this.first(s.p, s.x, s.y, s.x + ux * v, s.y + uy * v, 0.12);
+      const dx = s.tx - s.x, dy = s.ty - s.y, l = hyp(dx, dy), v = Math.min(l, s.w.v * DT), ux = l ? dx / l : 1, uy = l ? dy / l : 0;
+      if (s.over && hyp(s.x - s.sx, s.y - s.sy) + v < s.over) { s.x += ux * v; s.y += uy * v; return; } // from up a tower, over what stands in between
+      const q = this.first(s.p, s.x, s.y, s.x + ux * v, s.y + uy * v, 0.12, s.skip);
       s.x = q.x; s.y = q.y; if (!q.e && !q.wall && l > v) return; s.dead = 1; s.tx = s.x; s.ty = s.y;
       const by = this.get(s.by) || this.players[s.p]; this.emit('hit', { k: s.k, x: s.x, y: s.y, b: q.wall }); if (q.e && this.fair(s.p, q.e)) this.strike(by.unit ? by : { p: s.p }, q.e, s.dmg, s.w.head, s.free, ux, uy);
       for (const e of this.units) if (e !== q.e && !e.dead && !this.up(e) && this.foe(s.p, e.p)) { const d = this.gap(s, e); if (d < s.free.splash) this.hurt(e, s.dmg * 0.5 * (1 - d / s.free.splash / 2), s.w.head, by); }
@@ -1091,7 +1148,7 @@
     }
     unit(u) {
       const D = U[u.type], o = u.ord;
-      if (u.stun > this.tick || u.land > this.tick) { u.sp = 0; if (u.crew) u.crew.v = u.crew.w = 0; return; }
+      if (u.stun > this.tick || u.land > this.tick) { u.sp = 0; if (u.crew) u.crew.v = u.crew.l = u.crew.w = u.crew.tw = 0; return; }
       if (u.cd > 0) u.cd--;
       if (u.rank > 1 && u.hp < u.max && this.tick % 10 === 0) u.hp = Math.min(u.max, u.hp + u.max * 0.006 * PACE.mend);
       if (D.q === 'veh' && u.hp < u.max && u.kit.heal && (this.tick + u.id) % 20 === 0 && this.tick - u.hit > 200) u.hp = Math.min(u.max, u.hp + u.max * 0.01 * u.kit.heal);
