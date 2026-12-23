@@ -458,7 +458,5 @@
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  // Armoured posts at the corners of an upgraded defence, n cells wide, joined by a brass rail
-  function studs(n) { const p = P(), e = n / 2 - 0.09; for (const [x, z] of [[-e, -e], [e, -e], [-e, e], [e, e]]) p.box(x, -0.1, z, 0.2, 0.42, 0.2, C.dark).box(x, 0.32, z, 0.22, 0.07, 0.22, C.team, { t: 1 }); for (const s of [-e, e]) p.box(0, 0.12, s, n - 0.3, 0.06, 0.05, C.brass, { b: 0 }).box(s, 0.12, 0, 0.05, 0.06, n - 0.3, C.brass, { b: 0 }); return p.done(); }
-  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, studs, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

@@ -5,16 +5,6 @@
   const coilAt = (p, x, y, z, r, n, o = {}) => { for (let i = 0; i < n; i++) p.cyl(o.ax ? x + i * r * 0.75 : x, o.ax ? y : y + i * r * 0.75, z, r, r, r * 0.42, COPPER, Object.assign({ s: 10 }, o)); return p; };
   const cross = (p, x, y, z, s, flat) => p.box(x, y, z, s, flat ? 0.012 : s * 0.3, flat ? s * 0.3 : 0.012, C.red, { b: 0 }).box(x, flat ? y + 0.001 : y - s * 0.35, z, s * 0.3, flat ? 0.012 : s, flat ? s : 0.013, C.red, { b: 0 });
 
-  // What stands on the roof of a research centre, so that anyone can tell its field from above
-  const deck = () => P().box(-0.05, 0.98, -0.2, 0.92, 0.12, 0.92, C.dark);
-  G.models.badge = {
-    guns: () => deck().each([[-0.3, 0.02], [0.2, 0.02], [-0.05, -0.42]], (p, a) => p.cyl(a[0], 1.1, a[1], 0.17, 0.17, 0.5, C.brass, { s: 12 }).cyl(a[0], 1.58, a[1], 0.18, 0.18, 0.05, C.dark, { s: 12 }).cyl(a[0], 1.63, a[1], 0.17, 0.02, 0.34, C.red, { s: 12 })).done(), // shells
-    plate: () => deck().prof([[0, 0], [0.34, 0.2], [0.42, 0.78], [0, 0.94], [-0.42, 0.78], [-0.34, 0.2]], 0.02, 0.16, C.steel, { x: -0.05, y: 1.08 }).prof([[0, 0], [0.24, 0.15], [0.3, 0.54], [0, 0.66], [-0.3, 0.54], [-0.24, 0.15]], 0.12, 0.08, C.team, { t: 1, x: -0.05, y: 1.22 }).box(-0.05, 1.1, -0.3, 0.3, 0.5, 0.3, C.drab2).done(), // a shield
-    drive: () => { const p = deck().cyl(-0.05, 1.58, -0.12, 0.4, 0.4, 0.2, C.brass, { ax: 'z', s: 16 }).cyl(-0.05, 1.58, 0, 0.2, 0.2, 0.08, C.dark, { ax: 'z', s: 12 }).box(-0.05, 1.08, -0.32, 0.3, 0.5, 0.18, C.drab2); for (let i = 0; i < 8; i++) { const a = i * 0.785; p.box(-0.05 + Math.cos(a) * 0.44, 1.58 + Math.sin(a) * 0.44 - 0.08, -0.12, 0.17, 0.16, 0.2, C.brass, { b: 0, rz: a }); } return p.done(); }, // a cogwheel
-    ore: () => deck().box(-0.05, 1.1, 0.22, 0.92, 0.2, 0.06, C.wood).box(-0.05, 1.1, -0.62, 0.92, 0.2, 0.06, C.wood).box(-0.48, 1.1, -0.2, 0.06, 0.2, 0.8, C.wood).box(0.38, 1.1, -0.2, 0.06, 0.2, 0.8, C.wood).each([[-0.25, 1.22, 0, 0.21], [0.13, 1.22, -0.02, 0.23], [-0.22, 1.22, -0.4, 0.22], [0.15, 1.22, -0.42, 0.2], [-0.05, 1.42, -0.2, 0.25]], (p, a) => p.sph(a[0], a[1], a[2], a[3], 0xf0b429, { s: 6, v: 4 })).done(), // a crate heaped with ore
-    tech: () => coilAt(deck().cyl(-0.05, 1.1, -0.2, 0.3, 0.2, 0.16, C.drab2, { s: 12 }).cyl(-0.05, 1.2, -0.2, 0.08, 0.08, 0.7, C.dark, { s: 8 }), -0.05, 1.28, -0.2, 0.2, 4).sph(-0.05, 2.02, -0.2, 0.19, 0x4fb4f0, { s: 12, v: 8, g: 0.35 }).done(), // a coil with a glowing ball
-  };
-
   Object.assign(make, {
     // ---- everyone ----
     medic: () => soldier(

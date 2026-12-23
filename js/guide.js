@@ -2,7 +2,7 @@
 // The same file also makes the stand-alone guide page (tools/guide.js). It needs only data.js and tree.js, so it works without a battle and without graphics.
 // Names, prices and numbers all come from data.js, and a new unit turns up here by itself. Its extra abilities, if any, go in MORE.
 (function (G) {
-  const { U, B, W, X, MK, WARHEAD, PLANTS, NEXT, MISSILE, LAY, BED, ROOM, SPY, ORE, REFIT, PACE, LOAD, SPAN } = G.data, T = G.tree, def = k => U[k] || B[k];
+  const { U, B, W, WARHEAD, PLANTS, NEXT, MISSILE, LAY, BED, ROOM, SPY, ORE, PACE, LOAD, SPAN } = G.data, T = G.tree, def = k => U[k] || B[k];
   const money = n => '$' + n.toLocaleString('en-US'), clock = s => s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`, pc = n => Math.round(n * 100) + '%';
   const names = l => l.map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1'), hold = W.snipe.dmg, tough = Object.keys(U).filter(k => U[k].armor === 'inf' && U[k].hp > hold);
 
@@ -36,7 +36,6 @@
     atom: [`The blast reaches ${B.atom.blast.r} cells`, 'Does not blow up if you sell it'],
     dynamo: [`The blast reaches ${B.dynamo.blast.r} cells`, 'Does not blow up if you sell it'],
     barracks: ['More than one trains faster'], factory: ['More than one builds faster', 'Each one lets you hold a missile'],
-    armoury: ['What stands on its roof shows everyone which field it studies'],
     airpad: ['Kestrels come here to rearm'],
     tower: [`Soldiers on top shoot ${pc(B.tower.high - 1)} further`, `Can stand up to ${B.tower.reach} cells outside your base`, `Sees through a spy from ${SPY.see.tower} cells away`],
     turret: ['Short of power, it still fires, but at half the rate'], sam: ['Goes dead without power'], battery: ['Goes dead without power'],
@@ -52,12 +51,12 @@
     ['Soldiers', Object.keys(U).filter(inf), ['Trained at a barracks. As many as you like.', `Anyone with a gun can bed in behind sandbags (B): after ${BED.dig} seconds they take ${pc(1 - BED.take)} less damage.`, 'They can climb watchtowers, hide in houses, ride in Troop carriers and Herons, and parachute from an airfield.', 'Tanks and harvesters can run them over.', 'On a computer you can be any of them yourself in a battle on your own (C), and walk into a house to shoot from its windows (E).']],
     ['Vehicles', Object.keys(U).filter(k => !inf(k) && !U[k].fly), [`Built at a war factory. You can have ${ROOM} at once, not counting harvesters and mobile headquarters.`, 'A repair bay or a repair truck mends them.', 'On a computer you can drive any of them yourself in a battle on your own (C), ram other vehicles and run over soldiers.']],
     ['Aircraft', Object.keys(U).filter(k => U[k].fly), [`Each airfield has room for ${B.airpad.hangar}, and each runway for ${B.strip.jets} jets.`, 'In the air, only rockets, flak, missiles and other jets can reach them. Parked, anything can.']],
-    ['Defences', Object.keys(B).filter(k => B[k].w1 || k === 'tower'), ['Built beside your base, a captured oil derrick or a repair bay, but never off another defence.', `Technology research upgrades all but the watchtower: ${pc(REFIT.hp - 1)} more health, more damage and more range.`]],
+    ['Defences', Object.keys(B).filter(k => B[k].w1 || k === 'tower'), ['Built beside your base, a captured oil derrick or a repair bay, but never off another defence.']],
     ['Buildings', Object.keys(B).filter(k => !B[k].w1 && k !== 'tower'), ['Built close to the ones you have.', 'An engineer who gets inside an enemy building captures it.', 'Fixing a damaged one costs money. Selling one gives some back.']],
   ];
   const ARMOR = { inf: 'Soldier', light: 'Light armour', heavy: 'Heavy armour', air: 'Aircraft' };
   // What a weapon does to one common target of each kind: damage a shot, shots until it is destroyed and the seconds that takes, or null if it can't hit it.
-  // For someone without upgrades against someone without upgrades or cover, with every shot on target. Reload times are rounded to ticks, as in Sim.fire
+  // For a recruit against a target without cover, with every shot on target. Reload times are rounded to ticks, as in Sim.fire
   const FOES = ['rifle', 'buggy', 'tank', 'power', 'gunship'], TPS = G.data.TPS;
   function kill(w, k) {
     const d = def(k), air = d.armor === 'air'; if (air ? !w.air : w.airOnly || (w.stun && (d.armor === 'inf' || (B[k] && !d.w1)))) return null;
@@ -71,16 +70,16 @@
   const WIDE = { hq: [6, 1], power: [6, 2], barracks: [3, 3], refinery: [6, 3], factory: [6, 4], depot: [9, 4], radar: [6, 5], armoury: [3, 6], lab: [7, 6], mill: [9, 6], airpad: [11, 6], works: [1, 7], yard: [3, 7], dynamo: [5, 7], silo: [7, 7], atom: [9, 7], strip: [11, 7] };
   const SLIM = { hq: [2, 1], power: [2, 2], barracks: [1, 3], refinery: [3, 3], factory: [3, 4], depot: [4, 4], radar: [3, 5], armoury: [1, 6], lab: [2, 6], airpad: [3, 6], mill: [4, 6], works: [1, 7], yard: [1, 8], dynamo: [1, 9], silo: [2, 7], atom: [2, 8], strip: [3, 7] };
   // What a spy brings home from each building
-  const LOOT = [['Power plants', `Go dark for ${SPY.dark} seconds`], ['Radar station', `You see what they see for ${SPY.peek} seconds`], ['Ore refinery', `Up to ${money(SPY.cash)} of their money`], ['Research centre', 'A level of research they have and you don\'t'], ['Advanced plant', 'Its plans, so you can build one at the plain price, without a research centre or a weapons lab'], ['Barracks', 'Your new soldiers start as veterans'], ['War factory or weapons lab', 'Your new vehicles start as veterans'], ['Airfield or runway', 'Your new aircraft start as veterans'], ['Missile silo', 'Destroys a missile, finished or in the works']];
+  const LOOT = [['Power plants', `Go dark for ${SPY.dark} seconds`], ['Radar station', `You see what they see for ${SPY.peek} seconds`], ['Ore refinery', `Up to ${money(SPY.cash)} of their money`], ['Advanced plant', 'Its plans, so you can build one at the plain price, without a research centre or a weapons lab'], ['Barracks', 'Your new soldiers start as veterans'], ['War factory or weapons lab', 'Your new vehicles start as veterans'], ['Airfield or runway', 'Your new aircraft start as veterans'], ['Missile silo', 'Destroys a missile, finished or in the works']];
 
   const pic = (k, c = '') => `<img class="${c}" data-pic="${k}" alt="" loading="lazy">`, needs = k => T.AT[k] ? T.from(k) : T.needs(k), made = k => U[k] && U[k].req.length ? U[k].from || { inf: 'barracks', veh: 'factory', air: 'airpad' }[U[k].q] : '';
-  const again = `If you have another plant, a weapons lab too, and it costs ${money(NEXT.cost)} more`;
+  const again = `As your second plant, a weapons lab too, and it costs ${money(NEXT.cost)} more`;
   function entry(k) {
     const d = def(k), w = d.w1 ? W[d.w1] : d.w && W[d.w], n = needs(k).filter(r => r !== made(k)), opens = B[k] ? T.opens(k) : [], plant = d.req.find(r => PLANTS[r]);
     const f = [['Health', d.hp.toLocaleString('en-US')]]; if (U[k]) f.push(['Armour', ARMOR[d.armor]], ['Speed', `${d.speed.toFixed(1)} cells a second`]); if (w) f.push(['Fires', w.range === 1 ? 'from right above' : `${w.range} cells`]); if (d.sight) f.push(['Sees', `${d.sight} cells`]);
     if (d.power) f.push(['Power', d.power > 0 ? `makes ${d.power}` : `uses ${-d.power}`]); if (d.seats) f.push(['Holds', `${d.seats} soldiers`]); if (d.room) f.push(['Room', `counts as ${d.room} vehicles`]); if (d.time) f.push([B[k] ? 'Built in' : 'Made in', clock(d.time)]); if (d.max) f.push(['Limit', d.max === 1 ? 'one' : String(d.max)]);
-    const free = d.neutral || k === 'lifter', L = MORE[k] || [], m = MK[k];
-    return `<article id="gd-${k}" class="${PLANTS[k] ? 'plant' : ''}"><header>${pic(k)}<div><h4>${d.name}</h4><b>${free ? 'Not for sale' : money(d.cost)}</b>${plant ? `<em>${B[plant].name}</em>` : ''}</div></header><p>${d.tip}</p>${L.length || m ? `<ul>${L.concat(m ? `Upgrades to a ${m.name.toLowerCase()} for ${money(m.price)}, with level ${m.lv} of Technology` : []).map(t => `<li>${t}</li>`).join('')}</ul>` : ''}`
+    const free = d.neutral || k === 'lifter', L = MORE[k] || [];
+    return `<article id="gd-${k}" class="${PLANTS[k] ? 'plant' : ''}"><header>${pic(k)}<div><h4>${d.name}</h4><b>${free ? 'Not for sale' : money(d.cost)}</b>${plant ? `<em>${B[plant].name}</em>` : ''}</div></header><p>${d.tip}</p>${L.length ? `<ul>${L.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}`
       + (w ? hits(w, d.ammo) : '')
       + `<dl>${f.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${n.length ? `<p class="need"><b>Needs</b> ${names(n)}${PLANTS[k] ? '. ' + again : ''}</p>` : ''}${opens.length ? `<p class="need"><b>Opens</b> ${names(opens)}</p>` : ''}</article>`;
   }
@@ -88,12 +87,11 @@
   // Build the guide inside el. art(kinds, done): get pictures of these and call done(kind, address) for each
   function mount(el, art) {
     const slim = () => el.clientWidth < 760, q = s => el.querySelector(s), qa = s => [...el.querySelectorAll(s)]; let pin = 'armoury', last = '';
-    const tabs = ['Tech tree', ...SETS.map(s => s[0]), 'Research', 'Spies', 'Missiles and veterans'], id = t => 'gs-' + t.split(' ')[0].toLowerCase();
+    const tabs = ['Tech tree', ...SETS.map(s => s[0]), 'Spies', 'Missiles and veterans'], id = t => 'gs-' + t.split(' ')[0].toLowerCase();
     el.innerHTML = `<nav class="gd-nav" aria-label="Parts of the guide">${tabs.map(t => `<button data-go="${id(t)}">${t}</button>`).join('')}</nav>
-      <section id="${id(tabs[0])}"><p class="gd-lead">Everyone starts with a headquarters and can reach everything. A building needs only the one its line comes from. The big choice is which of the three red plants to build first: a second also needs a weapons lab and costs ${money(NEXT.cost)} more. <span>Pick a building to see what it does.</span></p>
+      <section id="${id(tabs[0])}"><p class="gd-lead">Everyone starts with a headquarters and can reach everything. A building needs only the one its line comes from. The big choice is which of the three red plants to build. You can have two at once, and the second also needs a weapons lab and costs ${money(NEXT.cost)} more. <span>Pick a building to see what it does.</span></p>
         <div class="gd-tree"><div class="gd-map"><svg aria-hidden="true"></svg>${Object.keys(T.AT).filter(k => WIDE[k]).map(k => `<button class="gd-node${PLANTS[k] ? ' plant' : ''}" data-k="${k}">${pic(k)}<b>${B[k].name}</b><span>${T.opens(k).filter(o => T.home[o]).map(o => pic(o)).join('')}</span></button>`).join('')}</div><aside class="gd-tell" aria-live="polite"></aside></div></section>
-      ${SETS.map(([t, L, rule]) => `<section id="${id(t)}"><h3>${t}</h3><ul class="rule">${rule.map(r => `<li>${r}</li>`).join('')}</ul>${L.some(k => def(k).w || def(k).w1) ? '<p class="gd-key">The tables show one attacker against one undamaged target, with every shot hitting and no upgrades on either side.</p>' : ''}<div class="gd-cards">${L.map(entry).join('')}</div></section>`).join('')}
-      <section id="gs-research"><h3>Research</h3><ul class="rule"><li>Each research centre studies one field, chosen when you order it, and you can have two centres.</li><li>Lose a centre and its research is gone, but units you already have keep their upgrades.</li><li>The last level of each field needs a weapons lab.</li></ul><div class="gd-cards gd-fields">${Object.values(X).map(f => `<article><h4>${f.name}</h4><ol>${f.lv.map(l => `<li><b>${l.name}</b> <i>${money(l.cost)}</i><br>${l.tip}</li>`).join('')}</ol></article>`).join('')}</div></section>
+      ${SETS.map(([t, L, rule]) => `<section id="${id(t)}"><h3>${t}</h3><ul class="rule">${rule.map(r => `<li>${r}</li>`).join('')}</ul>${L.some(k => def(k).w || def(k).w1) ? '<p class="gd-key">The tables show one attacker against one undamaged target, with every shot hitting.</p>' : ''}<div class="gd-cards">${L.map(entry).join('')}</div></section>`).join('')}
       <section id="gs-spies"><h3>Spies</h3><ul class="rule"><li>A spy looks like one of your rival's own riflemen. Right-click a building to slip inside. It is used up doing it.</li><li>If there is nothing to steal, it brings money instead, where there is any.</li></ul><div class="loot">${LOOT.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div></section>
       <section id="gs-missiles"><h3>Missiles and veterans</h3><ul class="rule"><li>A missile costs ${money(MISSILE.cost)} and takes about ${Math.round(MISSILE.time / 60)} minutes in a missile silo. You can hold one for each war factory. Press F to launch.</li><li>Units and soldiers that destroy enough are promoted twice. Each promotion gives 20% more damage and 15% less damage taken. The second also makes them fire faster and slowly heal.</li></ul></section>`;
     const paint = () => art(qa('[data-pic]').reduce((a, i) => a.includes(i.dataset.pic) ? a : a.concat(i.dataset.pic), []), (k, src) => { for (const i of qa(`[data-pic="${k}"]`)) i.src = src; });

@@ -1,6 +1,6 @@
 // Spies: who sees through them, and what they bring back. The numbers are in SPY in data.js. Part of the Sim, so the rules of sim.js apply.
 (function (G) {
-  const { TPS, B, X, PLANTS, SPY } = G.data;
+  const { TPS, B, PLANTS, SPY } = G.data;
 
   Object.assign(G.Sim.prototype, {
     // Does player p take t for one of their own? Nothing p owns will shoot at it then, and the page shows p a rifleman in p's own colour.
@@ -15,12 +15,11 @@
     },
 
     // What a spy of player p would get from building b: { k, what }, or null if there is nothing in it.
-    // k: plan (what: the plant whose plans they are), vets (inf, veh or air), tech (what: a field of research, for its next level), cash, dark, peek or silo
+    // k: plan (what: the plant whose plans they are), vets (inf, veh or air), cash, dark, peek or silo
     loot(p, b) {
       if (!b || b.unit || b.dead || b.up < 1 || b.p < 0 || !this.foe(p, b.p)) return null; const P = this.players[p], Q = this.players[b.p], cash = n => { const v = Math.min(n, Math.floor(Q.credits / 2)); return v > 0 ? { k: 'cash', what: v } : null; };
       if (B[b.type].power > 0) return { k: 'dark', what: SPY.dark }; if (b.type === 'radar') return { k: 'peek', what: SPY.peek }; if (b.type === 'refinery') return cash(SPY.cash);
       if (b.type === 'silo') return b.arms || b.mis ? { k: 'silo', what: b.arms ? 1 : 0 } : null;
-      if (b.type === 'armoury') { const by = x => (Q.tech[x] || 0) - (P.tech[x] || 0), t = Object.keys(X).reduce((a, x) => by(x) > (a ? by(a) : 0) ? x : a, ''); return t ? { k: 'tech', what: t } : cash(SPY.cash / 2); }
       if (PLANTS[b.type]) return P.plans.includes(b.type) || this.count(p, b.type) ? cash(SPY.cash / 2) : { k: 'plan', what: b.type };
       const v = SPY.vets[b.type]; return v === undefined ? null : v && !P.vets[v] ? { k: 'vets', what: v } : cash(SPY.cash / 2);
     },
@@ -30,7 +29,6 @@
       switch (l.k) {
         case 'plan': P.plans.push(l.what); break;
         case 'vets': P.vets[l.what] = 1; break;
-        case 'tech': this.learn(P, l.what, (P.tech[l.what] || 0) + 1); for (const c of this.centres(u.p)) if (c.job && c.job.k === l.what) this.quit(c); break; // whatever we were working on there, we now have
         case 'cash': Q.credits -= l.what; P.credits += l.what; break;
         case 'dark': Q.dark = this.tick - this.tick % 5 + l.what * TPS; this.power(); break;
         case 'peek': P.peek[b.p] = this.tick + l.what * TPS; break;
