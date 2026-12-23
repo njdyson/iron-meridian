@@ -1,0 +1,116 @@
+// The guide: the tech tree and every unit and building, with what it does and what it is good against. Opened with Guide on the setup screen.
+// The same file also makes the stand-alone guide page (tools/guide.js). It needs only data.js and tree.js, so it works without a battle and without graphics.
+// Names, prices and numbers all come from data.js, and a new unit turns up here by itself. Its extra abilities, if any, go in MORE.
+(function (G) {
+  const { U, B, W, X, MK, WARHEAD, PLANTS, DESIGN, MISSILE, LAY, BED, ROOM, SPY, ORE, REFIT, PACE, LOAD } = G.data, T = G.tree, def = k => U[k] || B[k];
+  const money = n => '$' + n.toLocaleString('en-US'), clock = s => s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`, pc = n => Math.round(n * 100) + '%';
+  const names = l => l.map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1'), hold = W.snipe.dmg, tough = Object.keys(U).filter(k => U[k].armor === 'inf' && U[k].hp > hold);
+
+  // What each can do besides what its tip says
+  const MORE = {
+    engineer: [`Lays barbed wire (${money(LAY.wire.cost)}), tank traps (${money(LAY.trap.cost)}) and hidden mines (${money(LAY.mine.cost)})`, 'Finds and clears enemy mines', `Sees through a spy from ${SPY.see.engineer} cells away`],
+    medic: [`Heals every soldier within ${U.medic.heal.r} cells, allies too`],
+    spy: ['What it steals depends on the building: see Spies below', `Stays exposed for ${SPY.bare} seconds once spotted`],
+    marks: [`One shot kills any soldier except the ${tough.map(k => U[k].name.toLowerCase()).join(' and ')}, who take two`, 'Picks off people inside houses and towers', 'You can look through its scope and shoot yourself, in a battle on your own (C)'],
+    coil: ['The toughest soldier there is'],
+    harvester: [`Carries ${money(LOAD)} of ore a trip, and finds the next patch by itself`, 'Runs over soldiers'],
+    miner: ['Runs over soldiers'],
+    buggy: ['The fastest thing on the ground', `Sees through a spy from ${SPY.see.buggy} cells away`],
+    tank: ['Flattens barbed wire'],
+    carrier: ['Soldiers inside cannot fire out', `If it is destroyed, those inside lose ${pc(U.carrier.spill)} of their health`],
+    flak: [`Reaches ${W.flak.airRange} cells against aircraft, ${W.flak.range} on the ground`],
+    fixer: [`Mends everything within ${U.fixer.heal.r} cells, allies too`],
+    hail: [`Cannot hit anything closer than ${W.hail.min} cells`],
+    jam: [`Each hit stops the target for ${W.jam.stun.toFixed(1)} seconds`],
+    howitzer: [`Cannot hit anything closer than ${W.howitzer.min} cells`, 'Shells damage everything near where they land'],
+    heavy: ['Runs over soldiers and flattens barbed wire'],
+    lance: ['Best against vehicles and buildings, poor against soldiers'],
+    mcv: ['A second headquarters lets you build in a new place, and builds faster'],
+    gunship: ['Easy prey for anything that can shoot upwards, so clear missile sites first'],
+    heron: ['Soldiers get in and out only when it is on the ground', 'On the ground, any gun can hit it'],
+    lifter: ['Free: an airfield sends one up when you order a drop (J)', 'One at a time from each airfield', 'If it is shot down, everyone aboard is lost'],
+    jet: [`${U.jet.ammo} missiles, then back to the runway to rearm and be mended`, 'Keeps going back until its target is dead'],
+    bomber: ['Bombs damage everything near where they land'],
+    hq: ['Without one you cannot build anything', 'More than one builds faster'],
+    power: ['Makes less when damaged. Short of power, everything is built more slowly and most defences stop'],
+    atom: [`The blast reaches ${B.atom.blast.r} cells`, 'Does not blow up if you sell it'],
+    dynamo: [`The blast reaches ${B.dynamo.blast.r} cells`, 'Does not blow up if you sell it'],
+    barracks: ['More than one trains faster'], factory: ['More than one builds faster', 'Each one lets you hold a missile'],
+    armoury: ['What stands on its roof shows everyone which field it studies'],
+    airpad: ['Kestrels come here to rearm'],
+    tower: [`Soldiers on top shoot ${pc(B.tower.high - 1)} further`, `Can stand up to ${B.tower.reach} cells outside your base`, `Sees through a spy from ${SPY.see.tower} cells away`],
+    turret: ['Short of power, it still fires, but at half the rate'], sam: ['Goes dead without power'], battery: ['Goes dead without power'],
+    bastion: [`Cannot hit anything closer than ${W.bastion.min} cells`, 'Goes dead without power'],
+    silo: [`A missile flattens an area ${6 * 2} cells across, anywhere on the map`, 'It hurts your own side too', 'It lands about seven seconds after launch'],
+    depot: [`Can stand up to ${B.depot.reach} cells outside your base`],
+    derrick: ['$500 when you capture it', `Then about ${money(20 * PACE.oil * 30)} a minute`],
+    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one'],
+  };
+  // The groups of the guide, in order. rule: what everyone in it can do
+  const inf = k => U[k].armor === 'inf', SETS = [
+    ['Soldiers', Object.keys(U).filter(inf), ['Trained at a barracks. As many as you like.', `Anyone with a gun can bed in behind sandbags (B): after ${BED.dig} seconds they take ${pc(1 - BED.take)} less damage.`, 'They can climb watchtowers, hide in houses, ride in Troop carriers and Herons, and parachute from an airfield.', 'Tanks and harvesters can run them over.']],
+    ['Vehicles', Object.keys(U).filter(k => !inf(k) && !U[k].fly), [`Built at a war factory. You can have ${ROOM} at once, not counting harvesters and mobile headquarters.`, 'A repair bay or a repair truck mends them.', 'On a computer you can drive any of them yourself in a battle on your own (C).']],
+    ['Aircraft', Object.keys(U).filter(k => U[k].fly), [`Each airfield has room for ${B.airpad.hangar}, and each runway for ${B.strip.jets} jets.`, 'In the air, only rockets, flak, missiles and other jets can reach them. Parked, anything can.']],
+    ['Defences', Object.keys(B).filter(k => B[k].w1 || k === 'tower'), ['Built beside your base, a captured oil derrick or a repair bay, but never off another defence.', `Technology research upgrades all but the watchtower: ${pc(REFIT.hp - 1)} more health, more damage and more range.`]],
+    ['Buildings', Object.keys(B).filter(k => !B[k].w1 && k !== 'tower'), ['Built close to the ones you have.', 'An engineer who gets inside an enemy building captures it.', 'Fixing a damaged one costs money. Selling one gives some back.']],
+  ];
+  const ARMOR = { inf: 'Soldier', light: 'Light armour', heavy: 'Heavy armour', air: 'Aircraft' }, FOES = [['inf', 'Soldiers'], ['light', 'Light vehicles'], ['heavy', 'Heavy vehicles'], ['bldg', 'Buildings'], ['air', 'Aircraft']];
+  const through = (w, f) => f === 'air' ? w.air ? WARHEAD[w.head].air : 0 : w.airOnly || (w.stun && f === 'inf') ? 0 : WARHEAD[w.head][f];
+
+  // Where the buildings of the tree stand, [column, row]: twelve half-columns on a wide screen, four on a phone. One that is missing here is left out of the picture only
+  const WIDE = { hq: [6, 1], power: [6, 2], barracks: [3, 3], refinery: [8, 3], factory: [3, 4], radar: [8, 4], depot: [11, 4], armoury: [3, 5], lab: [7, 5], mill: [9, 5], airpad: [11, 5], works: [1, 6], yard: [3, 6], dynamo: [5, 6], silo: [7, 6], atom: [9, 6], strip: [11, 6] };
+  const SLIM = { hq: [2, 1], power: [2, 2], barracks: [1, 3], refinery: [3, 3], factory: [1, 4], radar: [3, 4], depot: [4, 4], armoury: [1, 5], lab: [2, 5], airpad: [3, 5], mill: [4, 5], works: [1, 6], yard: [1, 7], dynamo: [1, 8], silo: [2, 6], atom: [2, 7], strip: [3, 6] };
+  // What a spy brings home from each building
+  const LOOT = [['Power plants', `Go dark for ${SPY.dark} seconds`], ['Radar station', `You see what they see for ${SPY.peek} seconds`], ['Ore refinery', `Up to ${money(SPY.cash)} of their money`], ['Research centre', 'A level of research they have and you don\'t'], ['Advanced plant', 'Its design, so you can build one too'], ['Barracks', 'Your new soldiers start as veterans'], ['War factory or weapons lab', 'Your new vehicles start as veterans'], ['Airfield or runway', 'Your new aircraft start as veterans'], ['Missile silo', 'Destroys a missile, finished or in the works']];
+
+  const pic = (k, c = '') => `<img class="${c}" data-pic="${k}" alt="" loading="lazy">`, needs = k => B[k] && B[k].design ? ['factory', 'radar'] : T.AT[k] ? T.from(k) : T.needs(k), made = k => U[k] && U[k].req.length ? U[k].from || { inf: 'barracks', veh: 'factory', air: 'airpad' }[U[k].q] : '';
+  function entry(k) {
+    const d = def(k), w = d.w1 ? W[d.w1] : d.w && W[d.w], n = needs(k).filter(r => r !== made(k)), opens = B[k] ? T.opens(k) : [], plant = d.req.find(r => PLANTS[r]);
+    const f = [['Health', d.hp.toLocaleString('en-US')]]; if (U[k]) f.push(['Armour', ARMOR[d.armor]], ['Speed', `${d.speed.toFixed(1)} cells a second`]); if (w) f.push(['Fires', w.range === 1 ? 'from right above' : `${w.range} cells`]); f.push(['Sees', `${d.sight} cells`]);
+    if (d.power) f.push(['Power', d.power > 0 ? `makes ${d.power}` : `uses ${-d.power}`]); if (d.seats) f.push(['Holds', `${d.seats} soldiers`]); if (d.room) f.push(['Room', `counts as ${d.room} vehicles`]); if (d.time) f.push([B[k] ? 'Built in' : 'Made in', clock(d.time)]); if (d.max) f.push(['Limit', d.max === 1 ? 'one' : String(d.max)]);
+    const free = d.neutral || k === 'lifter', L = MORE[k] || [], m = MK[k];
+    return `<article id="gd-${k}" class="${d.design ? 'plant' : ''}"><header>${pic(k)}<div><h4>${d.name}</h4><b>${free ? 'Not for sale' : money(d.cost)}</b>${plant ? `<em>${B[plant].name}</em>` : ''}</div></header><p>${d.tip}</p>${L.length || m ? `<ul>${L.concat(m ? `Upgrades to a ${m.name.toLowerCase()} for ${money(m.price)}, with level ${m.lv} of Technology` : []).map(t => `<li>${t}</li>`).join('')}</ul>` : ''}`
+      + (w ? `<div class="hits" aria-label="How much of its damage gets through">${FOES.map(([f, t]) => { const v = through(w, f); return `<span class="${v ? '' : 'nil'}"><i style="--v:${Math.min(1, v / 1.5)}"></i>${t}<b>${v ? pc(v) : 'none'}</b></span>`; }).join('')}</div>` : '')
+      + `<dl>${f.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${n.length || d.design ? `<p class="need"><b>Needs</b> ${d.design ? 'its design from a research centre' : names(n)}</p>` : ''}${opens.length ? `<p class="need"><b>Opens</b> ${names(opens)}</p>` : ''}</article>`;
+  }
+
+  // Build the guide inside el. art(kinds, done): get pictures of these and call done(kind, address) for each
+  function mount(el, art) {
+    const slim = () => el.clientWidth < 760, q = s => el.querySelector(s), qa = s => [...el.querySelectorAll(s)]; let pin = 'armoury', last = '';
+    const tabs = ['Tech tree', ...SETS.map(s => s[0]), 'Research', 'Spies', 'Missiles and veterans'], id = t => 'gs-' + t.split(' ')[0].toLowerCase();
+    el.innerHTML = `<nav class="gd-nav" aria-label="Parts of the guide">${tabs.map(t => `<button data-go="${id(t)}">${t}</button>`).join('')}</nav>
+      <section id="${id(tabs[0])}"><p class="gd-lead">Everyone starts with a headquarters and can reach everything. The big choice is which of the three advanced plants to open first: the first design costs ${money(DESIGN[0].cost)}, a second ${money(DESIGN[1].cost)} and a third ${money(DESIGN[2].cost)}. <span>Pick a building to see what it does.</span></p>
+        <div class="gd-tree"><div class="gd-map"><svg aria-hidden="true"></svg>${Object.keys(T.AT).filter(k => WIDE[k]).map(k => `<button class="gd-node${PLANTS[k] ? ' plant' : ''}" data-k="${k}">${pic(k)}<b>${B[k].name}</b><span>${T.opens(k).filter(o => T.home[o]).map(o => pic(o)).join('')}</span></button>`).join('')}</div><aside class="gd-tell" aria-live="polite"></aside></div></section>
+      ${SETS.map(([t, L, rule]) => `<section id="${id(t)}"><h3>${t}</h3><ul class="rule">${rule.map(r => `<li>${r}</li>`).join('')}</ul>${t === 'Soldiers' ? '<p class="gd-key">The bars show how much of a weapon\'s damage gets through to each kind of target. 100% is all of it.</p>' : ''}<div class="gd-cards">${L.map(entry).join('')}</div></section>`).join('')}
+      <section id="gs-research"><h3>Research</h3><ul class="rule"><li>Each research centre studies one field, chosen when you order it, and you can have two centres.</li><li>Lose a centre and its research is gone, but units you already have keep their upgrades.</li><li>The last level of each field needs a weapons lab.</li></ul><div class="gd-cards gd-fields">${Object.values(X).map(f => `<article><h4>${f.name}</h4><ol>${f.lv.map(l => `<li><b>${l.name}</b> <i>${money(l.cost)}</i><br>${l.tip}</li>`).join('')}</ol></article>`).join('')}</div></section>
+      <section id="gs-spies"><h3>Spies</h3><ul class="rule"><li>A spy looks like one of your rival's own riflemen. Right-click a building to slip inside. It is used up doing it.</li><li>If there is nothing to steal, it brings money instead, where there is any.</li></ul><div class="loot">${LOOT.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div></section>
+      <section id="gs-missiles"><h3>Missiles and veterans</h3><ul class="rule"><li>A missile costs ${money(MISSILE.cost)} and takes about ${Math.round(MISSILE.time / 60)} minutes in a missile silo. You can hold one for each war factory. Press F to launch.</li><li>Units and soldiers that destroy enough are promoted twice. Each promotion gives 20% more damage and 15% less damage taken. The second also makes them fire faster and slowly heal.</li></ul></section>`;
+    const paint = () => art(qa('[data-pic]').reduce((a, i) => a.includes(i.dataset.pic) ? a : a.concat(i.dataset.pic), []), (k, src) => { for (const i of qa(`[data-pic="${k}"]`)) i.src = src; });
+    const show = k => { const n = q('#gd-' + k); if (!n) return; n.scrollIntoView({ block: 'start' }); n.classList.add('lit'); setTimeout(() => n.classList.remove('lit'), 1600); };
+    // A line from each building to what it opens: down, across, down. In a stack on a phone it runs past the ones above, on the left
+    function lines() {
+      const m = q('.gd-map'), s = q('.gd-map svg'), at = slim() ? SLIM : WIDE; m.classList.toggle('slim', slim()); let t = ''; if (!m.clientWidth) return;
+      for (const n of qa('.gd-node')) { const [c, r] = at[n.dataset.k]; n.style.gridArea = slim() ? `${r} / ${c}` : `${r} / ${c} / auto / span 2`; if (slim() && r < 3) n.style.gridColumn = '2 / span 2'; }
+      const box = k => { const n = q(`.gd-node[data-k="${k}"]`); return { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight }; }, path = way(pin); s.setAttribute('width', m.clientWidth); s.setAttribute('height', m.clientHeight); const on = [], off = [];
+      for (const k in at) { const F = T.from(k); F.forEach((r, i) => {
+        const a = box(r), b = box(k), x0 = a.x + a.w / 2, y0 = a.y + a.h, gap = (i - (F.length - 1) / 2) * 10, stack = at[r][0] === at[k][0] && at[k][1] - at[r][1] > 1, x = b.x - 5, y = b.y - 11 + (r === 'radar' ? 4 : r === 'factory' ? -4 : 0);
+        (path.has(r) && path.has(k) ? on : off).push(stack ? `M${x0} ${y0}V${y0 + 7}H${x}V${b.y + b.h / 2}H${b.x}` : `M${x0} ${y0}V${y}H${b.x + b.w / 2 + gap}V${b.y}`);
+      }); } for (const d of off) t += `<path d="${d}"/>`; for (const d of on) t += `<path class="on" d="${d}"/>`; s.innerHTML = t;
+    }
+    const way = k => { const p = new Set([k]), up = q => T.reqs(q).forEach(r => { if (!p.has(r)) { p.add(r); up(r); } }); up(k); return p; };
+    function tell(k, open) {
+      pin = k; const d = B[k], P = PLANTS[k], o = q('.gd-tell'), p = way(k); for (const n of qa('.gd-node')) { n.classList.toggle('on', n.dataset.k === k); n.classList.toggle('path', p.has(n.dataset.k)); n.setAttribute('aria-pressed', n.dataset.k === k); }
+      const L = T.opens(k); o.innerHTML = `<button class="shut" data-shut aria-label="Close">Close</button><h4>${d.name} <i>${d.cost && k !== 'hq' ? money(d.cost) : ''}</i></h4><p>${d.tip}</p>${P ? `<p><b>The catch</b> ${P.loss}.</p>` : ''}${needs(k).length ? `<p><b>Needs</b> ${d.design ? 'its design from a research centre, ' : ''}${names(needs(k))}</p>` : ''}${L.length ? `<p><b>Opens</b></p><div>${L.map(l => `<button data-show="${l}">${pic(l)}${def(l).name}</button>`).join('')}</div>` : ''}<button class="full" data-show="${k}">Full details</button>`;
+      o.classList.toggle('open', !!open); lines(); paint(); if (open && getComputedStyle(o).position !== 'fixed') o.scrollTop = 0;
+    }
+    el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const D = b.dataset; if (D.go) q('#' + D.go).scrollIntoView({ block: 'start' }); else if (D.k) tell(D.k, true); else if (D.show) { q('.gd-tell').classList.remove('open'); show(D.show); } else if ('shut' in D) q('.gd-tell').classList.remove('open'); });
+    const ro = new ResizeObserver(() => { const w = el.clientWidth + ' ' + q('.gd-map').clientHeight; if (w !== last) { last = w; lines(); } }); ro.observe(el); ro.observe(q('.gd-map')); tell(pin); // the names may wrap differently once their lettering has arrived
+  }
+  // A picture without the empty space round it, so that small things show as large as big ones. Gives an address
+  async function trim(src, type = 'image/png') {
+    const i = new Image(); i.src = src; await i.decode(); const w = i.width, h = i.height, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h; x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, w, h).data; let a = w, b = h, e = 0, f = 0; for (let k = 3, n = 0; k < d.length; k += 4, n++) if (d[k] > 20) { const X = n % w, Y = n / w | 0; a = Math.min(a, X); e = Math.max(e, X); b = Math.min(b, Y); f = Math.max(f, Y); }
+    if (e < a) return src; c.width = e - a + 1; c.height = f - b + 1; x.drawImage(i, -a, -b); return c.toDataURL(type, 0.86);
+  }
+  G.guide = { mount, trim };
+})(globalThis.G = globalThis.G || {});

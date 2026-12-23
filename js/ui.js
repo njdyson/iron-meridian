@@ -282,7 +282,13 @@
   const missileIn = b => b.mis && b.mis.wait ? 'Missile waits for money' : `Missile in ${clock((1 - (b.mis ? b.mis.prog : 0)) * MISSILE.time * TPS / me().over)}${me().low ? ', slowed by low power' : ''}`;
   const aimMissile = () => { if (!sim.blds.some(b => b.p === ME && b.arms && !b.dead)) return; act = act && act.t === 'super' ? null : { t: 'super' }; G.audio.play('click'); };
   $('super').onclick = () => { const b = sim.blds.find(b => b.p === ME && b.mis && !b.dead); if ($('super').className === 'go') aimMissile(); else if (b) { choose([b]); view.look(b.x, b.y); } $('super').blur(); };
-  G.tree.init({ sim: () => sim, me: () => ME, art: pictures, busy: () => mode === 'play' && (G.ride.on || !!document.querySelector('dialog[open]')), click: v => G.audio.play('click', v) }); $('btn-tree').onclick = $('btn-tree2').onclick = e => { G.tree.open(); e.currentTarget.blur(); };
+  G.tree.init({ sim: () => sim, me: () => ME, art: pictures, busy: () => mode === 'play' && (G.ride.on || !!document.querySelector('dialog[open]')), click: v => G.audio.play('click', v) }); $('btn-tree').onclick = e => { G.tree.open(); e.currentTarget.blur(); };
+  // The guide is built the first time it is opened. Its pictures are drawn one by one, so it shows at once and never stalls
+  const faced = {}; let drawing = 0; async function portraits(kinds, done) {
+    const mine = ++drawing, c = opt.color, had = faced[c] = faced[c] || {}, left = kinds.filter(k => had[k] ? done(k, had[k]) : view.models[k]);
+    for (const k of left) { await new Promise(r => setTimeout(r)); if (mine !== drawing || mode !== 'menu') return; const src = view.cameos(c, 432, 312, [k])[k]; had[k] = await G.guide.trim(src); done(k, had[k]); }
+  }
+  $('btn-guide').onclick = e => { e.currentTarget.blur(); G.audio.play('click', 0.5); $('guide').showModal(); if (!$('gd-body').children.length) G.guide.mount($('gd-body'), portraits); }; $('gd-close').onclick = () => $('guide').close();
   $('btn-fix').onclick = () => toggle('repair'); $('btn-sell').onclick = () => toggle('sell'); function toggle(t) { act = act && act.t === t ? null : { t }; G.audio.play('click', 0.6); }
 
   const mm = document.createElement('canvas'); mm.width = mm.height = N; const mx = mm.getContext('2d'); let mimg = null, mbase = null, mkey = '';
