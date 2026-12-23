@@ -12,9 +12,11 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/roster.js`: the kinds of battle (1 v 1, 3 players, 4 players, 2 v 2) and who gets which seat, team, colour and base. Each computer has its own difficulty and side (`opt.bots`). Shared by the setup screen and the lobby.
 - `js/editor.js`, `css/editor.css`: the map editor. `js/library.js`: saved maps in the browser, share links and codes.
 - `js/sim.js`: the whole battle at 20 ticks a second. `js/ai.js`: computer opponent, which gives the same commands as a player.
+- `js/air.js`: runways, jets and the transport helicopter's landings. `js/spy.js`: disguise, being spotted, and what each building gives a spy. Both add methods to `Sim`, so all the rules for `sim.js` apply.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
 - `js/models2.js`: the same for the units and buildings that came with the factions, plus the parachute.
 - `js/models2.js`: models for the later units and buildings, including each side's own.
+- `js/models3.js`: spy, troop carrier, Heron, Peregrine and runway. A part named `gear` is hidden in the air.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
 - `js/ride.js`: driving a battle tank, or looking through a marksman's scope, yourself (select it, press C, or **Drive a tank here** on the setup screen, where a computer runs your side). Camera, sky, controls and sight. The rules are `board`, `helm` and `glide` in `sim.js`, with the numbers in `CREW`: the page sends `crew` and `helm` commands like any other order, once a tick and only when the controls change, so saves replay. Not offered online or on touch screens yet.
 - From a tank, `uRide` is 1: what you can't see fades into haze (`veil` in `world.js`) instead of black. The haze is compiled in only then (`#ifdef RIDE`, `hazy`), so the normal view pays nothing for it: keep it that way. Scenery comes from `World.cone`, and detail goes by distance (`View.fine`).
@@ -59,9 +61,16 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Everyone for themselves, each computer hunts the next enemy round the map (`AI.prey`). Without that, all of them turn on whoever sits between them.
 - Hover units (`u.hov`) have their own passable cells, areas and distance fields. Pass `hov` through to `pass`, `nearest`, `field` and `clear`.
 
+- Whether something can be hit as an aircraft is `sim.up(t)`, not `t.fly`: jets on a runway and landed Herons are ground targets. `u.alt` is height from 0 to 1, `u.low` is on the ground.
+- Jets (`jet: 1`) belong to a place on a runway (`u.home`, `u.slot`) and `u.fs` is where they are in the round trip: park, out, roll, air, back, final, in. An attack order stays until the target is dead, with trips home to rearm. They have their own room (`jets` on a building, `room(p, 2)`).
+- A Heron (`lands: 1`) comes down by itself when it has nowhere to go, and soldiers get in and out only on the ground. An `unload` in the air becomes a `drop` order.
+- Spies: never act on or show an enemy spy without asking `sim.hid(p, u)`. The view draws one as a rifleman of the watching player's own. What each building gives is in `SPY` in `data.js`, and `sim.loot(p, b)` says it for one building. A stolen design goes in `players[i].plans`, which `allowed` reads.
+- Computers buy only a few jets, carriers and spies each (`jets`, `rides`, `spies` in `ai.js`). Without those limits battles between them ran about nine minutes longer.
+
 ## Tests
 - `node test/num.js`: the simulation uses only maths that is the same everywhere.
 - `node test/rules.js`: hover, support powers, bombers, medics, research, who can build what.
+- `node test/units.js`: spies, runways and jets, carriers and Herons, and a replay of two computers using them.
 - `node test/duel.js`: the same money on each unit type, everything against everything. Look for units that beat all or lose to all.
 - `node test/sides.js [n] [ai] [seed]`: every pairing of sides on every map, from both corners. Each side should win about half. With n = 8 (144 battles) differences of 5 wins or so are noise.
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.

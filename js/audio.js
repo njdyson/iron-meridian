@@ -33,6 +33,7 @@
     deny: (d, t) => { tone(d, t, 0.09, 180, 170, 0.22, 'square'); tone(d, t + 0.11, 0.14, 140, 130, 0.22, 'square'); },
     place: (d, t) => { hiss(d, t, 0.4, 500, 90, 0.8); tone(d, t, 0.22, 90, 40, 0.8); hiss(d, t + 0.16, 0.5, 2400, 900, 0.16, 'bandpass', 3); },
     laid: (d, t) => { hiss(d, t, 0.12, 900, 300, 0.4); tone(d, t + 0.05, 0.06, 420, 300, 0.2, 'square'); },
+    jet: (d, t) => { hiss(d, t, 2.2, 500, 2600, 0.7, 'bandpass', 0.8); hiss(d, t + 0.9, 2, 1800, 160, 0.6); tone(d, t, 2.2, 70, 150, 0.35, 'sawtooth'); },
     alert: (d, t) => { for (let i = 0; i < 3; i++) tone(d, t + i * 0.22, 0.17, 520, 760, 0.17, 'square'); },
     order: (d, t) => { tone(d, t, 0.045, 1250, 1240, 0.1, 'square'); tone(d, t + 0.055, 0.05, 1560, 1550, 0.1, 'square'); },
     sell: (d, t) => { for (let i = 0; i < 4; i++) tone(d, t + i * 0.05, 0.08, 1500 + i * 260, 1500 + i * 260, 0.1, 'triangle'); hiss(d, t, 0.4, 700, 200, 0.35); },
