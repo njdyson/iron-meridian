@@ -146,6 +146,11 @@
         }
         case 'unload': for (const i of c.ids) { const e = this.get(i); if (e && !e.dead && e.men.length && e.men[0].p === p) this.unload(e, c.x, c.y); } break;
         case 'guard': { const L = this.get(c.id); if (this.canLead(p, L)) for (const u of mine(c.ids)) if (this.canGuard(u, L)) this.order(u, { t: 'guard', id: L.id }); break; }
+        case 'explore': for (const u of mine(c.ids)) if (this.canRoam(u)) this.order(u, { t: 'explore', i: -1, tries: 0, skip: [] }); break;
+        case 'patrol': { // round a path of cells, for good. One loop shared by everyone sent, so they wait for each other at each corner
+          const us = mine(c.ids).filter(u => this.canRoam(u) && !u.crew && !u.dug && !(u.bed > 0)), pts = (Array.isArray(c.pts) ? c.pts : []).filter(i => Number.isInteger(i) && i >= 0 && i < NN).slice(0, 12); if (!us.length || pts.length < 2) break;
+          this.leg({ pts, k: -1, ids: us.map(u => u.id), got: new Set(), at: 0 }, us); break;
+        }
         case 'bed': for (const u of mine(c.ids)) if (this.canBed(u)) this.bed(u, c.on !== false); break;
         case 'service': { const b = this.get(c.id); if (this.bay(p, b)) for (const u of mine(c.ids)) if (this.canService(u)) this.order(u, { t: 'service', id: b.id }); break; }
         case 'lay': { // a line of wire, traps or mines, shared out among the engineers. Or clear what the enemy laid round one place. add: after what they are already doing
@@ -548,6 +553,26 @@
     // Following: stay near another unit of ours or an ally's, and fight whatever threatens it. Nobody can follow someone who is following them
     canLead(p, e) { return !!e && !!e.unit && !e.dead && this.ally(p, e.p); }
     canGuard(u, L) { if (!u.unit || u.type === 'harvester' || u.type === 'mcv' || U[u.type].jet || U[u.type].lands) return false; for (let e = L, n = 0; e; n++) { if (e === u || n > 50) return false; e = e.ord.t === 'guard' ? this.get(e.ord.id) : null; } return true; }
+    canRoam(u) { return this.canGuard(u, null); }
+    // Patrolling is an attack-move (amove) that carries a loop. leg: everyone sets off for the next corner. corner: this one is there
+    leg(L, us) { L.k = (L.k + 1) % L.pts.length; L.got.clear(); L.at = 0; const i = L.pts[L.k]; this.formation(us, i % N + 0.5, (i / N | 0) + 0.5, 'amove'); for (const u of us) if (u.ord.t === 'amove') u.ord.loop = L; }
+    corner(u) {
+      const L = u.ord.loop; if (!L) { this.order(u, { t: 'idle' }); return; } L.got.add(u.id); if (!L.at) L.at = this.tick;
+      const us = L.ids.map(i => this.get(i)).filter(e => e && !e.dead && !e.in && e.ord.loop === L); if (us.every(e => L.got.has(e.id)) || this.tick - L.at > 12 * TPS) this.leg(L, us);
+    }
+    // Exploring: on to the nearest ground this side hasn't seen, away from where its other explorers are heading, until none is left. Looks at one cell in nine, and only when it needs somewhere new
+    explore(u, o) {
+      if (o.i >= 0 && (this.tick + u.id) % 10 === 0 && this.players[u.p].expl[o.i]) o.i = -1;
+      if (o.i >= 0 && !u.goal) { if (++o.tries > 3) { if (o.skip.length < 60) o.skip.push(o.i); o.i = -1; } else this.go(u, o.i % N + 0.5, (o.i / N | 0) + 0.5); }
+      if (o.i >= 0 || (this.tick + u.id) % 6) return; // a crowd takes turns to choose
+      const expl = this.players[u.p].expl, reg = u.fly ? 0 : this.regionOf(u), R = u.hov ? this.regionH : this.region, busy = this.units.filter(e => e !== u && !e.dead && e.p === u.p && e.ord.t === 'explore' && e.ord.i >= 0).map(e => e.ord.i); let b = -1, bd = INF;
+      for (let y = 1; y < N; y += 3) for (let x = 1; x < N; x += 3) {
+        const i = y * N + x; if (expl[i] || (!u.fly && (R[i] !== reg || !this.pass(i, u.hov))) || o.skip.includes(i)) continue;
+        let d = hyp(x - u.x, y - u.y); if (d >= bd) continue; for (const j of busy) { const g = hyp(j % N - x, (j / N | 0) - y); if (g < 24) d += 24 - g; } if (d < bd) { bd = d; b = i; }
+      }
+      if (b < 0) { this.order(u, { t: 'idle' }); this.emit('explored', { p: u.p, id: u.id, x: u.x, y: u.y }); return; }
+      o.i = b; o.tries = 0; this.go(u, b % N + 0.5, (b / N | 0) + 0.5);
+    }
     guard(u, o, w) {
       const L = this.get(o.id); if (!this.canLead(u.p, L)) { this.order(u, { t: 'idle' }); return; }
       const d = hyp(L.x - u.x, L.y - u.y), every = (this.tick + u.id) % 8 === 0; let t = null;
@@ -1038,6 +1063,7 @@
       }
       if (o.t === 'lay') { this.lay(u); this.drive(u); u.ta = u.a; return; }
       const w = u.w && W[u.w];
+      if (o.t === 'explore') this.explore(u, o);
       if (o.t === 'guard') this.guard(u, o, w);
       else if (w) {
         const look = (this.tick + u.id) % 8 === 0;
@@ -1048,8 +1074,8 @@
         } else {
           let t = u.tgt ? this.valid(u, w, u.tgt) : null;
           if (!t && u.tgt) { u.tgt = 0; if (o.t === 'idle' && u.goal && !u.back) u.goal = null; }
-          if (o.t === 'move' || o.t === 'service') {
-            if (u.goal || o.t === 'service') { // shoot on the move if there is a turret
+          if (o.t === 'move' || o.t === 'service' || o.t === 'explore') {
+            if (u.goal || o.t !== 'move') { // shoot on the move if there is a turret
               if (D.turret) {
                 if (look && !t) t = this.scan(u, w, 0, false);
                 if (t && this.gap(u, t) > this.reach(w, t)) t = null;
@@ -1068,14 +1094,14 @@
               if (am) { u.ax = u.x; u.ay = u.y; }
             } else if (am) {
               if (!u.goal) {
-                if (hyp(u.x - o.x, u.y - o.y) < 2.5 || u.gave > 3) { u.gave = 0; this.order(u, { t: 'idle' }); }
+                if (hyp(u.x - o.x, u.y - o.y) < 2.5 || u.gave > 3) { u.gave = 0; this.corner(u); }
                 else { u.gave = (u.gave || 0) + 1; this.go(u, o.x, o.y, o.fx, o.fy); }
               } else if (u.sp > 0.03) u.gave = 0;
             }
           }
         }
       } else if (o.t === 'move' && !u.goal) this.order(u, { t: 'idle' });
-      else if (o.t === 'amove' && !u.goal) this.order(u, { t: 'idle' });
+      else if (o.t === 'amove' && !u.goal) this.corner(u);
       if (!u.goal && !u.fly && !this.passAt(u.x, u.y, u.hov)) { // a building went up on top of us
         const c = this.nearest(u.x, u.y, 0, u.hov); if (c >= 0) this.shift(u, Math.sign(c % N + 0.5 - u.x) * Math.min(D.speed * DT, Math.abs(c % N + 0.5 - u.x)), Math.sign(((c / N) | 0) + 0.5 - u.y) * Math.min(D.speed * DT, Math.abs(((c / N) | 0) + 0.5 - u.y)));
       }
