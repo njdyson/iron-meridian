@@ -624,7 +624,7 @@
     inside() { const l = []; if (this.held) for (const L of [this.units, this.blds]) for (const e of L) if (e.men.length) l.push(...e.men); return l; }
     free(e) { return (this.defOf(e).seats || 0) - e.men.length; }
     // Could this soldier get in there now? Not how far away it is
-    canLoad(u, e) { return !!u && !!e && u.unit === 1 && u.armor === 'inf' && !u.dead && !u.in && !u.crew && !(u.land > this.tick) && !e.dead && this.free(e) > 0 && (e.unit ? !e.crew : e.up >= 1) && e.p === u.p; }
+    canLoad(u, e) { return !!u && !!e && u.unit === 1 && u.armor === 'inf' && !u.dead && !u.in && !u.crew && !(u.land > this.tick) && !e.dead && this.free(e) > 0 && (e.unit ? !e.crew && !this.up(e) : e.up >= 1) && e.p === u.p; }
     target(id) { const t = this.get(id); return t && t.in ? this.get(t.in) : t; } // whoever aims at a soldier inside something hits the thing they are in
     load(u, e) { // puts one in at once
       if (!this.canLoad(u, e)) return false; this.order(u, { t: 'idle' }); const used = e.men.map(m => m.slot); let k = 0; while (used.includes(k)) k++;
@@ -636,7 +636,8 @@
     }
     // Everybody out, onto the nearest free ground, and off to x, y if given. False if there is no ground close by, as over water
     unload(e, x, y) {
-      if (!e.men.length) return true; const d = e.unit ? e : e.door, i = this.nearest(d.x, d.y, 0); if (i < 0 || hyp(i % N + 0.5 - d.x, (i / N | 0) + 0.5 - d.y) > 3.5) return false;
+      if (!e.men.length) return true; if (e.unit && this.up(e)) { this.order(e, { t: 'drop', x, y }); return false; } // it has to land first
+      const d = e.unit ? e : e.door, i = this.nearest(d.x, d.y, 0); if (i < 0 || hyp(i % N + 0.5 - d.x, (i / N | 0) + 0.5 - d.y) > 3.5) return false;
       const men = e.men, reg = this.region[i], cx = i % N + 0.5, cy = (i / N | 0) + 0.5; e.men = [];
       men.forEach((u, k) => {
         const r = k ? 0.55 * Math.sqrt(k) : 0, j = this.nearest(cx + G.num.cos(k * 2.4) * r, cy + G.num.sin(k * 2.4) * r, reg); u.x = u.px = j % N + 0.5 + (k % 2 ? 0.2 : -0.2); u.y = u.py = (j / N | 0) + 0.5 + (k % 3 - 1) * 0.2;
@@ -764,6 +765,7 @@
         const r = b.rally;
         if (u.type === 'harvester') this.order(u, { t: 'harvest' }); else if (D.jet) this.berth(u);
         else {
+          if (D.lands) this.height(u, 0.3);
           const tx = r ? r.x : b.x + (this.rnd() - 0.5) * 4, ty = r ? r.y : b.cy + b.h + 2.5 + this.rnd() * 1.5;
           this.order(u, { t: 'move', x: Math.min(N - 1, Math.max(1, tx)), y: Math.min(N - 1, Math.max(1, ty)) });
         }
@@ -963,6 +965,7 @@
       if (u.type === 'harvester') { this.harvest(u); if (D.turret) u.ta = u.a; this.drive(u); return; }
       if (D.jet) { this.jet(u); return; }
       if (D.fly && u.hp < u.max && this.tick % 20 === 0) { const b = this.padOf(u); if (b && hyp(b.x - u.x, b.y - u.y) < 2.5) u.hp = Math.min(u.max, u.hp + u.max * 0.03 * PACE.mend); }
+      if (D.lands) { this.hover(u); return; }
       if (D.ammo && (u.rearm || u.ammo <= 0)) { // out of bombs: back to an airfield for more, then carry on with the order
         const b = this.padOf(u); u.rearm = 1; u.tgt = 0;
         if (b && hyp(b.x - u.x, b.y - u.y) < 0.8) { u.goal = null; u.sp = 0; if ((this.tick + u.id) % 40 === 0 && ++u.ammo >= D.ammo) u.rearm = 0; } else u.goal = b ? { x: b.x, y: b.y } : null;

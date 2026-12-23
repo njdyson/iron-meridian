@@ -42,6 +42,7 @@
     skim: { dmg: 58, cd: 1.6, range: 5.8, head: 'shell', v: 20 },
     bomb: { dmg: 260, cd: 0.8, range: 1, head: 'he', v: 5, splash: 1.8 },
     dart: { dmg: 125, cd: 0.45, range: 7, head: 'rocket', v: 16, air: 1 },
+    roof: { dmg: 10, cd: 0.3, range: 5, head: 'bullet', v: 0 },
     lance: { dmg: 150, cd: 2.6, range: 8, head: 'beam', v: 0 },
     jam: { dmg: 12, cd: 3.6, range: 7, head: 'beam', v: 0, stun: 2.5 },
     battery: { dmg: 42, cd: 1.1, range: 8.5, head: 'rocket', v: 14, air: 1 },
@@ -84,6 +85,7 @@
     harvester: { name: 'Harvester', cost: 1400, time: 14, hp: 1000, armor: 'heavy', speed: 2.3, r: 0.6, sight: 4, q: 'veh', req: ['factory', 'refinery'], turn: 3, crush: 1, tip: 'Collects ore and brings it to a refinery.' },
     buggy: { name: 'Scout car', cost: 600, time: 8, hp: 310, armor: 'light', speed: 4.6, r: 0.5, sight: 9, w: 'mg', q: 'veh', req: ['factory'], turn: 5, turret: 6, tip: 'Fast scout with a machine gun. Shreds infantry.' },
     tank: { name: 'Battle tank', cost: 800, time: 12, hp: 430, armor: 'heavy', speed: 2.9, r: 0.55, sight: 7, w: 'cannon', q: 'veh', req: ['factory'], turn: 3.4, turret: 3.5, crush: 1, tip: 'The backbone of an army. Runs over infantry.' },
+    carrier: { name: 'Troop carrier', cost: 650, time: 9, hp: 460, armor: 'light', speed: 3.8, r: 0.55, sight: 7, w: 'roof', q: 'veh', req: ['factory'], turn: 4, turret: 5, seats: 6, spill: 0.4, tip: 'Takes six soldiers across the map faster than they can walk, behind armour. Has a light machine gun. If it is destroyed they get out hurt.' },
     flak: { name: 'Flak truck', cost: 600, time: 9, hp: 300, armor: 'light', speed: 3.6, r: 0.55, sight: 8, w: 'flak', q: 'veh', req: ['factory'], turn: 4, turret: 6, tip: 'Rapid fire against aircraft and infantry.' },
     fixer: { name: 'Repair truck', cost: 800, time: 11, hp: 320, armor: 'light', speed: 3, r: 0.55, sight: 5, q: 'veh', req: ['factory', 'radar'], turn: 3.6, heal: { inf: 0, r: 3.5, rate: 16 }, tip: 'Repairs vehicles standing nearby, slowly while they are under fire. Unarmed.' },
     hail: { name: 'Hail launcher', cost: 1000, time: 14, hp: 240, armor: 'light', speed: 2.8, r: 0.58, sight: 7, w: 'hail', q: 'veh', fac: 'league', req: ['factory', 'radar'], turn: 3, tip: 'Six rockets at a time over a wide area. Breaks up crowds.' },
@@ -94,6 +96,7 @@
     lance: { name: 'Lancer', cost: 1600, room: 2, time: 20, hp: 560, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', fac: 'volta', req: ['factory', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim. Takes two places in a depot.' },
     mcv: { name: 'Mobile HQ', cost: 3000, time: 32, hp: 1000, armor: 'heavy', speed: 1.8, r: 0.65, sight: 6, q: 'veh', req: ['factory', 'radar'], turn: 2.4, crush: 1, tip: 'Unpacks into a new headquarters. Select it and press D.' },
     gunship: { name: 'Gunship', cost: 1200, time: 16, hp: 310, armor: 'air', speed: 5, r: 0.65, sight: 8, w: 'pods', q: 'air', req: ['airpad'], turn: 4, fly: 1, tip: 'Flies over everything. Only rockets, flak and missile sites can touch it.' },
+    heron: { name: 'Heron', cost: 900, time: 12, hp: 380, armor: 'air', speed: 4.6, r: 0.75, sight: 7, q: 'air', req: ['airpad'], turn: 3.5, fly: 1, lands: 1, seats: 8, spill: 1, tip: 'Transport helicopter. Carries eight soldiers over rivers and cliffs, and lands wherever you send it. Unarmed, and if it is shot down they are lost with it.' },
     jet: { name: 'Peregrine', cost: 1400, time: 17, hp: 300, armor: 'air', speed: 9.5, r: 0.6, sight: 8, w: 'dart', q: 'air', from: 'strip', req: ['strip'], turn: 2.8, fly: 1, jet: 1, ammo: 4, tip: 'Strike jet. Crosses the map in moments, fires four missiles at anything in the air or on the ground, and lands to rearm. Easy prey while it is parked.' },
     bomber: { name: 'Kestrel', cost: 1500, time: 19, hp: 340, armor: 'air', speed: 6, r: 0.75, sight: 7, w: 'bomb', q: 'air', fac: 'coast', req: ['airpad', 'lab'], turn: 5, fly: 1, ammo: 3, tip: 'Drops three heavy bombs, then flies back to an airfield for more. Best against buildings.' },
   };

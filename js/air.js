@@ -9,6 +9,19 @@
     up(t) { return !!t.fly && !t.low; }, // in the air, out of reach of most guns. Aircraft on the ground are ordinary soft targets
     height(u, k) { u.alt = k; const low = k < 0.25 ? 1 : 0; if (low !== u.low) { u.low = low; u.armor = low ? 'light' : 'air'; } },
 
+    // ---------- a transport helicopter ----------
+    // It comes down by itself wherever it has nothing more to do, so that soldiers can get in and out.
+    hover(u) {
+      const o = u.ord, land = 0.8 * DT; if (u.goal) { this.height(u, Math.min(1, u.alt + land)); if (u.alt > 0.5) this.drive(u); else u.sp = 0; u.ta = u.a; return; }
+      u.sp = 0; if (o.t !== 'idle' && o.t !== 'drop') this.order(u, { t: 'idle' });
+      if (u.alt > 0) {
+        if (this.passAt(u.x, u.y)) { this.height(u, Math.max(0, u.alt - land)); return; }
+        const c = this.nearest(u.x, u.y, 0), x = c % N + 0.5, y = (c / N | 0) + 0.5; this.height(u, Math.min(1, u.alt + land)); // over water or a roof: on to the nearest open ground, unless that is a long way
+        if (c >= 0 && hyp(x - u.x, y - u.y) < 9) u.goal = { x, y }; else if (u.ord.t === 'drop') { this.order(u, { t: 'idle' }); this.emit('deny', { p: u.p, why: 'land' }); } return;
+      }
+      if (u.ord.t === 'drop') { const q = u.ord; this.order(u, { t: 'idle' }); this.unload(u, q.x, q.y); }
+    },
+
     // ---------- runways ----------
     // Jets land towards the edge of the map and take off towards the middle, where there is room to turn. dir: which way that is along x.
     way(b) { const dir = b.x < N / 2 ? 1 : -1; return { dir, y: b.cy + LANE, end: b.x + dir * (b.w / 2 - 0.3), park: b.cy + PARK }; },
@@ -68,7 +81,7 @@
       let t = null; if (!u.rearm) { if (o.t === 'attack') t = this.aimed(u, o); else { t = u.tgt ? this.valid(u, w, u.tgt) : null; if (!t && (this.tick + u.id) % 8 === 0) t = this.scan(u, w, 3, o.t === 'amove'); } }
       u.tgt = t ? t.id : 0;
       if (t) { // straight at it, firing as soon as it is in front, then over the top and round again
-        this.steer(u, t.x, t.y, top); const g = this.gap(u, t); if (u.cd <= 0 && g <= w.range && (t.unit || this.sees(u.p, t)) && (!t.unit || this.sees(u.p, t)) && this.canHit(w, t) && Math.abs(wrap(atan2(t.y - u.y, t.x - u.x) - u.a)) < 0.3) this.fire(u, w, t); return;
+        this.steer(u, t.x, t.y, top); const g = this.gap(u, t); if (u.cd <= 0 && g <= w.range && this.sees(u.p, t) && this.canHit(w, t) && Math.abs(wrap(atan2(t.y - u.y, t.x - u.x) - u.a)) < 0.3) this.fire(u, w, t); return;
       }
       const home = b || this.blds.find(q => q.p === u.p) || { x: N / 2, y: N / 2 }, g = o.x === undefined ? home : o; // on patrol over a point for a while, then home
       if (this.steer(u, g.x, g.y, o.x === undefined ? top * 0.7 : top) < 4 && o.x !== undefined && !o.until) o.until = this.tick + STAY * TPS; if (o.until && this.tick > o.until) this.order(u, { t: 'idle' });

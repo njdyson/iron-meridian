@@ -26,5 +26,20 @@ for (const side of [20, 100]) { // jets, at either edge of the map
   const tank = s.addUnit('tank', 1, side + 2, c - 4, 0); run(s, 200); ok('parked jets can be shot by a tank', J().some(u => u.hp < u.max)); tank.dead = 1; run(s, 5); s.issue(0, { t: 'attack', ids: [J()[0].id], id: foe.id }); run(s, 260); const n = J().length, up = J().filter(u => !u.low).length; s.hurt(b, 1e6, 'none', s.players[1]); run(s, 3); ok(`the ones on the ground go with the runway (${n} to ${J().length})`, n > J().length && J().length === up); run(s, 1500); ok('the rest stay up', J().length === up && J().every(u => u.fs === 'air'));
   s.issue(0, { t: 'stop', ids: J().map(u => u.id) }); s.addBuilding('strip', 0, side, c, true); run(s, 1500); ok('until there is a new one', J().every(u => u.fs === 'park'));
 }
+{ // carriers
+  const s = lab(), v = s.addUnit('carrier', 0, c, c, 0), L = []; for (let i = 0; i < 7; i++) L.push(s.addUnit('rifle', 0, c - 3 - i % 3, c + i * 0.5, 0)); s.issue(0, { t: 'load', ids: L.map(u => u.id), id: v.id }); run(s, 200); ok(`six soldiers fit in a carrier (${v.men.length})`, v.men.length === 6);
+  s.issue(0, { t: 'move', ids: [v.id], x: c + 20, y: c }); run(s, 300); const in_ = v.men.slice(); ok('and ride along', v.x > c + 10 && in_.every(u => u.x === v.x)); s.hurt(v, 1e6, 'none', s.players[1]); run(s, 3); ok('they get out hurt when it is destroyed', in_.every(u => !u.dead && !u.in && u.hp < u.max && u.hp > 0));
+}
+{ // the Heron
+  const s = lab(); for (let y = 0; y < N; y++) for (let x = c + 5; x < c + 25; x++) { s.map.type[y * N + x] = T.WATER; s.block[y * N + x] = 1; } s.ver++; const v = s.addUnit('heron', 0, c, c, 0), L = []; ok('a Heron starts in the air', s.up(v)); run(s, 60); ok('and lands when it has nothing to do', v.low && v.alt === 0);
+  for (let i = 0; i < 8; i++) L.push(s.addUnit('rifle', 0, c - 3 - i % 3, c + i * 0.5, 0)); s.issue(0, { t: 'load', ids: L.map(u => u.id), id: v.id }); run(s, 250); ok(`eight soldiers get in (${v.men.length})`, v.men.length === 8);
+  const go = (x, y) => s.issue(0, { t: 'move', ids: [v.id], x, y }); go(c + 15, c); run(s, 20); s.issue(0, { t: 'unload', ids: [v.id] }); let ev = run(s, 700); ok('in the air they stay in until it has landed', !v.men.length && v.low && L.every(u => !u.in && s.passAt(u.x, u.y)));
+  s.issue(0, { t: 'load', ids: L.map(u => u.id), id: v.id }); run(s, 300); go(c + 15, c); run(s, 200); const wet = v.x; s.issue(0, { t: 'unload', ids: [v.id] }); ev = run(s, 200); ok('nobody gets out over the middle of a lake', v.men.length === 8 && ev.some(e => e.why === 'land') && wet > c + 8); go(c + 30, c); run(s, 400); s.issue(0, { t: 'unload', ids: [v.id], x: c + 35, y: c }); run(s, 200); ok('it takes them across water', L.every(u => !u.in && u.x > c + 25));
+  s.issue(0, { t: 'load', ids: L.map(u => u.id), id: v.id }); run(s, 400); const n = v.men.length; go(c, c); run(s, 120); s.hurt(v, 1e6, 'none', s.players[1]); run(s, 3); ok(`shot down, all ${n} are lost`, n === 8 && L.every(u => u.dead) && s.held === 0);
+}
+{ // computers use all of it, and a replay comes out the same
+  const mk = () => new G.Sim({ map: 'plain', seed: 9, credits: 30000, players: [{ name: 'A', color: 0, ai: 'hard', fac: 'league' }, { name: 'B', color: 1, ai: 'hard', fac: 'coast' }] }), s = mk(), n = {}; while (s.tick < 26000 && !s.over) { s.step(); for (const e of s.ev) { const k = e.t === 'unit' ? e.type : e.t; n[k] = (n[k] || 0) + 1; } s.ev.length = 0; }
+  console.log('     ', JSON.stringify(n), s.over ? 'over at ' + s.tick : ''); ok('computers build and use the new units', n.jet && n.load && n.unload && (n.carrier || n.heron) && n.spy); const r = mk(); while (r.tick < s.tick) r.step(); ok('the same every time', r.sum() === s.sum());
+}
 void B; void X;
 console.log(bad ? bad + ' problems' : 'all good'); process.exitCode = bad ? 1 : 0;
