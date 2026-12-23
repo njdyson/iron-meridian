@@ -50,7 +50,7 @@ throw 0;
     await A.goto(`http://127.0.0.1:${PORT}/`); await A.click('#btn-net'); await A.fill('#l-name', 'Ann'); ok('the host gets an invite link', await until(A, () => /#join=[A-Z0-9]{6}$/.test(document.getElementById('l-url').value)));
     await A.waitForTimeout(400); await A.screenshot({ path: TMP + 'net1.png' }); const url = (await A.inputValue('#l-url')).replace(PORT, SLOW); await B.goto(url); ok('the friend joins from the link', await until(A, () => !document.getElementById('l-go').disabled));
     await B.fill('#l-name', 'Ben'); ok('each sees the other\'s name', await until(A, () => /Ben/.test(document.getElementById('l-seats').textContent)) && await until(B, () => /Ann/.test(document.getElementById('l-seats').textContent)));
-    await press(B, '#l-facs button:nth-child(2)'); ok('the friend\'s side shows on both pages', await until(A, () => document.getElementById('l-seats').textContent.includes(Object.values(G.data.FAC)[1].name)));
+    ok('nobody has a side to pick', !await A.locator('#l-facs').count());
     await press(A, '#l-maps button:nth-child(2)'); await until(B, () => /Dust/.test(document.getElementById('l-map').textContent)); await A.screenshot({ path: TMP + 'net2.png' }); await B.screenshot({ path: TMP + 'net3.png' });
     await press(A, '#l-go'); ok('the battle starts for both', await until(A, () => G.debug.mode === 'play') && await until(B, () => G.debug.mode === 'play')); ok('they are on opposite sides', await D(A, () => G.debug.me) === 0 && await D(B, () => G.debug.me) === 1);
     // A player who gives an order every fifth of a second: building, training, attacking, changing their mind, and sending rubbish.

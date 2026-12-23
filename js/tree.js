@@ -41,12 +41,12 @@
   }
   function tell(k) { // the words underneath, and the way there lit up
     k = k || pin; const o = $('tr-info'), at = AT[k] ? k : home[k], path = new Set(at ? [at, ...above[at]] : []); if (k && !AT[k]) for (const r of def(k).req) { path.add(r); for (const q of above[r]) path.add(q); }
-    for (const q in AT) $('tn-' + q).classList.toggle('path', path.has(q)); document.querySelectorAll('#tr-lines path').forEach(p => p.classList.toggle('on', path.has(p.dataset.a) && path.has(p.dataset.b))); document.querySelectorAll('#tr-map button').forEach(b => b.classList.toggle('on', !!k && b.dataset.k === k)); o.textContent = '';
+    for (const q in AT) $('tn-' + q).classList.toggle('path', path.has(q)); for (const p of [...document.querySelectorAll('#tr-lines path')]) { const on = path.has(p.dataset.a) && path.has(p.dataset.b); p.classList.toggle('on', on); if (on) p.parentNode.append(p); } document.querySelectorAll('#tr-map button').forEach(b => b.classList.toggle('on', !!k && b.dataset.k === k)); o.textContent = '';
     if (!k) { el('p', '', 'Point at anything to see what it does and what it needs. Click to keep it there.', o); return; }
     const d = def(k), h = el('h3', '', d.name, o), w = d.w1 ? W[d.w1] : d.w && W[d.w]; el('span', '', [d.cost ? money(d.cost) : '', d.power ? `${d.power > 0 ? '+' : ''}${d.power} power` : '', w ? `fires ${w.range} cells` : ''].filter(Boolean).join(', '), h); el('p', '', d.tip, o);
-    if (PLANTS[k]) { const q = PLANTS[k], pw = POWERS[q.support]; el('p', '', `${pw.name}: ${pw.tip}`, o); el('p', 'bad', q.loss + '.', o); }
-    const f = AT[k] ? B[k].design ? ['hq', 'factory', 'radar'] : from(k) : d.req.filter(r => r !== 'hq' && !d.req.some(s => s !== r && above[s].has(r) && !(r === MADE[d.q]))), made = !AT[k] && MADE[d.q];
-    const facts = el('p', 'facts', '', o); if (f.length) facts.append(el('span', '', `Needs: ${all(f)}`)); if (B[k] && B[k].design) facts.append(el('span', '', `Design: from a research centre, ${DESIGN.map(q => money(q.cost)).join(', ').replace(/, ([^,]*)$/, ' or $1')} for your first, second or third`));
+    if (PLANTS[k]) { const pw = POWERS[PLANTS[k].support]; el('p', '', `${pw.name}: ${pw.tip}`, o); }
+    const f = AT[k] ? B[k].design ? ['factory', 'radar'] : from(k) : d.req.filter(r => r !== 'hq' && !d.req.some(s => s !== r && above[s].has(r) && !(r === MADE[d.q]))), made = !AT[k] && MADE[d.q];
+    const facts = el('p', 'facts', '', o); if (f.length) facts.append(el('span', '', `Needs: ${all(f)}`)); if (B[k] && B[k].design) facts.append(el('span', '', `Design: from a research centre, ${money(DESIGN[0].cost)}, then ${money(DESIGN[1].cost)} for a second and ${money(DESIGN[2].cost)} for a third`));
     if (made) facts.append(el('span', '', `Made at: ${B[d.from || made].name}`)); const L = AT[k] ? opens(k) : []; if (L.length) facts.append(el('span', '', `Opens: ${all(L)}`));
   }
 
