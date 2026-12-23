@@ -37,12 +37,13 @@
     return c;
   }
 
-  // v: zoom (1 fits the whole map) and the map point in the middle. o: a colour and a name for each base (null: nobody starts there), and whether to add labels.
+  // v: zoom (1 fits the whole map) and the map point in the middle. o: a colour and a name for each base (null: nobody starts there), whether to add labels, and lines to draw over it.
   function draw(c, pic, m, v, o) {
     const q = c.getContext('2d'), w = c.width, h = c.height, s = scale(w, h, v.z);
     q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, w, h); q.setTransform(s, s * SQUASH, -s, s * SQUASH, w / 2 - (v.x - v.y) * s, h / 2 - (v.x + v.y) * s * SQUASH);
     q.imageSmoothingQuality = 'high'; q.drawImage(pic, 0, 0, N, N); q.setTransform(1, 0, 0, 1, 0, 0);
     const at = (x, y) => [w / 2 + (x - v.x - (y - v.y)) * s, h / 2 + (x - v.x + (y - v.y)) * s * SQUASH], u = o.unit;
+    if (o.lines && o.labels) for (const [a, b, c2, d] of o.lines) { q.beginPath(); q.moveTo(...at(a, b)); q.lineTo(...at(c2, d)); q.lineCap = 'round'; for (const [l, k] of [[6, '#000a'], [3, '#fff']]) { q.lineWidth = l * u; q.strokeStyle = k; q.setLineDash([12 * u, 9 * u]); q.stroke(); } q.setLineDash([]); } // the border during a truce
     if (o.labels) for (const d of m.derricks) { const [x, y] = at(d.x + 1, d.y + 1); derrick(q, x, y, u); }
     m.starts.forEach((p, i) => {
       const [x, y] = at(p.x, p.y), r = u * (o.labels ? 11 : 6); if (!o.cols[i]) { q.beginPath(); q.arc(x, y, r * 0.7, 0, 7); q.lineWidth = u * 2; q.strokeStyle = '#fff9'; q.stroke(); return; } q.beginPath(); q.arc(x, y, r, 0, 7); q.fillStyle = o.cols[i]; q.fill(); q.lineWidth = u * (o.labels ? 3 : 2); q.strokeStyle = '#fff'; q.stroke();

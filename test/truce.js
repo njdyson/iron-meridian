@@ -1,0 +1,41 @@
+// The opening truce. node test/truce.js                                      rules, on every map
+// node test/truce.js fight [battles per map] [ai] [minutes] [first seed]    computers against each other after a truce: do the battles end?
+// MAPS=plain,canyon in front keeps to those maps.
+const G = require('./load.js'), { TPS, U } = G.data, { N } = G.map, NN = N * N, { fork } = require('child_process'), M = process.env.MAPS ? process.env.MAPS.split(',') : Object.keys(G.map.MAPS), mode = process.argv[2];
+const setup = (map, seed, n, teams, ai, truce, credits = 7500) => ({ map, seed, credits, truce, players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, color: i, ai, team: teams ? (i < 2 ? 1 : 2) : undefined })) });
+if (mode === 'one') process.on('message', j => { const s = new G.Sim(setup(j.map, j.seed, 2, false, j.ai, j.min)); let army = 0; while (!s.over && s.tick < 72000 + j.min * 1200) { s.step(); s.ev.length = 0; if (s.tick === j.min * 1200) army = s.units.length; } process.send(Object.assign(j, { win: s.over ? s.over.winner : -1, at: s.tick / 1200, army })); });
+else if (mode === 'fight') {
+  const n = +(process.argv[3] || 2), ai = process.argv[4] || 'normal', min = +(process.argv[5] || 20), first = +(process.argv[6] || 1), jobs = [], won = {}; let count = 0, sum = 0; for (const map of M) for (let i = 0; i < n; i++) jobs.push({ map, seed: first + i, ai, min }); const total = jobs.length;
+  for (let c = 0; c < Math.min(require('os').cpus().length, total); c++) { const w = fork(__filename, ['one']), next = () => { const j = jobs.shift(); if (j) w.send(j); else w.kill(); }; w.on('message', r => { console.log(`${r.map} ${r.seed}: ${r.win < 0 ? 'nobody won' : `base ${r.win} won`} at ${r.at.toFixed(1)} min, ${r.army} units when the truce ended`); won[r.win] = (won[r.win] || 0) + 1; sum += r.at; if (++count === total) console.log('won by base', won, `${(sum / count).toFixed(1)} min on average, truce included`); next(); }); next(); }
+} else {
+  let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); }, run = (s, n) => { const ev = []; for (let i = 0; i < n; i++) { s.step(); ev.push(...s.ev); s.ev.length = 0; } return ev; };
+  // Anything where it should not be: units and buildings off their own ground, sight over the border, anyone hurt by a rival
+  const astray = s => { for (const u of s.units) if (!s.within(u.p, u.x, u.y) && !U[u.type].jet && !U[u.type].plane) return `${u.type} of ${u.p} at ${u.x.toFixed(1)}, ${u.y.toFixed(1)}`; for (const b of s.blds) if (b.p >= 0) for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (!s.within(b.p, b.cx + x, b.cy + y)) return `${b.type} of ${b.p}`; for (const P of s.players) for (let i = 0; i < NN; i++) if ((P.vis[i] || P.expl[i]) && !s.within(P.id, i % N, i / N | 0)) return `player ${P.id} sees over`; return ''; };
+  for (const id of M) {
+    let why = '', uneven = 0, joined = 0; for (const [n, t] of [[2, 0], [3, 0], [4, 0], [4, 1]]) {
+      const s = new G.Sim(setup(id, 5, n, t, null, 10)), size = Array(n).fill(0); for (const z of s.zone) if (z >= 0) size[z]++; const L = size.filter(Boolean); if (Math.max(...L) > Math.min(...L) * (n === 3 ? 1.16 : 1)) uneven++; // three can't share a square evenly. The ore is even: see many.js
+      const hurt = s.hurt; let hit = 0; s.hurt = function (t, d, h, by) { const hp = t.hp; hurt.call(this, t, d, h, by); if (t.hp < hp && by && s.foe(by.p === undefined ? by.id : by.p, t.p)) hit++; };
+      s.regions(); for (const R of [s.region, s.regionH]) { const own = new Map(); for (let i = 0; i < NN; i++) if (R[i]) { if (!own.has(R[i])) own.set(R[i], s.zone[i]); if (own.get(R[i]) !== s.zone[i]) joined++; } }
+      // everyone runs, sails and flies for everyone else's base, and shoots at whatever they are told to
+      for (const P of s.players) { const b = s.map.starts[P.start]; ['tank', 'skim', 'gunship', 'heron', 'bomber', 'engineer', 'howitzer', 'marks', 'spy'].forEach((k, i) => { const c = s.nearest(b.x + 6 - i, b.y + 5, 0); s.addUnit(k, P.id, c % N + 0.5, (c / N | 0) + 0.5, 0); }); }
+      const rnd = G.map.rng(9); for (let k = 0; k < 40 && !why; k++) {
+        for (const P of s.players) { const ids = s.units.filter(u => u.p === P.id && rnd() < 0.5).map(u => u.id), to = s.map.starts[s.players[(P.id + 1 + (rnd() * (n - 1) | 0)) % n].start], r = rnd(), any = s.blds[rnd() * s.blds.length | 0]; if (!ids.length) continue; s.issue(P.id, r < 0.45 ? { t: 'amove', ids, x: to.x, y: to.y } : r < 0.6 ? { t: 'move', ids, x: rnd() * N, y: rnd() * N } : r < 0.7 ? { t: 'attack', ids, id: any.id } : r < 0.8 ? { t: 'enter', ids, id: any.id } : r < 0.9 ? { t: 'explore', ids } : { t: 'super', x: to.x, y: to.y }); }
+        run(s, 60); why = astray(s); if (!why && hit) why = 'someone was hurt';
+      }
+    } ok(`${id}: even shares, no way across by land or water, and nobody gets over${why ? ' (' + why + ')' : ''}`, !why && !uneven && !joined);
+  }
+  const s = new G.Sim(setup('basin', 3, 2, false, null, 10, 50000)), [A, B] = s.map.starts, near = (t, p, x, y) => { const c = s.nearest(x, y, 0); return s.addUnit(t, p, c % N + 0.5, (c / N | 0) + 0.5, 0); };
+  const a = near('howitzer', 0, 59, 66), b = near('tank', 1, 69, 62), d = near('gunship', 0, 60, 65); run(s, 200); ok('neighbours at the border leave each other alone', a.hp === a.max && b.hp === b.max && !s.sees(0, b) && !s.sees(1, a));
+  s.issue(0, { t: 'attack', ids: [a.id, d.id], id: b.id }); let ev = run(s, 200); ok('even when told not to', b.hp === b.max && ev.some(e => e.t === 'deny' && e.why === 'truce'));
+  const silo = s.addBuilding('silo', 0, A.x + 5, A.y - 6, true); s.addBuilding('factory', 0, A.x - 8, A.y - 6, true); s.issue(0, { t: 'missile', id: silo.id }); run(s, 5); ok('no missiles are made during a truce', s.noMissile(0, silo) === 'truce' && !silo.want); silo.arms = 1; s.issue(0, { t: 'super', x: B.x, y: B.y }); run(s, 5); ok('or launched', silo.arms === 1 && !s.shots.length);
+  const pad = s.addBuilding('airpad', 0, A.x + 5, A.y + 3, true), men = [0, 1, 2].map(() => near('rifle', 0, A.x + 3, A.y + 3)); for (const m of men) s.load(m, pad); ok('no parachutes over the border', s.canJump(0, pad, B.x, B.y - 5) === 'dark');
+  const der = s.blds.filter(q => q.type === 'derrick'); ok('oil on our side can be taken, and theirs not', der.filter(q => !s.barred(0, q)).length === 2 && der.filter(q => !s.barred(1, q)).length === 2);
+  ev = run(s, 9 * 60 * TPS + 5 * TPS - s.tick); ok('a warning comes five minutes and one minute before the end', ev.filter(e => e.t === 'truce').map(e => e.left).join() === '300,60'); ok('it holds until then', !!s.truce && !astray(s));
+  ev = run(s, 10 * 60 * TPS - s.tick); ok('and ends on time', !s.truce && s.tick === 12000 && ev.some(e => e.t === 'truce' && !e.left)); ok('the ground is shown, but not who is there', s.players[0].expl.every(v => v) && !s.players[0].vis[B.y * N + B.x] && !(s.blds.find(q => q.p === 1).seen & 1));
+  s.issue(1, { t: 'amove', ids: [b.id], x: a.x, y: a.y }); run(s, 400); ok('then they fight', b.hp < b.max || a.hp < a.max || b.dead || a.dead); s.regions(); ok('and the way is open', s.region[(A.y + 6) * N + A.x] === s.region[(B.y - 6) * N + B.x]); s.issue(0, { t: 'missile', id: silo.id }); run(s, 2); ok('missiles can be ordered', silo.arms + silo.want >= 1 && s.noMissile(0, silo) !== 'truce');
+  const plain = new G.Sim(setup('bridges', 6, 2, false, 'normal', 0)), none = new G.Sim(setup('bridges', 6, 2, false, 'normal')); run(plain, 3000); run(none, 3000); ok('without a truce nothing changes', plain.sum() === none.sum() && !plain.truce);
+  for (const [n, t] of [[2, 0], [4, 1]]) {
+    const one = new G.Sim(setup('bridges', 6, n, t, 'hard', 10)); let why = ''; for (let i = 0; i < 119 && !why; i++) { run(one, 100); why = astray(one); } ok(`${n} computers keep to it${why ? ' (' + why + ')' : ''}`, !why && one.units.length > 20); run(one, 6000); ok('and then attack', one.players.some(P => P.stat.killed)); const two = new G.Sim(setup('bridges', 6, n, t, 'hard', 10)); run(two, one.tick); ok('the same battle twice ends the same', one.sum() === two.sum());
+  }
+  ok('odd lengths are turned down', G.truce.minutes(7) === 0 && G.truce.minutes('20') === 0 && G.truce.minutes(20) === 20); console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0);
+}

@@ -40,6 +40,7 @@
     q.fillStyle = '#' + G.THEMES[s.map.theme].wD.toString(16).padStart(6, '0'); for (const b of s.spans) if (b.dead) for (const i of b.cells) if (all || my.expl[i]) q.fillRect(i % N - 0.03, (i / N | 0) - 0.03, 1.06, 1.06); // a gap where a bridge was
     q.lineWidth = 0.14; q.strokeStyle = '#ffffff40'; q.strokeRect(0, 0, N, N);
     for (const o of s.obs.values()) if (all || o.seen >> me & 1) { const x = o.i % N, y = o.i / N | 0; q.fillStyle = s.foe(me, o.p) ? '#ff7a5e' : '#f4ead2'; if (o.k === 'mine') q.fillRect(x + 0.3, y + 0.3, 0.4, 0.4); else if (o.k === 'trap') q.fillRect(x + 0.15, y + 0.15, 0.7, 0.7); else q.fillRect(x + 0.05, y + 0.4, 0.9, 0.25); }
+    if (s.truce) for (const [a, b, c, d] of s.lines) { q.beginPath(); q.moveTo(a, b); q.lineTo(c, d); q.lineWidth = 2.5 * u / z; q.strokeStyle = '#fff'; q.setLineDash([9 * u / z, 7 * u / z]); q.stroke(); q.setLineDash([]); }
     const mine = p => p === me, edge = p => p >= 0 && mine(p) ? '#fff' : '#0a0f0e';
     for (const b of s.blds) if (!b.dead && v.seen(b)) { q.fillStyle = v.holder(b) < 0 ? '#d8d2bd' : hex(s.players[v.holder(b)]); q.fillRect(b.cx, b.cy, b.w, b.h); q.lineWidth = 1.5 * u / z; q.strokeStyle = v.sel.has(b.id) ? '#ffd95a' : edge(b.p); q.strokeRect(b.cx, b.cy, b.w, b.h); }
     plain();

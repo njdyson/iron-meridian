@@ -24,6 +24,7 @@
     get front() { const q = this.pick((d, turn, n) => d + n - turn); return this.s.map.starts[q < 0 ? this.P.start : this.s.players[q].start]; }
     n(t) { return this.s.count(this.P.id, t); }
     // Early on, unless there is trouble, money goes to the second refinery first: a side that builds a little faster would otherwise spend it on guns
+    war() { this.next = this.s.tick + this.d.gap * TPS * 0.3; this.jumpAt = this.next; } // a truce is over. Weaker computers take longer to get going
     get thrift() { return this.s.tick < 340 * TPS && !this.al && this.n('refinery') < Math.min(2, this.d.ref); }
     cmd(c) { this.s.exec(this.P.id, c); }
 
@@ -147,7 +148,7 @@
         }
       }
       if (q.inf.length < 1 && this.n('barracks')) {
-        const free = s.blds.some(b => b.type === 'derrick' && !s.ally(id, b.p)), dig = d.tier > 1 && this.n('refinery') && this.n('factory') && P.credits > 1200;
+        const free = s.blds.some(b => b.type === 'derrick' && !s.ally(id, b.p) && !s.barred(id, b)), dig = d.tier > 1 && this.n('refinery') && this.n('factory') && P.credits > 1200;
         if (this.cut && this.n('engineer') < 3 && P.credits > 500) this.cmd({ t: 'build', type: 'engineer' }); // a bridge to mend
         else if ((free || dig) && this.n('engineer') < (s.get(this.sap) ? 1 : 0) + (free || !s.get(this.sap) ? 1 : 0) && s.tick > 90 * TPS && P.credits > 900 && s.rnd() < 0.2) this.cmd({ t: 'build', type: 'engineer' });
         else if (d.tier > 1 && this.spies < 3 && !this.n('spy') && P.credits > 2000 && s.allowed(id, 'spy') && s.rnd() < 0.05) { this.spies++; this.cmd({ t: 'build', type: 'spy' }); }
@@ -186,7 +187,7 @@
         const g = this.muster(), ids = home.filter(u => u.ord.t === 'idle' && hyp(u.x - g.x, u.y - g.y) > 8).map(u => u.id);
         if (ids.length) this.cmd({ t: 'move', ids, x: g.x, y: g.y });
       }
-      if (s.tick > this.next && home.length >= this.size && !this.cut) { // with the bridges down, wait for them
+      if (s.tick > this.next && !s.truce && home.length >= this.size && !this.cut) { // with the bridges down, wait for them
         const go = home.length > this.size + 8 ? home.slice(0, home.length - 4) : home; // nearly everyone goes: half an army only gets beaten
         for (const u of go) this.wave.add(u.id);
         const t = this.target(); if (t) this.gather(go, t);
@@ -316,7 +317,7 @@
         if (this.cut && u.type === 'engineer' && u.ord.t !== 'mend' && !u.in) { this.cmd({ t: 'mend', ids: [u.id], id: this.cut.id }); continue; }
         if (u.type === 'engineer' && u.ord.t === 'idle' && this.d.tier > 1 && s.tick > 150 * TPS && !s.get(this.sap)) this.sap = u.id; // one stays home to dig in
         if (u.id === this.sap) { if (u.ord.t === 'idle' && P.credits > 900) this.dig(u); } else if (u.type === 'engineer' && u.ord.t === 'idle') {
-          let b = null, bd = 1e9; for (const q of s.blds) if (q.type === 'derrick' && !s.ally(P.id, q.p)) { const v = hyp(q.x - u.x, q.y - u.y) + (q.p >= 0 ? 40 : 0); if (v < bd) { bd = v; b = q; } }
+          let b = null, bd = 1e9; for (const q of s.blds) if (q.type === 'derrick' && !s.ally(P.id, q.p) && !s.barred(P.id, q)) { const v = hyp(q.x - u.x, q.y - u.y) + (q.p >= 0 ? 40 : 0); if (v < bd) { bd = v; b = q; } }
           if (b) this.cmd({ t: 'enter', ids: [u.id], id: b.id });
         }
         if (u.type === 'mcv' && u.ord.t === 'idle') { if (!s.deploy(u)) this.cmd({ t: 'move', ids: [u.id], x: u.x + (s.rnd() - 0.5) * 12, y: u.y + (s.rnd() - 0.5) * 12 }); }
