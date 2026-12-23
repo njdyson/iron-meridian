@@ -17,7 +17,7 @@
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) { this.models[k] = G.models.make[k](); }
-      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.rub = {}; this.chunkG = this.chunk();
+      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
@@ -31,10 +31,12 @@
     fit() { const k = [1, 1, 0.94, 0.82, 0.7, 0.55][this.lv || 0]; this.ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(4.6e6 / Math.max(1, (this.W || 1) * (this.H || 1)))) * k; } // never more than about 4.6 million pixels
     resize(w, h, auto) { if (auto) { this.W = w; this.H = h; this.fit(); } if (w === this.w && h === this.h && this.pr === this.ratio) return; this.w = w; this.h = h; this.pr = this.ratio; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     load(sim, viewer) {
+      const snow = sim.map.theme === 'snow'; if (snow !== G.models.snow) { G.models.snow = snow; for (let k = 0; k < 3; k++) { const t = 'house' + k; for (const L of [this.models, this.hi, this.lo]) if (L[t]) { const g = L[t].parts[0].g, q = this.geos.get(g); if (q) { this.scene.remove(q.m); q.m.dispose(); this.geos.delete(g); } g.dispose(); delete L[t]; } this.models[t] = G.models.make[t](); } }
       if (this.world) this.world.dispose(); this.sim = sim; this.viewer = viewer; this.fx.clear(); this.anim.clear(); this.fallen = []; this.sel.clear(); this.ghost = null;
       this.world = new G.World(this.scene, sim, this.quality, this.r); this.fx.world = this.world; const lv = this.lv || 0; this.lv = -1; this.level(lv);
       const s = sim.map.starts[viewer >= 0 ? viewer : 0]; this.look(s.x, s.y); this.world.syncFog(viewer >= 0 ? sim.players[viewer] : null, 99);
     }
+    holder(b) { return this.viewer < 0 ? this.sim.who(b) : this.sim.known(this.viewer, b); } // whose it is, as far as the viewer can tell
     color(p) { return p < 0 ? NEUTRAL : this.cols[this.sim.players[p].color]; }
     look(x, z) { this.x = Math.min(N - 3, Math.max(3, x)); this.z = Math.min(N - 3, Math.max(3, z)); }
     pan(dx, dy) { // screen directions, in world units
@@ -144,10 +146,12 @@
         if (!this.seen(b) || !near(b.x, b.y, 4)) continue;
         const h = w.raw(b.x, b.y), up = Math.min(1, b.up + (b.up < 1 ? al * 0.03 : 0)), top = this.models[b.type].top, e = 1 - (1 - up) * (1 - up);
         const an = this.state(b.id, live), hp = b.hp / b.max;
-        this.model(b.type, this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), { ta: b.pt + wrap(b.ta - b.pt) * al, team: this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.type === 'silo' && b.p >= 0 ? s.players[b.p].sup / (G.data.SUPER_TIME * TPS) : 0 });
+        const home = b.type === 'house'; if (this.ride && this.ride.fp && this.ride.at === b.id) continue; // seen from inside
+        this.model(home ? 'house' + b.k : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), { ta: b.pt + wrap(b.ta - b.pt) * al, team: this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.type === 'silo' && b.p >= 0 ? s.players[b.p].sup / (G.data.SUPER_TIME * TPS) : 0 });
+        if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.models['house' + b.k].top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6), this.color(p), 0, 0); }
         an.a += dt;
         if (up < 1) { const o = this.o; o.position.set(b.x, h, b.y); o.rotation.set(0, 0, 0); o.scale.set(b.w - 0.1, Math.min(1, 1.6 * (1 - up) + 0.25) * (top * 0.8 + 0.1), b.h - 0.1); o.updateMatrix(); this.push(this.scafG, o.matrix, NEUTRAL, 0, 0); if (Math.random() < dt * 5) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + e * top, b.y + b.h * 0.45, 3, 1, [0.7, 0.85, 1]); if (an.a > 0.05) { an.a = 0; const q = Math.random() * 6.3; fx.smoke(b.x + Math.cos(q) * b.w * 0.55, h + 0.1, b.y + Math.sin(q) * b.h * 0.55, 1, 0.5, 0.8, 0.5, 0.25); } continue; }
-        const md = this.models[b.type]; if (b.men.length && md.floor && (this.viewer < 0 || s.players[this.viewer].vis[b.cy * N + b.cx])) this.crew(b, h + 0.03 + md.floor, al, live, dt); if (md.smoke && !(b.p >= 0 && s.players[b.p].low) && an.a > 0.16) { an.a = 0; const q = md.smoke[Math.random() * md.smoke.length | 0]; fx.smoke(b.x + q[0], h + q[1], b.y + q[2], 1, 0.26, 2.2, 0.72, 0.55); }
+        const md = this.models[b.type]; if (b.men.length && md.floor && !(this.ride && this.ride.at === b.id) && (this.viewer < 0 || s.players[this.viewer].vis[b.cy * N + b.cx])) this.crew(b, h + 0.03 + md.floor, al, live, dt); if (md.smoke && !(b.p >= 0 && s.players[b.p].low) && an.a > 0.16) { an.a = 0; const q = md.smoke[Math.random() * md.smoke.length | 0]; fx.smoke(b.x + q[0], h + q[1], b.y + q[2], 1, 0.26, 2.2, 0.72, 0.55); }
         if (b.stun > s.tick && Math.random() < dt * 7) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + top * 0.6, b.y + (Math.random() - 0.5) * b.h, 3, 1.4, [0.6, 0.8, 1]);
         an.b += dt; if (hp < 0.6 && an.b > 0.1) { an.b = 0; const sx = b.x + Math.sin(b.id * 5) * b.w * 0.28, sz = b.y + Math.cos(b.id * 3) * b.h * 0.28; fx.smoke(sx, h + top * 0.55, sz, 1, 0.45, 1.8, 0.1, 1); if (hp < 0.4) { fx.fire(sx, h + top * 0.45, sz, 1, 0.36, 0.5); fx.fire(b.x - Math.sin(b.id * 5) * b.w * 0.25, h + top * 0.35, b.y + 0.3, 1, 0.3, 0.5); } }
         if (b.fix && Math.random() < dt * 8) fx.sparks(b.x + (Math.random() - 0.5) * b.w * 0.7, h + top * 0.5, b.y + (Math.random() - 0.5) * b.h * 0.7, 3, 1.2, [0.7, 0.85, 1]);
@@ -175,6 +179,7 @@
       this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) this.laying(this.plot.cells, this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12], 0.85); if (this.todo && this.todo.length) this.laying(this.todo, [0.95, 0.85, 0.45], 0.4);
       if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
+      if (this.ride) this.arms(this.ride);
       this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd) || this.world.fresh; this.world.fresh = false; this.r.render(this.scene, this.cam);
     }
     // Jets roll into their turns, lift their nose as they climb, and leave a hot glow behind them.
@@ -221,8 +226,8 @@
       } }
     }
     ranges(al) {
-      if (this.ride || !this.sel.size || this.sel.size > 40) return; const { W } = G.data, s = this.sim, L = [...this.sel].map(i => s.get(i)).filter(e => e && !e.dead && e.p >= 0 && this.seen(e)), at = (e, r) => ({ x: e.unit ? e.px + (e.x - e.px) * al : e.x, z: e.unit ? e.py + (e.y - e.py) * al : e.y, r });
-      const gun = e => e.men.length && s.defOf(e).ports ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : W[e.unit ? e.w : e.wp]; this.ring(L.filter(gun).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; this.ring([at(e, e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
+      if (this.ride || !this.sel.size || this.sel.size > 40) return; const { W } = G.data, s = this.sim, L = [...this.sel].map(i => s.get(i)).filter(e => e && !e.dead && this.holder(e) >= 0 && this.seen(e)), at = (e, r) => ({ x: e.unit ? e.px + (e.x - e.px) * al : e.x, z: e.unit ? e.py + (e.y - e.py) * al : e.y, r });
+      const gun = e => e.men.length && s.defOf(e).ports && this.holder(e) >= 0 ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : W[e.unit ? e.w : e.wp]; this.ring(L.filter(gun).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; this.ring([at(e, e.type === 'house' ? Math.max(...e.men.map(u => U[u.type].sight)) : e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
     }
 
     marks(al) { // selection rings, rally points
@@ -250,7 +255,7 @@
     // Soldiers up a tower, or on anything else whose model has a floor to stand on
     crew(b, h, al, live, dt) {
       const s = this.sim; for (const u of b.men) {
-        if (this.ride && this.ride.id === u.id) continue; const an = this.state(u.id, live), since = s.tick + al - (u.shot || -99), k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = 0;
+        const an = this.state(u.id, live), since = s.tick + al - (u.shot || -99), k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = 0;
         this.model(u.type, this.base(u.x, h, u.y, u.pa + wrap(u.a - u.pa) * al, false, 0.95), { ta: 0, team: this.color(u.p), recoil: Math.max(0, 1 - since / 7), walk: 0, move: 0, aim: an.aim, kneel: 0, seed: u.id, hit: 0, dmg: 0 });
       }
     }
@@ -289,7 +294,7 @@
             for (let i = 0; i < 6; i++) { const v = (0.75 + Math.random() * 0.35) / T; fx.add({ x: m[0] + dx * 0.05 * i, y: m[1] + dy * 0.05 * i, z: m[2] + dz * 0.05 * i, vx: dx * v + j(), vy: dy * v + 0.25, vz: dz * v + j(), k: 2, c: [1, 0.72, 0.5], s0: 0.1, s1: 0.75, life: T * (0.8 + Math.random() * 0.5), al: 0.9, add: 0.4, vr: 4 }); }
             if (Math.random() < 0.35) { fx.smoke(e.tx, ty + 0.2, e.ty, 1, 0.4, 1.1, 0.12, 0.8); fx.mark(e.tx + j(), w.raw(e.tx, e.ty) + 0.02, e.ty + j(), 0.7, 4, 0.5, 20); } break;
           }
-          if (e.k === 'snipe') { fx.line({ a: m, b: [e.tx, ty, e.ty], w: 0.02, c: [0.9, 0.95, 1], life: 0.3, al: 0.7 }); fx.flash(...m, 0.6, [1, 0.85, 0.5], 0.06); fx.smoke(...m, 1, 0.14, 0.6, 0.6, 0.2); fx.sparks(e.tx, ty, e.ty, 3, 1.4); break; }
+          if (e.k === 'snipe') { fx.line({ a: m, b: [e.tx, ty, e.ty], w: 0.02, c: [0.9, 0.95, 1], life: 0.3, al: 0.7 }); if (!(this.ride && this.ride.foot && this.ride.zoom > 1.4 && e.id === this.ride.id)) { fx.flash(...m, 0.6, [1, 0.85, 0.5], 0.06); fx.smoke(...m, 1, 0.14, 0.6, 0.6, 0.2); } fx.sparks(e.tx, ty, e.ty, 3, 1.4); break; }
           if (e.k === 'coil') { fx.bolt(m, [e.tx, ty, e.ty]); fx.flash(...m, 1.1, [0.5, 0.75, 1], 0.14); fx.flash(e.tx, ty, e.ty, 1.1, [0.5, 0.75, 1], 0.14); fx.glow(e.tx, w.at(e.tx, e.ty), e.ty, 2.4, [0.3, 0.5, 1], 0.18); fx.sparks(e.tx, ty, e.ty, 5, 1.8, [0.6, 0.8, 1]); break; }
           if (e.k === 'lance') { // a white core in a wide blue sheath
             const b = [e.tx, ty, e.ty]; fx.line({ a: m, b, w: 0.24, c: [0.25, 0.5, 1], life: 0.3, al: 0.8 }); fx.line({ a: m, b, w: 0.07, c: [0.8, 0.95, 1], life: 0.42, al: 1 }); fx.flash(...m, 2, [0.5, 0.75, 1], 0.2); fx.flash(...b, 1.5, [0.6, 0.8, 1], 0.24); fx.glow(e.tx, w.at(e.tx, e.ty), e.ty, 4.2, [0.15, 0.3, 0.6], 0.32); fx.sparks(...b, 14, 3, [0.6, 0.85, 1]); fx.smoke(...b, 3, 0.35, 1, 0.3, 0.5); if (!e.tair) fx.mark(e.tx, w.raw(e.tx, e.ty) + 0.02, e.ty, 0.9, 4, 0.8, 25); break;
