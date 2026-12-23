@@ -131,7 +131,7 @@
   function menu() {
     listMaps(); mine = swatches('col-', i => { opt.color = i; pick(); });
     $('facs').innerHTML = Object.keys(FAC).map(k => `<button id="fac-${k}" data-k="${k}">${FAC[k].name}</button>`).join(''); $('facs').querySelectorAll('button').forEach(b => b.onclick = () => { opt.fac = b.dataset.k; pick(); });
-    $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['C', 'Take control of a battle tank'], ['Z V M, then click', 'Barbed wire, tank traps, mines. Drag for a line of your own'], ['N then click', 'Clear enemy obstacles'], ['G', 'Send damaged vehicles to a depot'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag', 'Pan'], ['Wheel, pinch, + and -', 'Zoom'], ['Tab', 'Large map, with the battle paused'], ['Right-click the radar', 'Send whoever is selected there'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['F', 'Support power'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+    $('keys').innerHTML = [['Drag / click', 'Select units'], ['Right-click', 'Move, attack, harvest, capture'], ['Double-click', 'Select all of that type on screen'], ['A then click', 'Attack-move'], ['S / D', 'Stop / unpack mobile HQ'], ['C', 'Take control of a battle tank'], ['Z V M, then click', 'Barbed wire, tank traps, mines. Drag for a line of your own'], ['N then click', 'Clear enemy obstacles'], ['G', 'Send damaged vehicles to a depot'], ['Shift+1 to 9', 'Save a group. 1 to 9 recalls it'], ['Arrow keys, screen edge', 'Scroll the map'], ['Middle-drag', 'Pan'], ['Wheel, pinch, + and -', 'Zoom'], ['Tab', 'Large map. The battle goes on'], ['Right-click the radar', 'Send whoever is selected there'], ['Q W E T', 'Sidebar tabs'], ['H / Space', 'Go to base / last alert'], ['F', 'Support power'], ['R / X', 'Repair / sell'], ['Esc', 'Cancel or pause']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
     $('kinds').innerHTML = Object.keys(KINDS).map(k => `<button id="kind-${k}" data-k="${k}">${KINDS[k].name}</button>`).join(''); $('kinds').querySelectorAll('button').forEach(b => b.onclick = () => setKind(b.dataset.k)); $('how').addEventListener('click', e => { if (e.target === $('how')) $('how').close(); });
     pick(); addEventListener('resize', () => { if (mode === 'menu') picture(); }); if (document.fonts) document.fonts.ready.then(picture); // names on the map wait for the font
   }
@@ -317,10 +317,10 @@
   mini.addEventListener('pointermove', e => { if (mouse.mini) { const p = miniAt(e); view.look(p.x, p.y); } }); mini.addEventListener('pointerup', () => { mouse.mini = false; });
 
   // ---------- large map ----------
-  function wide() { if (G.warmap.on) { G.warmap.close(); return; } if (mode !== 'play' || G.ride.on || document.querySelector('dialog[open]')) return; if (!me().radar && view.viewer >= 0) { G.audio.play('deny', 0.6); if (every('noradar', 1500)) note($('static').textContent, 1); return; } mouse.drag = null; mouse.mini = false; paused = !net; frozen = ''; $('wm-hold').textContent = net ? 'The battle goes on' : 'Paused'; $('tip').hidden = true; G.audio.play('click', 0.5); G.warmap.open(); }
+  function wide() { if (G.warmap.on) { G.warmap.close(); return; } if (mode !== 'play' || G.ride.on || document.querySelector('dialog[open]')) return; if (!me().radar && view.viewer >= 0) { G.audio.play('deny', 0.6); if (every('noradar', 1500)) note($('static').textContent, 1); return; } mouse.drag = null; mouse.mini = false; $('tip').hidden = true; G.audio.play('click', 0.5); G.warmap.open(); }
   $('btn-wide').onclick = e => { wide(); e.currentTarget.blur(); };
   G.warmap.init({
-    view, sim: () => sim, me: () => ME, map: () => setup.map, army, side: () => side(), touch: () => touchy, alert: () => alertAt, closed() { paused = false; prev = performance.now(); },
+    view, sim: () => sim, me: () => ME, map: () => setup.map, army, side: () => side(), touch: () => touchy, alert: () => alertAt,
     aiming: () => !act ? '' : act.t === 'super' ? 'Pick a target for the missile.' : act.t === 'power' ? `Pick a target for the ${POWERS[FAC[me().fac].support].name.toLowerCase()}.` : act.t === 'amove' ? 'Attack-move: click where to go.' : '',
     click(p, e, right) { // says what to do or draw next: 'go' there, mark a 'move' or an 'attack', or nothing
       const t = act && act.t; if (right) { if (t) { act = null; return ''; } if (!army().length) return ''; const m = meaning(e); order(p, e); return m === 'attack' ? 'attack' : 'move'; }
@@ -510,7 +510,7 @@
     const t0 = performance.now(); let end = null, fell = false; while (net.lead(sim) > 2 && performance.now() - t0 < ms) { net.step(sim); for (const e of sim.ev) if (e.t === 'over') end = e; else if (e.t === 'defeat' && e.p === ME) fell = true; sim.ev.length = 0; } if (fell && !end && !out) fallen(); if (end) finish(end);
   }
   const STILL = /[?&]still/.test(location.search); // tests step the clock themselves
-  let uiT = 0, frozen = ''; // frozen: the page size at which the battlefield was last drawn behind the large map
+  let uiT = 0;
   function frame(now) {
     if (!STILL) requestAnimationFrame(frame); const raw = Math.max(0, Math.min(0.25, (now - prev) / 1000)); prev = now; if (mode === 'load' || mode === 'edit' || mode === 'menu' || !sim) return; if (mode === 'look') { scroll(raw); view.draw(1, raw); return; } let al = 1;
     if (mode === 'watch') {
@@ -523,7 +523,7 @@
       } else if (!paused) { acc += raw * (G.ride.on ? 1 : opt.speed); let n = 0; while (acc >= 1 / TPS && n++ < 8) { G.ride.tick(); sim.step(); acc -= 1 / TPS; events(); if (mode !== 'play' && mode !== 'done') break; } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play' && !G.ride.on) scroll(raw); if (G.ride.wait) { const id = setup.drill && mode === 'play' ? nextTank() : -1; if (id) G.ride.wait = false; if (id > 0) G.ride.enter(id, true); } G.ride.frame(raw); }
       view.ghost = view.aim = view.plot = null; view.todo = mode === 'play' ? own().filter(u => u.ord.t === 'lay').flatMap(u => [u.ord, ...(u.ord.next || [])].flatMap(o => o.todo)) : []; if (act && act.t === 'lay' && mode === 'play') { if (!diggers().length) act = null; else { const r = (mouse.x < innerWidth - side() || touchy) && run(); if (r && act.k === 'clear') view.aim = { x: r[1].x, y: r[1].y, r: 4 }; else if (r) { const L = sim.line(ME, act.k, r[0].x, r[0].y, r[1].x, r[1].y); view.plot = L.length ? { cells: L, ok: 1 } : { cells: [(r[1].y | 0) * N + (r[1].x | 0)], ok: 0 }; } } } if (act && mode === 'play') { const g = mouse.x < innerWidth - side() || touchy ? view.ground(mouse.x, mouse.y) : null; if (g && act.t === 'place') { if (!me().q[B[act.type].q] || me().q[B[act.type].q].type !== act.type) act = null; else { const s = spot(act.type, g); view.ghost = { type: act.type, x: s.x, y: s.y, ok: sim.canPlace(ME, act.type, s.x, s.y) }; } } if (g && act && act.t === 'super') view.aim = g; if (g && act && act.t === 'power') view.aim = { x: g.x, y: g.y, r: POWERS[FAC[me().fac].support].r || 2 }; }
     }
-    if (G.warmap.on) { G.warmap.tick(now, !paused); const z = innerWidth + 'x' + innerHeight; if (paused) { if (frozen === z) return; frozen = z; } } // nothing moves behind it, so nothing is drawn
+    if (G.warmap.on) G.warmap.tick(now);
     view.draw(al, paused ? 0 : raw); G.ride.look();
     if (mode !== 'watch') { overlay(paused ? 0 : raw); if ((uiT += raw) > 0.1) { uiT = 0; if (!G.ride.on) { sidebar(); cursor(); } } if (now - lastSave > 10000) { lastSave = now; save(); } }
     // Give the machine less to draw if it is struggling, and try more again once it has been smooth for a while.

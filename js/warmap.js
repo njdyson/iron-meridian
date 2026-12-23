@@ -1,11 +1,11 @@
 // The large battle map: the radar opened up over the whole page. A click goes there and shuts it, a right-click sends whoever is selected.
-// It only looks at the Sim. Orders go through what ui.js hands over, and ui.js decides whether the battle stops meanwhile.
+// It only looks at the Sim. Orders go through what ui.js hands over. The battle goes on behind it.
 (function (G) {
   const { N } = G.map, { U, B, COLORS, TPS } = G.data, $ = id => document.getElementById(id), hyp = (a, b) => Math.sqrt(a * a + b * b), SQ = G.preview.SQUASH;
   const fog = document.createElement('canvas'); fog.width = fog.height = N; const fc = fog.getContext('2d'), fi = fc.createImageData(N, N);
   let P = null, cv = null, q = null, ground = null, of = null, frame = null, over = null, dirty = false, last = 0, marks = [], names = '';
   const W = G.warmap = {
-    init(page) { // page: view, sim, me, live, army, act, order, go, closed, alert, sides
+    init(page) { // page: view, sim, me, live, army, act, click, aiming, alert, side
       P = page; cv = $('wm-cv'); q = cv.getContext('2d'); const d = $('warmap');
       cv.addEventListener('pointermove', e => { over = e.pointerType === 'touch' ? null : at(e); dirty = true; }); cv.addEventListener('pointerleave', () => { over = null; dirty = true; });
       cv.addEventListener('pointerdown', e => { const p = at(e); if (!p || (e.button !== 0 && e.button !== 2)) return; const r = P.click(p, thing(p), e.button === 2); if (r === 'go') { P.view.look(p.x, p.y); W.close(); } else if (r) { marks.push({ x: p.x, y: p.y, attack: r === 'attack' }); dirty = true; } });
@@ -17,9 +17,9 @@
       if (W.on) return; const s = P.sim(); if (of !== s.map) { of = s.map; ground = G.preview.paint(Object.assign(Object.create(s.map), { ore: new Uint8Array(N * N) }), 6, 2); } // ore is drawn live, since it runs out
       frame = outline(); marks = []; over = null; names = ''; $('warmap').showModal(); W.draw();
     },
-    close() { if (!W.on) return; $('warmap').close(); P.closed(); },
+    close() { if (!W.on) return; $('warmap').close(); },
     touch() { dirty = true; },
-    tick(now, running) { if (running) frame = outline() || frame; if (dirty || (running && now - last > 150)) { last = now; W.draw(); } },
+    tick(now) { frame = outline() || frame; if (dirty || now - last > 150) { last = now; W.draw(); } },
     draw,
   };
   // The part of the ground on screen, measured from the point the camera looks at
