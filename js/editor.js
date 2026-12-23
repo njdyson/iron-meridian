@@ -4,9 +4,9 @@
   const { N, T } = G.map, C = G.custom, { K } = C, LIB = G.library, NN = N * N, PX = 6; // PX: picture pixels per cell
   const $ = id => document.getElementById(id), LANDS = [['temperate', 'Green'], ['desert', 'Desert'], ['snow', 'Snow']], RANDOM = { temperate: 'bridges', desert: 'basin', snow: 'frost' };
   const PAINT = [['ground', 'Clear ground', K.GROUND, 'Clears trees, water, cliffs and buildings'], ['road', 'Road', K.ROAD, 'Only for looks'], ['tree', 'Trees', K.TREE, 'Blocks everyone on the ground'], ['cliff', 'Cliffs', K.CLIFF, 'Blocks everyone on the ground'], ['water', 'Water', K.WATER, 'Blocks the way. Add a bridge to cross it'], ['ore', 'Ore', K.ORE, 'Richest in the middle of a big patch'], ['gem', 'Rich ore', K.GEM, 'Worth fighting over']];
-  const PLACE = [['base', 'Base', 'M4 21V4l13 4-13 5', 'Click where a base should start. The nearest one moves there'], ['bridge', 'Bridge', 'M2 9h20M2 15h20M5 9v6M12 9v6M19 9v6', `Click on water up to ${C.MAX.span} squares wide. Click a bridge to remove it`], ['oil', 'Oil derrick', 'M6 21L12 4l6 17M8 15h8', 'Click to place. Click one to remove it'], ['house', 'House', 'M4 20V11l8-7 8 7v9z', 'Click to place. Click one to remove it']];
+  const PLACE = [['base', 'Base', 'M4 21V4l13 4-13 5', 'Click where a base should start. The nearest one moves there'], ['bridge', 'Bridge', 'M2 9h20M2 15h20M5 9v6M12 9v6M19 9v6', `Click on water up to ${C.MAX.span} squares wide. Click a bridge to remove it`], ['oil', 'Oil derrick', 'M6 21L12 4l6 17M8 15h8', 'Click to place. Click one to remove it'], ['house', 'House', 'M4 20V11l8-7 8 7v9z', 'Click to place a house, a different one each time. Click one to remove it. Press House again to choose the kind']];
   const SIZES = [1, 2.2, 4.2, 7, 12];
-  let hk = null, d = null, id = null, tool = 'ground', size = 2, undo = [], redo = [], pic = null, pc = null, m = null, lost = [], stops = 0, keep = null, hover = null, stroke = null, late = 0, untouched = false, land = 'temperate', bases = 2, spaced = false;
+  let hk = null, d = null, id = null, tool = 'ground', size = 2, undo = [], redo = [], pic = null, pc = null, m = null, lost = [], stops = 0, keep = null, hover = null, stroke = null, late = 0, untouched = false, kind = -1, next = null, land = 'temperate', bases = 2, spaced = false;
   const v = { z: 1, x: N / 2, y: N / 2 }, hands = new Map(); let pan = null, pinch = 0, apron = new Uint8Array(NN);
   const cv = $('ed-cv'), paint = () => PAINT.find(t => t[0] === tool), say = (t, bad) => { $('ed-say').textContent = t || ''; $('ed-say').className = bad ? 'bad' : ''; };
   const hash = i => { let n = Math.imul(i + 11, 374761393); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -25,13 +25,14 @@
   }
   function store() { if (!untouched && !LIB.put(id, C.pack(d))) say('This browser would not save the map. Use Share to keep a copy.', 1); }
   function picture() { clearTimeout(late); pic = G.preview.paint(m, PX, 1); pc = pic.getContext('2d'); swatches(); }
-  const same = (a, b) => a.x === b.x && a.y === b.y, cells = (o, f) => { for (let q = 0; q < 4; q++) f((o.y + (q >> 1)) * N + o.x + (q & 1)); };
+  const same = (a, b) => a.x === b.x && a.y === b.y, homes = G.data.HOMES, dim = o => o.k === undefined ? { w: 2, h: 2 } : G.map.homeSize(o), cells = (o, f) => { const s = dim(o); for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) f((o.y + y) * N + o.x + x); }; // a derrick has no kind (k)
+  const roll = rot => { next = { k: kind < 0 ? Math.random() * homes.length | 0 : kind, rot: rot === undefined ? Math.random() * 4 | 0 : rot }; }; // the house the next click will place. kind: the one chosen, or -1 for a different one each time
   const SET = { derricks: ['box', 1], houses: ['house', 1], bridges: ['bridge', 0] }, all = (l, o) => C.copies(d, SET[l][0], o); // the thing and its copies at the other bases
   function remove(l, o) { const c = all(l, o); d[l] = d[l].filter(q => !c.some(t => same(q, t))); }
   function add(l, o) { d[l].push(...all(l, o)); }
   const spots = i => C.copies(d, 'cell', i), set = (i, k) => { for (const j of spots(i)) d.k[j] = k; };
-  const boxAt = g => ({ x: Math.min(N - 3, Math.max(1, Math.round(g.x - 1))), y: Math.min(N - 3, Math.max(1, Math.round(g.y - 1))) }), hit = (a, b) => Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2;
-  const under = (l, g) => d[l].find(o => g.x >= o.x && g.x < o.x + 2 && g.y >= o.y && g.y < o.y + 2);
+  const boxAt = (g, o) => { const s = dim(o); return Object.assign({}, o, { x: Math.min(N - 1 - s.w, Math.max(1, Math.round(g.x - s.w / 2))), y: Math.min(N - 1 - s.h, Math.max(1, Math.round(g.y - s.h / 2))) }); }, hit = (a, b) => { const p = dim(a), q = dim(b); return a.x < b.x + q.w && b.x < a.x + p.w && a.y < b.y + q.h && b.y < a.y + p.h; };
+  const under = (l, g) => d[l].find(o => { const s = dim(o); return g.x >= o.x && g.x < o.x + s.w && g.y >= o.y && g.y < o.y + s.h; });
 
   // brush: every cell whose middle is inside the circle, and always the one under the pointer
   function dabs(g) { const r = SIZES[size] / 2, o = []; for (let y = Math.floor(g.y - r); y <= g.y + r; y++) for (let x = Math.floor(g.x - r); x <= g.x + r; x++) if (x >= 0 && y >= 0 && x < N && y < N && (Math.hypot(x + 0.5 - g.x, y + 0.5 - g.y) <= r || (x === Math.floor(g.x) && y === Math.floor(g.y)))) o.push(y * N + x); return o; }
@@ -61,7 +62,7 @@
       if (!best) return { why: `A bridge needs water up to ${C.MAX.span} squares wide, with land on both sides` };
       const mine = new Set(); G.map.deckCells(best.span, i => mine.add(i)); let clash = false; const seen = i => { if (mine.has(i)) clash = true; }; for (const s of C.spans(d)) G.map.deckCells(s, seen); if (!C.mid(best.b.x, best.b.y)) for (const s of C.copies(d, 'bridge', best.span).slice(1)) G.map.deckCells(s, seen); best.why = clash ? 'That would run into another bridge' : ''; return best;
     }
-    const l = tool === 'oil' ? 'derricks' : 'houses', old = under(l, g); if (old) return { drop: old, l, box: old }; const o = boxAt(g), rest = all(l, o).slice(1); let why = '';
+    const l = tool === 'oil' ? 'derricks' : 'houses', old = under(l, g); if (old) return { drop: old, l, box: old }; if (l === 'houses' && !next) roll(); const o = boxAt(g, l === 'houses' ? next : {}), rest = all(l, o).slice(1); let why = '';
     if (d.houses.concat(d.derricks).some(q => hit(q, o)) || rest.some(t => hit(o, t))) why = 'Something already stands there'; cells(o, i => { if (apron[i]) why = 'That is too close to a base or a derrick'; if (d.k[i] === K.WATER) why = 'That is under water'; }); if (d[l].length >= C.MAX[l]) why = 'This map has as many of those as it can hold'; return { l, box: o, why };
   }
   const beyond = (s, f) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x + 0.5 - s.x, dy = y + 0.5 - s.y, a = Math.abs(G.map.along(s, dx, dy)) - s.len / 2; if (a > -1.2 && a < 2.2 && Math.abs(G.map.across(s, dx, dy)) < 2.7) f(y * N + x); } }; // the ground at each end
@@ -71,10 +72,10 @@
     if (p.drop) remove(p.l || 'bridges', p.drop);
     else if (tool === 'base') {
       d.starts = p.to;
-      for (const s of d.starts) { const r = C.APRON + 1.5, near = (x, y) => Math.hypot(x - s.x - 0.5, y - s.y - 0.5) < r + 1; C.disc(s, C.APRON, i => { if (d.k[i] !== K.ROAD) d.k[i] = K.GROUND; }); d.derricks = d.derricks.filter(o => !near(o.x + 1, o.y + 1)); d.houses = d.houses.filter(o => !near(o.x + 1, o.y + 1)); }
+      for (const s of d.starts) { const r = C.APRON + 1.5, near = (x, y, w = 2) => Math.hypot(x - s.x - 0.5, y - s.y - 0.5) < r + w / 2; C.disc(s, C.APRON, i => { if (d.k[i] !== K.ROAD) d.k[i] = K.GROUND; }); d.derricks = d.derricks.filter(o => !near(o.x + 1, o.y + 1)); d.houses = d.houses.filter(o => { const z = dim(o); return !near(o.x + z.w / 2, o.y + z.h / 2, Math.max(z.w, z.h)); }); }
     } else if (tool === 'bridge') { add('bridges', p.b); for (const s of C.mid(p.b.x, p.b.y) ? [p.span] : C.copies(d, 'bridge', p.span)) beyond(s, i => { if (d.k[i] === K.TREE || d.k[i] === K.CLIFF) d.k[i] = K.GROUND; }); }
     else {
-      const o = p.box; if (p.l === 'houses') Object.assign(o, { k: Math.random() * 3 | 0, rot: Math.random() * 4 | 0 }); cells(o, i => set(i, K.GROUND));
+      const o = p.box; if (p.l === 'houses') roll(kind < 0 ? undefined : o.rot); cells(o, i => set(i, K.GROUND));
       if (p.l === 'derricks') for (let y = -1; y < 3; y++) for (let x = -1; x < 3; x++) { const X = o.x + x, Y = o.y + y, i = Y * N + X; if (X >= 0 && Y >= 0 && X < N && Y < N && (d.k[i] === K.TREE || d.k[i] === K.CLIFF)) set(i, K.GROUND); } add(p.l, o); // leave room for an engineer
     }
     G.audio.play('place', 0.4); commit(before);
@@ -98,7 +99,10 @@
     const p = plan(hover), c = p.why ? '#ff5a40' : p.drop ? '#f2bd45' : '#a8ee6a'; q.strokeStyle = c; q.fillStyle = c + '55'; line(2.5);
     if (tool === 'base') { p.to.forEach((s, i) => { if (i !== p.base && !d.mirror) return; q.globalAlpha = i === p.base ? 1 : 0.45; q.beginPath(); q.arc(s.x + 0.5, s.y + 0.5, C.APRON + 0.6, 0, 7); q.fill(); q.stroke(); }); q.globalAlpha = 1; }
     else if (p.span) both((t, a) => { const o = t(p.span); q.save(); q.translate(o.x, o.y); q.rotate(G.map.angle(p.span) + a); q.fillRect(-p.span.len / 2, -2.4, p.span.len, 4.8); q.strokeRect(-p.span.len / 2, -2.4, p.span.len, 4.8); q.restore(); });
-    else if (p.box) both(t => { const o = t({ x: p.box.x + 1, y: p.box.y + 1 }); q.fillRect(o.x - 1, o.y - 1, 2, 2); q.strokeRect(o.x - 1, o.y - 1, 2, 2); });
+    else if (p.box) both((t, a) => {
+      const z = dim(p.box), o = t({ x: p.box.x + z.w / 2, y: p.box.y + z.h / 2 }), [w, h] = Math.abs(Math.sin(a)) > 0.5 ? [z.h, z.w] : [z.w, z.h]; q.fillRect(o.x - w / 2, o.y - h / 2, w, h); q.strokeRect(o.x - w / 2, o.y - h / 2, w, h);
+      if (p.box.k !== undefined) { const f = p.box.rot * Math.PI / 2 + a, X = -Math.sin(f), Y = Math.cos(f), R = (Math.abs(X) > 0.5 ? w : h) / 2; q.beginPath(); q.moveTo(o.x + X * R * 0.35, o.y + Y * R * 0.35); q.lineTo(o.x + X * (R + 0.6), o.y + Y * (R + 0.6)); q.stroke(); } // which way the door is
+    });
   }
 
   // ---------- pointer and keys ----------
@@ -125,6 +129,7 @@
   addEventListener('keydown', e => {
     if (!active() || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); if (k === 'y' || e.shiftKey) step(redo, undo); else step(undo, redo); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === 'r' && tool === 'house') { if (!next) roll(); next.rot = (next.rot + 1) % 4; draw(); return; }
     if (k === '[' || k === ']') { size = Math.min(4, Math.max(0, size + (k === ']' ? 1 : -1))); panel(); draw(); } else if (k === ' ' && e.target.tagName !== 'BUTTON') { spaced = true; e.preventDefault(); } else if (/^arrow/.test(k)) { e.preventDefault(); drag(k === 'arrowleft' ? 60 : k === 'arrowright' ? -60 : 0, k === 'arrowup' ? 60 : k === 'arrowdown' ? -60 : 0); }
   });
   addEventListener('keyup', e => { if (e.key === ' ') spaced = false; }); addEventListener('blur', () => { spaced = false; }); addEventListener('resize', resize);
@@ -136,7 +141,7 @@
   }
   function swatches() { const th = G.THEMES[d.theme], hex = c => '#' + c.toString(16).padStart(6, '0'), c = { ground: hex(th.gB), road: hex(th.dirt), tree: d.theme === 'snow' ? '#56746c' : '#2c5030', cliff: hex(th.rock), water: hex(th.wS), ore: '#f0be3c', gem: '#46d7c8' }; document.querySelectorAll('#ed-tools i').forEach(i => { i.style.background = c[i.parentNode.dataset.k]; }); }
   $('ed-tools').innerHTML = PAINT.map(t => `<button id="t-${t[0]}" data-k="${t[0]}" title="${t[3]}"><i></i>${t[1]}</button>`).join('') + PLACE.map(t => `<button id="t-${t[0]}" data-k="${t[0]}" title="${t[3]}"><svg viewBox="0 0 24 24"><path d="${t[2]}"/></svg>${t[1]}</button>`).join('');
-  $('ed-tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; tool = b.dataset.k; say(PAINT.concat(PLACE).find(t => t[0] === tool)[3]); panel(); draw(); };
+  $('ed-tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'house') { if (tool === 'house') { kind = kind === homes.length - 1 ? -1 : kind + 1; roll(kind < 0 ? undefined : next ? next.rot : 0); if (kind >= 0) { say(`${homes[kind].name}. The line shows the door: R turns it. Press House again for the next kind`); draw(); return; } } else { kind = -1; next = null; } } tool = b.dataset.k; say(PAINT.concat(PLACE).find(t => t[0] === tool)[3]); panel(); draw(); };
   $('ed-size').lastElementChild.innerHTML = SIZES.map((s, i) => `<button id="s-${i}" aria-label="Brush ${Math.round(s)} wide"><i style="width:${[4, 7, 11, 16, 22][i]}px;height:${[4, 7, 11, 16, 22][i]}px"></i></button>`).join(''); $('ed-size').querySelectorAll('button').forEach((b, i) => { b.onclick = () => { size = i; panel(); }; });
   $('ed-land').innerHTML = LANDS.map(l => `<button id="l-${l[0]}" data-k="${l[0]}">${l[1]}</button>`).join(''); $('ed-land').onclick = e => { const k = e.target.dataset.k; if (!k || k === d.theme) return; const b = snap(); d.theme = k; commit(b); };
   $('ed-mirror').onclick = () => { const b = snap(); if (d.mirror) { d.mirror = false; commit(b); say('Each base can now have different ground'); } else { C.symmetric(d); commit(b); say(`Copied the ground round base 1 to the other ${d.starts.length > 2 ? 'bases' : 'side'}. Undo brings it back`); } };

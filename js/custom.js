@@ -2,7 +2,7 @@
 // The simulation reads this, so the rules of map.js apply: no DOM, no Math.random, no clock. Docs come from links and
 // from other players, so everything in them is checked before use.
 (function (G) {
-  const { N, T, valueNoise, smooth, quarter } = G.map, NN = N * N, R2 = Math.SQRT1_2;
+  const { N, T, valueNoise, smooth, quarter, homeSize } = G.map, { HOMES } = G.data, BOX = { w: 2, h: 2 }, NN = N * N, R2 = Math.SQRT1_2;
   const K = { GROUND: 0, WATER: 1, CLIFF: 2, TREE: 3, ORE: 4, GEM: 5, ROAD: 6 }, CH = '.wctogr'; // what a cell can be painted with
   const THEMES = ['temperate', 'desert', 'snow'];
   const MAX = { ore: 2600, derricks: 40, houses: 300, bridges: 40, span: 18 }, APRON = 6, EDGE = 9, APART = 40; // APRON: clear cells round a base
@@ -11,16 +11,16 @@
   // ---------- the editable form: k = one kind per cell, plus full lists of things standing on the ground ----------
   // A map has two or four bases. With mirror on, every base gets the same ground: the map is turned half round for two, a quarter at a time for four.
   const half = { cell: i => NN - 1 - i, base: o => ({ x: N - o.x, y: N - o.y }), box: o => Object.assign({}, o, { x: N - 2 - o.x, y: N - 2 - o.y }), bridge: o => Object.assign({}, o, { x: N - o.x, y: N - o.y }) };
-  half.house = o => Object.assign(half.box(o), { rot: (o.rot + 2) % 4 });
+  half.house = G.map.halfHome;
   const quart = { cell: quarter.cell, base: quarter.base, box: o => Object.assign({}, o, quarter.box(o)), bridge: o => Object.assign({}, o, quarter.point(o), { dir: o.dir ^ 1 }) };
-  quart.house = o => Object.assign(quart.box(o), { rot: (o.rot + 1) % 4 });
+  quart.house = G.map.quartHome;
   const mid = (x, y) => x === N / 2 && y === N / 2, folds = d => d.mirror ? d.starts.length : 1;
   // Where a thing of some kind shows up on the map, itself first. In the very middle it is its own copy.
-  const OFF = { base: 0, box: 1, house: 1, bridge: 0 };
-  function copies(d, kind, o) { const n = folds(d), l = [o]; if (n < 2 || (kind !== 'cell' && mid(o.x + OFF[kind], o.y + OFF[kind]))) return l; const f = (n === 4 ? quart : half)[kind]; while (l.length < n) l.push(f(l[l.length - 1])); return l; }
+  const OFF = { base: 0, box: 1, bridge: 0 }, core = (kind, o) => { if (kind === 'house') { const s = homeSize(o); return [o.x + s.w / 2, o.y + s.h / 2]; } return [o.x + OFF[kind], o.y + OFF[kind]]; }; // the middle of a thing
+  function copies(d, kind, o) { const n = folds(d), l = [o]; if (n < 2 || (kind !== 'cell' && mid(...core(kind, o)))) return l; const f = (n === 4 ? quart : half)[kind]; while (l.length < n) l.push(f(l[l.length - 1])); return l; }
   // The part of a mirrored map that is stored, and the rest follows from: the top half, or the top left quarter
   const first = (n, x, y) => n === 4 ? x < N / 2 && y <= N / 2 : y < N / 2 || (y === N / 2 && x <= N / 2);
-  const mine = (d, f) => f ? { derricks: d.derricks.filter(o => f(o.x + 1, o.y + 1)), houses: d.houses.filter(o => f(o.x + 1, o.y + 1)), bridges: d.bridges.filter(o => f(o.x, o.y)) } : d;
+  const mine = (d, f) => f ? { derricks: d.derricks.filter(o => f(o.x + 1, o.y + 1)), houses: d.houses.filter(o => f(...core('house', o))), bridges: d.bridges.filter(o => f(o.x, o.y)) } : d;
   const own = d => { const n = folds(d); return mine(d, n > 1 && ((x, y) => first(n, x, y) || mid(x, y))); };
   // four bases can't share a bridge in the very middle, as it would have to point two ways
   const allowed = (d, b) => !(folds(d) === 4 && mid(b.x, b.y));
@@ -29,7 +29,7 @@
   function fromGen(id, seed, bases = 2) { // a generated map, opened up for editing
     const m = G.map.gen(id, seed, bases), d = blank(m.theme, seed, bases); d.name = m.name; d.starts = m.starts.map(s => ({ x: s.x, y: s.y }));
     for (let i = 0; i < NN; i++) { const x = i % N + 0.5, y = (i / N | 0) + 0.5, t = m.type[i]; d.k[i] = m.waterD(x, y) < 0.25 ? K.WATER : m.ore[i] ? (m.gem[i] ? K.GEM : K.ORE) : t === T.CLIFF ? K.CLIFF : t === T.TREE ? K.TREE : m.roadD(x, y) < 0.9 ? K.ROAD : K.GROUND; }
-    d.derricks = m.derricks.map(o => ({ x: o.x, y: o.y })); d.houses = m.decor.map(o => ({ x: o.x - 1, y: o.y - 1, k: o.k, rot: o.rot & 3 }));
+    d.derricks = m.derricks.map(o => ({ x: o.x, y: o.y })); d.houses = m.decor.map(o => ({ x: o.x - o.w / 2, y: o.y - o.h / 2, k: o.k, rot: o.rot }));
     d.bridges = m.bridges.map(b => mid(Math.round(b.x), Math.round(b.y)) ? { x: N / 2, y: N / 2, dir: 0 } : { x: Math.floor(b.x) + 0.5, y: Math.floor(b.y) + 0.5, dir: b.dir || 0 });
     symmetric(d); return d;
   }
@@ -39,8 +39,8 @@
     let spin = 0; for (let x = s.x + 0.5, y = s.y + 0.5; !first(n, x, y) && spin < n; spin++) [x, y] = turn(x, y);
     const keep = (x, y) => { for (let q = 0; q < spin; q++) [x, y] = turn(x, y); return first(n, x, y); };
     const k = d.k.slice(); for (let i = 0; i < NN; i++) if (keep(i % N + 0.5, (i / N | 0) + 0.5)) for (const j of copies(d, 'cell', i)) d.k[j] = k[i];
-    const w = OFF.box, all = (l, kind, c) => l.flatMap(o => mid(o.x + c, o.y + c) ? (kind === 'bridge' && allowed(d, o) ? [o] : []) : keep(o.x + c, o.y + c) ? copies(d, kind, o) : []);
-    d.starts = copies(d, 'base', s); d.derricks = all(d.derricks, 'box', w); d.houses = all(d.houses, 'house', w); d.bridges = all(d.bridges, 'bridge', 0);
+    const all = (l, kind) => l.flatMap(o => mid(...core(kind, o)) ? (kind === 'bridge' && allowed(d, o) ? [o] : []) : keep(...core(kind, o)) ? copies(d, kind, o) : []);
+    d.starts = copies(d, 'base', s); d.derricks = all(d.derricks, 'box'); d.houses = all(d.houses, 'house'); d.bridges = all(d.bridges, 'bridge');
   }
 
   // ---------- doc in, doc out ----------
@@ -63,7 +63,7 @@
     const s = list(o.starts, 2, B, EDGE, N - (B === 4 ? EDGE + 1 : EDGE)).map(q => ({ x: q[0], y: q[1] })); if (s.length !== (d.mirror ? 1 : B)) bad('A base is missing'); d.starts = d.mirror ? copies(d, 'base', s[0]) : s;
     const pair = (l, kind) => l.flatMap(q => copies(d, kind, q));
     d.derricks = pair(list(o.derricks, 2, MAX.derricks, 1, N - 3).map(q => ({ x: q[0], y: q[1] })), 'box');
-    d.houses = pair(list(o.houses, 4, MAX.houses, 1, N - 3).map(q => ({ x: q[0], y: q[1], k: Math.abs(q[2]) % 3, rot: q[3] & 3 })), 'house');
+    const homes = list(o.houses, 4, MAX.houses, 1, N - 2).map(q => ({ x: q[0], y: q[1], k: Math.abs(q[2] % HOMES.length), rot: q[3] & 3 })); for (const h of homes) { const s = homeSize(h); if (h.x + s.w > N - 1 || h.y + s.h > N - 1) bad('Something stands off the map'); } d.houses = pair(homes, 'house');
     d.bridges = pair(list(o.bridges, 3, MAX.bridges, 4, 2 * N - 4).map(q => ({ x: q[0] / 2, y: q[1] / 2, dir: q[2] & 3 })).filter(b => allowed(d, b)), 'bridge'); return d;
   }
 
@@ -111,8 +111,8 @@
     for (let i = 0; i < NN; i++) { type[i] = k[i] === K.WATER ? T.WATER : k[i] === K.CLIFF ? T.CLIFF : k[i] === K.TREE ? T.TREE : T.GROUND; if (k[i] === K.ORE || k[i] === K.GEM) n++; }
     if (n > MAX.ore) bad(`Too much ore: ${n} squares, and the most is ${MAX.ore}`); if (close(d.starts)) bad('Two bases are too close together');
     for (const s of d.starts) disc(s, APRON - 1, i => { if (type[i] !== T.GROUND || k[i] === K.ORE || k[i] === K.GEM) bad('Something is in the way of a base'); });
-    const full = new Uint8Array(NN), put = (o, t) => { for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { const i = (o.y + y) * N + o.x + x; if (full[i]) bad('Two things stand on the same square'); full[i] = 1; type[i] = t; } }; for (const s of d.starts) disc(s, APRON - 1, i => { full[i] = 1; });
-    for (const o of d.houses) { put(o, T.HOUSE); decor.push({ x: o.x + 1, y: o.y + 1, k: o.k, rot: o.rot }); } for (const o of d.derricks) put(o, T.GROUND);
+    const full = new Uint8Array(NN), put = (o, t, s = BOX) => { for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) { const i = (o.y + y) * N + o.x + x; if (full[i]) bad('Two things stand on the same square'); full[i] = 1; type[i] = t; } }; for (const s of d.starts) disc(s, APRON - 1, i => { full[i] = 1; });
+    for (const o of d.houses) { put(o, T.HOUSE, homeSize(o)); decor.push(G.map.standing(o)); } for (const o of d.derricks) put(o, T.GROUND);
     if (n) { const e = far(i => k[i] !== K.ORE && k[i] !== K.GEM); for (let i = 0; i < NN; i++) if ((k[i] === K.ORE || k[i] === K.GEM) && !full[i]) { ore[i] = Math.round(300 + 100 * Math.min(5, Math.sqrt(e[i]))); gem[i] = k[i] === K.GEM ? 1 : 0; } } // richest in the middle of a field
     for (const b of bridges) G.map.deckCells(b, (i, open) => { type[i] = open ? T.BRIDGE : T.WATER; ore[i] = 0; });
     let F = null; const fields = () => { // only the pictures need these, so they wait until something is drawn

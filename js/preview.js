@@ -33,7 +33,7 @@
       else if (m.ore[i]) { q.fillStyle = m.gem[i] ? '#1d8f86' : '#a8741a'; dot(cx, cy, 0.62); q.fillStyle = m.gem[i] ? '#62ead8' : '#ffd257'; dot(cx, cy, 0.4); }
     }
     for (const b of m.bridges) { q.save(); q.translate(b.x, b.y); q.rotate(G.map.angle(b)); q.fillStyle = '#4a443b'; q.fillRect(-b.len / 2, -b.w / 2, b.len, b.w); q.fillStyle = '#c9bfa6'; q.fillRect(-b.len / 2, -b.w / 2 + 0.5, b.len, b.w - 1); q.restore(); }
-    for (const h of m.decor) { q.fillStyle = '#0006'; q.fillRect(h.x - 0.7, h.y - 0.7, 2, 2); q.fillStyle = '#a5563f'; q.fillRect(h.x - 1, h.y - 1, 1.9, 1.9); q.fillStyle = '#c97a5c'; q.fillRect(h.x - 1, h.y - 1, 1.9, 0.9); }
+    for (const h of m.decor) { const x = h.x - h.w / 2, y = h.y - h.h / 2; q.fillStyle = '#0006'; q.fillRect(x + 0.3, y + 0.3, h.w, h.h); q.fillStyle = '#a5563f'; q.fillRect(x, y, h.w - 0.1, h.h - 0.1); q.fillStyle = '#c97a5c'; q.fillRect(x, y, h.w - 0.1, h.h / 2 - 0.1); }
     return c;
   }
 

@@ -72,7 +72,8 @@
       for (let i = 0; i < n; i++) {
         if (this.m[i * 3 + 1] > 0) continue; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = this.n[i * 3], b = this.n[i * 3 + 1], c = this.n[i * 3 + 2]; let o = 0, W = 0;
         for (const d of dirs) { const w = d[0] * a + d[1] * b + d[2] * c; if (w < 0.12) continue; W += w; for (let k = 2; k < 9; k++) { const Y = y + (b * 1.2 + d[1] * k) * s; if (lo[1] < 0.05 && Y < 0) { o += w * 0.7; break; } const g = at(x + (a * 1.2 + d[0] * k) * s, Y, z + (c * 1.2 + d[2] * k) * s); if (g < 0) break; if (G3[g]) { o += w * (1 - (k - 2) / 10); break; } } }
-        const v = W ? 1 - 0.72 * o / W : 0.45; this.c[i * 3] *= v; this.c[i * 3 + 1] *= v * 0.985; this.c[i * 3 + 2] *= v * 0.96;
+        let v = W ? 1 - 0.72 * o / W : 0.45; if (this.m[i * 3] < 0) v = 0.45 + 0.55 * v; // faces stay readable under a brim
+        this.c[i * 3] *= v; this.c[i * 3 + 1] *= v * 0.985; this.c[i * 3 + 2] *= v * 0.96;
       }
     }
     done(flat) {
@@ -106,38 +107,64 @@
   // The view poses them (see View.model). Hips are 0.36 up; the arms turn about the shoulders, 0.2 above the hips.
   const HIP = 0.36, SEG = 0.17;
   function soldier(torso, arms, o = {}) {
+    if (torso.firm) for (let i = 0, [a, b] = torso.firm; i < torso.p.length / 3; i++) if (i < a || i >= b) torso.p[i * 3 + 1] = raised(torso.p[i * 3 + 1]);
     const thigh = () => P().bar([0, 0.02, 0], [0, -SEG, 0], 0.058, 0.043, C.trouser, { s: 7 }).box(0.03, -SEG - 0.03, 0, 0.045, 0.06, 0.07, C.web, { b: 0 }).done();
     const shin = () => P().bar([0, 0.01, 0], [0, -0.1, 0], 0.045, 0.036, C.trouser, { s: 7 }).box(0, -0.15, 0, 0.082, 0.09, 0.076, C.black, { b: 0.01 }).box(0.025, -SEG - 0.02, 0, 0.15, 0.055, 0.085, C.black, { b: 0.012 }).each(HI ? [0, 1, 2, 3] : [], (p, i) => p.bar([0.043 + (i > 1 ? 0 : 0.012 - i * 0.012), -0.145 + i * 0.022, -0.026], [0.043 + (i > 1 ? 0 : 0.012 - i * 0.012), -0.145 + i * 0.022, 0.026], 0.0035, 0.0035, C.sand, { s: 4 })).each(HI ? [-0.03, 0, 0.03, 0.06, 0.085] : [], (p, x) => p.box(x, -SEG - 0.027, 0, 0.014, 0.012, 0.088, 0x15130f, { b: 0 })).done();
     const T = thigh(), S = shin(), leg = (g, k, seg) => ({ g, y: seg ? HIP - SEG : HIP, z: k * 0.057, leg: k, seg });
     return def([leg(T, -1, 0), leg(S, -1, 1), leg(T.clone(), 1, 0), leg(S.clone(), 1, 1), { g: torso.done(), y: HIP, up: 1 }, { g: arms.done(), y: HIP + 0.2, arms: 1, carry: o.carry || [-0.5, 0.75] }], 0.82, Object.assign({ inf: 1 }, o));
   }
-  function body(coat, k, helm, hk) { // coat and helmet colours, each with how much team colour it takes
+  // Up close a soldier gets a proper head. Hats sit low in the plain model, so soldier() lifts everything above the collar by LIFT to show the eyes; the head itself is
+  // built at its final height and marked to stay put (p.firm). look: hair, beard (0 to 1, stubble to full), tash, glasses, paint
+  const LIFT = 0.03, raised = y => { const t = Math.min(1, Math.max(0, (y - 0.252) / 0.033)); return y + LIFT * t * t * (3 - 2 * t); }, SKIN = { t: -1 }; // t -1: skin, which the shader keeps clean and gives each soldier's own shade
+  function head(p, look) {
+    const from = p.p.length / 3, g = new THREE.SphereGeometry(1, 26, 20), a = g.attributes.position, hair = look.hair || 0x3a2a1c, hc = new THREE.Color(hair), S = C.skin, dim = f => new THREE.Color(S).multiplyScalar(f), b = (v, w) => Math.exp(-v * v / (w * w));
+    for (let i = 0; i < a.count; i++) {
+      let x = a.getX(i), y = a.getY(i), z = a.getZ(i); const low = Math.max(0, -y), f = Math.max(0, x); let X = x * 0.06, Z = z * 0.051 * (1 - 0.26 * low * low);
+      X += f * (0.006 * low - 0.008 * b(y - 0.1, 0.17) * b(Math.abs(z) - 0.38, 0.24) + 0.0035 * b(y - 0.36, 0.13) * b(z, 0.65) + 0.003 * b(y + 0.22, 0.2) * b(Math.abs(z) - 0.55, 0.2)); a.setXYZ(i, X, y * 0.066, Z); // sockets, brow, cheekbones and jaw
+    }
+    g.computeVertexNormals(); const at = p.c.length / 3; p.add(g, 0.006, 0.296, 0, S, SKIN);
+    for (let i = at; i < p.c.length / 3; i++) { const x = p.p[i * 3], y = p.p[i * 3 + 1], z = Math.abs(p.p[i * 3 + 2]), beard = (look.beard || 0) * Math.min(1, Math.max(0, (0.282 + z * 0.35 - y) / 0.012)) * (x > -0.012 ? 1 : 0) * (y < 0.274 && y > 0.264 && z < 0.013 ? 0.2 : 1), back = x < -0.012 && y > 0.262 ? 1 : 0, w = Math.max(beard, back), red = 0.1 * b(z - 0.03, 0.012) * b(y - 0.284, 0.01) * (x > 0.03 ? 1 : 0), q = [hc.r, hc.g, hc.b]; for (let k = 0; k < 3; k++) p.c[i * 3 + k] = (p.c[i * 3 + k] * (1 - (k ? red * 1.6 : 0))) * (1 - w) + q[k] * w; }
+    p.bar([0.0625, 0.304, 0], [0.0735, 0.2855, 0], 0.0048, 0.0072, S, { t: -1, s: 6 }).sph(0.0735, 0.2845, 0, 0.0078, S, { t: -1, s: 7, v: 5 }); // nose
+    for (const s of [-1, 1]) {
+      p.sph(0.0672, 0.2825, s * 0.0068, 0.005, dim(0.92), { t: -1, s: 5, v: 4 }).sph(0.0695, 0.2795, s * 0.005, 0.0021, 0x3a2018, { s: 4, v: 3 });
+      p.sph(0.0508, 0.2995, s * 0.0205, 0.0098, 0xe9e3d8, { s: 8, v: 6 }).sph(0.0572, 0.2992, s * 0.0203, 0.0047, look.eyes || 0x4a3520, { s: 7, v: 5 }).sph(0.0602, 0.2992, s * 0.0203, 0.0023, 0x0c0a08, { s: 5, v: 4 }).sph(0.0608, 0.301, s * 0.0193, 0.0009, C.white, { s: 4, v: 3, g: 0.6 });
+      p.bar([0.0615, 0.3052, s * 0.0115], [0.0545, 0.3045, s * 0.0305], 0.0036, 0.003, dim(0.8), { t: -1, s: 5 }).bar([0.0605, 0.2935, s * 0.012], [0.0545, 0.2945, s * 0.03], 0.0026, 0.0022, dim(0.85), { t: -1, s: 5 }); // eyelids
+      p.bar([0.0668, 0.3118, s * 0.0085], [0.0595, 0.3128, s * 0.032], 0.0034, 0.0022, hair, { s: 5 }); // eyebrows
+      p.add(new THREE.SphereGeometry(1, 9, 7).scale(0.0105, 0.0155, 0.0055), 0.001, 0.293, s * 0.0535, S, SKIN).add(new THREE.SphereGeometry(1, 6, 5).scale(0.0055, 0.0095, 0.002), 0.003, 0.294, s * 0.0585, dim(0.6), SKIN).box(-0.004 + 0.018, 0.293, s * 0.0492, 0.013, 0.03, 0.005, hair, { b: 0 }); // ears and sideburns
+      p.bar([0.012, 0.322, s * 0.058], [0.02, 0.262, s * 0.047], 0.0036, 0.0036, C.web, { s: 5 }).bar([0.02, 0.262, s * 0.047], [0.046, 0.2345, 0], 0.0036, 0.0036, C.web, { s: 5 }); // chin strap
+      if (look.paint) p.box(0.0605, 0.2845, s * 0.0305, 0.008, 0.0065, 0.02, 0x2c3320, { ry: s * 0.55, rz: 0.1, b: 0 }).box(0.057, 0.2735, s * 0.029, 0.008, 0.005, 0.018, 0x4d5636, { ry: s * 0.6, b: 0 });
+      if (look.glasses) p.add(new THREE.TorusGeometry(0.0122, 0.0016, 5, 16).rotateY(Math.PI / 2), 0.0705, 0.2985, s * 0.0185, 0x26221e).bar([0.0705, 0.3, s * 0.031], [0.004, 0.301, s * 0.055], 0.0014, 0.0014, 0x26221e, { s: 4 });
+    }
+    if (look.glasses) p.bar([0.0745, 0.3005, -0.0065], [0.0745, 0.3005, 0.0065], 0.0015, 0.0015, 0x26221e, { s: 4 }); if (look.tash) p.each([-1, 1], (q, s) => q.bar([0.0685, 0.2755, 0], [0.0615, 0.2705, s * 0.0205], 0.0055, 0.0025, hair, { s: 6 }));
+    p.bar([0.0605, 0.2695, -0.0135], [0.0655, 0.2705, 0], 0.0018, 0.0034, 0xa8604e, { t: -1, s: 5 }).bar([0.0655, 0.2705, 0], [0.0605, 0.2695, 0.0135], 0.0034, 0.0018, 0xa8604e, { t: -1, s: 5 }).bar([0.06, 0.2652, -0.0105], [0.0645, 0.2648, 0], 0.002, 0.004, 0xb06a57, { t: -1, s: 5 }).bar([0.0645, 0.2648, 0], [0.06, 0.2652, 0.0105], 0.004, 0.002, 0xb06a57, { t: -1, s: 5 }).bar([0.0652, 0.2677, -0.0135], [0.0652, 0.2677, 0.0135], 0.0012, 0.0012, 0x3d1c16, { s: 4 });
+    p.firm = [from, p.p.length / 3]; return p;
+  }
+  function body(coat, k, helm, hk, look = {}) { // coat and helmet colours, each with how much team colour it takes, and what the face is like
     const near = p => { // what only shows close up: a face, a chin strap, pockets, buttons and pouches
       if (!HI) return p; const dk = c => new THREE.Color(c).multiplyScalar(0.72);
-      for (const s of [-1, 1]) p.sph(0.061, 0.3, s * 0.022, 0.0085, C.white, { s: 5, v: 4 }).sph(0.0685, 0.3, s * 0.0225, 0.0042, 0x1d1712, { s: 4, v: 3 }).box(0.064, 0.309, s * 0.023, 0.008, 0.005, 0.02, 0x4a3020, { b: 0 }).sph(0.006, 0.293, s * 0.062, 0.013, C.skin, { s: 4, v: 3 })
-        .bar([0.012, 0.31, s * 0.071], [0.05, 0.247, s * 0.02], 0.0045, 0.0045, C.web, { s: 5 }).box(0.082, 0.14, s * 0.052, 0.022, 0.05, 0.055, coat, { t: k, b: 0.006 }).box(0.0935, 0.178, s * 0.052, 0.006, 0.016, 0.058, dk(coat), { t: k, b: 0 }).box(0, 0.0, s * 0.108, 0.075, 0.055, 0.03, C.web, { b: 0.007 }).box(0, 0.043, s * 0.11, 0.078, 0.014, 0.033, C.drab2, { b: 0 }).bar([0.075, 0.05, s * 0.06], [0.05, 0.232, s * 0.07], 0.009, 0.009, C.web, { s: 5 });
-      p.bar([0.066, 0.297, 0], [0.077, 0.281, 0], 0.005, 0.009, C.skin, { s: 5 }).box(0.0655, 0.263, 0, 0.006, 0.0045, 0.026, 0x8a4f3c, { b: 0 }).sph(0.05, 0.252, 0, 0.018, C.skin, { s: 5, v: 4 }).box(0.076, 0.032, 0, 0.012, 0.036, 0.042, C.brass, { b: 0.004 }).ring(0, 0.236, 0, 0.05, 0.012, dk(coat), { t: k, s: 9 });
-      return p.each([0.075, 0.115, 0.155, 0.195], (q, y) => q.sph(0.088 - Math.abs(y - 0.15) * 0.25, y, 0, 0.0055, C.brass, { s: 4, v: 3 }));
+      for (const s of [-1, 1]) p.box(0.082, 0.14, s * 0.052, 0.022, 0.05, 0.055, coat, { t: k, b: 0.006 }).box(0.0935, 0.178, s * 0.052, 0.006, 0.016, 0.058, dk(coat), { t: k, b: 0 }).box(0, 0.0, s * 0.108, 0.075, 0.055, 0.03, C.web, { b: 0.007 }).box(0, 0.043, s * 0.11, 0.078, 0.014, 0.033, C.drab2, { b: 0 }).bar([0.075, 0.05, s * 0.06], [0.05, 0.232, s * 0.07], 0.009, 0.009, C.web, { s: 5 });
+      p.box(0.076, 0.032, 0, 0.012, 0.036, 0.042, C.brass, { b: 0.004 }).ring(0, 0.236, 0, 0.05, 0.012, dk(coat), { t: k, s: 9 });
+      return head(p, look).each([0.075, 0.115, 0.155, 0.195], (q, y) => q.sph(0.088 - Math.abs(y - 0.15) * 0.25, y, 0, 0.0055, C.brass, { s: 4, v: 3 }));
     };
     return near(P()).box(0, -0.05, 0, 0.13, 0.09, 0.185, C.trouser, { b: 0.02 }).box(0, 0.03, 0, 0.145, 0.045, 0.2, C.web, { b: 0 })
       .prof([[-0.07, 0.05], [0.065, 0.05], [0.09, 0.15], [0.06, 0.235], [-0.055, 0.235], [-0.08, 0.15]], 0, 0.21, coat, { t: k, b: 0.03 })
       .each([-1, 1], (p, z) => p.sph(0, 0.2, z * 0.115, 0.056, coat, { t: k, s: 8, v: 5 }))
-      .cyl(0, 0.22, 0, 0.036, 0.036, 0.05, C.skin, { s: 6 }).sph(0.008, 0.3, 0, 0.062, C.skin, { s: 8, v: 6 })
-      .add(new THREE.SphereGeometry(0.084, 10, 5, 0, 6.29, 0, 1.65), -0.004, 0.312, 0, helm, { t: hk }).cyl(0.004, 0.298, 0, 0.096, 0.086, 0.018, helm, { s: 10, t: hk });
+      .cyl(0, 0.22, 0, 0.036, 0.034, 0.05, C.skin, { s: 6, t: -1 }).each(HI ? [] : [1], p => p.sph(0.008, 0.3, 0, 0.062, C.skin, { s: 8, v: 6, t: -1 }))
+      .add(new THREE.SphereGeometry(0.084, 10, 5, 0, 6.29, 0, 1.65), -0.004, 0.312, 0, helm, { t: hk }).cyl(0.004, 0.298, 0, HI ? 0.091 : 0.096, 0.086, 0.018, helm, { s: 10, t: hk });
   }
   const sleeve = (p, a, b, c, coat, k) => p.bar(a, b, 0.043, 0.036, coat, { t: k }).bar(b, c, 0.036, 0.028, coat, { t: k }).sph(c[0], c[1], c[2], 0.032, C.glove, { s: 6, v: 4 }).each(HI ? [0, 1, 2, 3] : [], (q, i) => q.bar([c[0] - 0.018 + i * 0.013, c[1] + 0.016, c[2] + 0.018], [c[0] - 0.012 + i * 0.013, c[1] + 0.024, c[2] - 0.022], 0.0085, 0.007, C.glove, { s: 5 })).each(HI ? [0.82] : [], (q, t) => q.cyl(b[0] + (c[0] - b[0]) * t, b[1] + (c[1] - b[1]) * t - 0.008, b[2] + (c[2] - b[2]) * t, 0.034, 0.034, 0.014, coat, { t: k }));
 
   const make = {
     // ---- infantry ----
     rifle: () => soldier(
-      body(C.team, 1, C.olive, 0).cyl(-0.004, 0.318, 0, 0.09, 0.086, 0.022, C.team, { t: 1, s: 10 }) // coloured helmet band
+      body(C.team, 1, C.olive, 0, { beard: 0.3 }).cyl(-0.004, 0.318, 0, 0.09, 0.086, 0.022, C.team, { t: 1, s: 10 }) // coloured helmet band
         .box(0.075, 0.09, 0, 0.035, 0.1, 0.15, C.web, { b: 0.01 }).each([-0.05, 0, 0.05], (p, z) => p.box(0.1, 0.075, z, 0.03, 0.06, 0.04, C.drab2, { b: 0 }))
         .box(-0.125, 0.05, 0, 0.09, 0.17, 0.16, C.web, { b: 0.02 }).cyl(-0.125, 0.25, 0, 0.036, 0.036, 0.19, C.sand, { ax: 'z', s: 7 }).box(-0.02, -0.04, 0.115, 0.07, 0.08, 0.04, C.web, { b: 0 }),
       sleeve(sleeve(P(), [0, 0, 0.12], [0.05, -0.1, 0.14], [0.12, -0.035, 0.06], C.team, 1), [0, 0, -0.12], [0.13, -0.08, -0.1], [0.26, -0.015, 0.035], C.team, 1)
         .box(0, -0.045, 0.05, 0.13, 0.06, 0.03, C.wood, { b: 0.008 }).box(0.13, -0.03, 0.05, 0.15, 0.055, 0.035, C.black, { b: 0.008 }).box(0.15, -0.1, 0.05, 0.035, 0.08, 0.024, C.black, { rz: 0.25, b: 0 }).box(0.26, -0.022, 0.05, 0.14, 0.042, 0.036, C.wood, { b: 0.008 }).cyl(0.38, 0, 0.05, 0.014, 0.014, 0.16, C.black, { ax: 'x', s: 6 }).box(0.44, 0.005, 0.05, 0.012, 0.03, 0.01, C.black, { b: 0 }),
       { muz: [[0.48, 0.55, 0.05]] }),
     rocket: () => soldier(
-      body(C.team, 1, C.dark, 0).cyl(-0.004, 0.318, 0, 0.09, 0.086, 0.022, C.team, { t: 1, s: 10 }).box(0.055, 0.285, 0, 0.03, 0.03, 0.09, C.black, { b: 0 })
+      body(C.team, 1, C.dark, 0, { hair: 0x1d1612, tash: 1, beard: 0.35 }).cyl(-0.004, 0.318, 0, 0.09, 0.086, 0.022, C.team, { t: 1, s: 10 }).box(0.055, 0.285, 0, 0.03, 0.03, 0.09, C.black, { b: 0 })
         .box(0.075, 0.07, 0, 0.035, 0.12, 0.15, C.drab2, { b: 0.01 }).box(-0.12, 0.03, 0, 0.08, 0.13, 0.17, C.drab2, { b: 0.015 })
         .each([-0.05, 0.04], (p, z) => { p.cyl(-0.125, 0.06, z, 0.03, 0.03, 0.13, C.olive, { s: 7 }); p.cyl(-0.125, 0.19, z, 0.03, 0.008, 0.05, C.brass, { s: 7 }); }),
       sleeve(sleeve(P(), [0, 0, 0.12], [0.07, -0.1, 0.17], [0.13, -0.005, 0.13], C.team, 1), [0, 0, -0.12], [0.14, -0.06, -0.06], [0.24, 0.01, 0.1], C.team, 1)
@@ -145,7 +172,7 @@
         .each([-0.1, 0.12], (p, x) => p.cyl(x, 0.085, 0.13, 0.055, 0.055, 0.03, C.team, { ax: 'x', s: 9, t: 1 })).box(0.12, 0.12, 0.075, 0.08, 0.05, 0.035, C.black, { b: 0 }).box(0.13, -0.01, 0.13, 0.03, 0.06, 0.03, C.black, { b: 0 }).box(0.24, 0, 0.13, 0.03, 0.05, 0.03, C.black, { b: 0 }),
       { muz: [[0.42, 0.52, 0.13]], kneel: 1, carry: [0.42, 0.2] }),
     engineer: () => soldier(
-      body(C.brass, 0, 0xf2c230, 0).box(0.012, 0.31, 0, 0.17, 0.085, 0.022, 0xf2c230, { b: 0.008 }).box(0.06, 0.32, 0, 0.07, 0.03, 0.05, C.cream, { g: 0.5, b: 0 })
+      body(C.brass, 0, 0xf2c230, 0, { hair: 0x6b4526, beard: 0.9, tash: 1, eyes: 0x4d6a78 }).box(0.012, 0.31, 0, 0.17, 0.085, 0.022, 0xf2c230, { b: 0.008 }).box(0.06, 0.32, 0, 0.07, 0.03, 0.05, C.cream, { g: 0.5, b: 0 })
         .prof([[-0.092, 0.06], [0.09, 0.06], [0.105, 0.15], [0.07, 0.225], [-0.07, 0.225], [-0.1, 0.15]], 0, 0.19, C.team, { t: 1, b: 0.02 }).box(0, 0.115, 0, 0.215, 0.028, 0.215, C.cream, { b: 0 })
         .box(-0.14, 0.04, 0, 0.09, 0.17, 0.16, C.drab2, { b: 0.015 }).cyl(-0.15, 0.2, 0.05, 0.007, 0.004, 0.32, C.black, { s: 4 }).box(-0.15, 0.21, -0.03, 0.05, 0.03, 0.07, C.steel, { b: 0 }),
       sleeve(sleeve(P(), [0, 0, 0.125], [0.01, -0.12, 0.16], [0.06, -0.2, 0.165], C.brass, 0), [0, 0, -0.125], [0.05, -0.11, -0.16], [0.14, -0.02, -0.14], C.brass, 0)
@@ -345,16 +372,6 @@
     const cs = gem ? [0x25908a, 0x48b0a4, 0x1f7088] : [0xb07c1c, 0xcf9c34, 0x8a5c12], g = gem ? 0.1 : 0.04, p = P();
     [[0, 0, 0.13, 0.5, 0, 0], [0.2, 0.1, 0.1, 0.34, 0.35, -0.4], [-0.2, 0.08, 0.1, 0.36, 0.3, 0.45], [0.06, -0.22, 0.09, 0.3, -0.5, 0], [-0.12, 0.26, 0.08, 0.24, 0.5, 0.2], [0.26, -0.16, 0.07, 0.22, -0.4, -0.5]].forEach((q, i) => { q[3] *= 0.56; p.cyl(q[0], -0.03, q[1], q[2] * 0.8, q[2], q[3] * 0.7, cs[i % 3], { s: 5, rx: q[4], rz: q[5], g }); const v = new THREE.Vector3(0, q[3] * 0.7, 0).applyEuler(new THREE.Euler(q[4], 0, q[5])); p.cyl(q[0] + v.x, v.y - 0.03, q[1] + v.z, q[2], 0.004, q[3] * 0.4, cs[(i + 1) % 3], { s: 5, rx: q[4], rz: q[5], g }); }); return p.done();
   }
-  function house(k, snow) {
-    const wall = [0xd8c9a6, 0xb9a083, 0xcab79c][k], roof = snow ? 0xe9eff0 : [0x9c4a35, 0x5d6b70, 0x7d5a3c][k], p = P();
-    if (k === 1) { p.box(0, -0.1, 0, 1.4, 1.0, 1.5, wall).prof([[-0.85, 0], [0.85, 0], [0, 0.6]], 0, 1.7, roof, { y: 0.88, b: 0.02 }).box(0.55, 0.9, -0.4, 0.2, 0.75, 0.2, C.rust).box(0, 0, 0.76, 0.3, 0.5, 0.03, C.wood, { b: 0 }); for (const x of [-0.45, 0.45]) p.box(x, 0.35, 0.76, 0.24, 0.26, 0.03, C.glass, { b: 0, g: 0.2 }); for (const z of [-0.4, 0.3]) for (const s of [-1, 1]) p.box(s * 0.705, 0.35, z, 0.03, 0.26, 0.24, C.glass, { b: 0, g: 0.2 }); }
-    else if (k === 0) { p.box(-0.1, -0.1, 0.1, 1.5, 0.75, 1.0, wall).prof([[-0.6, 0], [0.6, 0], [0, 0.48]], 0, 1.66, roof, { x: -0.1, y: 0.63, ry: Math.PI / 2, b: 0.02 }).box(0.45, -0.1, -0.35, 0.6, 0.62, 0.8, wall).box(0.45, 0.5, -0.4, 0.7, 0.08, 0.9, roof).box(-0.5, 0.7, -0.1, 0.18, 0.55, 0.18, C.rust); for (const x of [-0.6, -0.1, 0.4]) p.box(x, 0.22, 0.61, 0.2, 0.22, 0.03, C.glass, { b: 0, g: 0.2 }); }
-    else { p.box(0, -0.1, 0, 1.0, 1.35, 1.0, wall).cyl(0, 1.24, 0, 0.78, 0.02, 0.55, roof, { s: 4, ry: 0.785 }).box(0.55, -0.1, 0.4, 0.6, 0.55, 0.7, wall).box(0.58, 0.44, 0.4, 0.7, 0.07, 0.8, roof); for (const y of [0.3, 0.8]) for (const x of [-0.25, 0.2]) p.box(x, y, 0.51, 0.18, 0.24, 0.03, C.glass, { b: 0, g: 0.2 }); }
-    return p.done();
-  }
-  // Soldiers can go into houses, so they are drawn like any other building. G.models.snow puts snow on the roofs.
-  for (let k = 0; k < 3; k++) make['house' + k] = () => def([{ g: house(k, G.models.snow) }], [1.25, 1.55, 1.85][k]);
-  make.house = make.house0; // stands for any of them where only a rough size is needed
   const flag = () => P().cyl(0, -0.3, 0, 0.022, 0.016, 0.95, C.dark, { s: 6 }).box(0.17, 0.4, 0, 0.32, 0.2, 0.015, C.team, { t: 1, b: 0 }).done();
   function bridge(len, w) {
     const p = P().box(0, -0.12, 0, len, 0.16, w, C.conc2).box(0, 0.03, 0, len, 0.03, w * 0.82, 0x57534c, { b: 0 }), n = Math.max(2, Math.round(len / 2.2)), top = { b: 0 };
@@ -403,5 +420,5 @@
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
   // Armoured posts at the corners of an upgraded defence, n cells wide, joined by a brass rail
   function studs(n) { const p = P(), e = n / 2 - 0.09; for (const [x, z] of [[-e, -e], [e, -e], [-e, e], [e, e]]) p.box(x, -0.1, z, 0.2, 0.42, 0.2, C.dark).box(x, 0.32, z, 0.22, 0.07, 0.22, C.team, { t: 1 }); for (const s of [-e, e]) p.box(0, 0.12, s, n - 0.3, 0.06, 0.05, C.brass, { b: 0 }).box(s, 0.12, 0, 0.05, 0.06, n - 0.3, C.brass, { b: 0 }); return p.done(); }
-  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, flag, snow: false, bridge, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, studs, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, flag, bridge, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, studs, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

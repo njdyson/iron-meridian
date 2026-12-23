@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, PLANTS, DESIGN, MISSILE, LAY, LINE, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, PLANTS, DESIGN, MISSILE, LAY, LINE, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const PLAIN = { dmg: 1, arm: 1, quick: 1, raze: 1, heal: 0 }; // what units and defences carry before any research (study.js)
@@ -71,8 +71,8 @@
         if (p.ai) p.brain = new G.AI(this, p);
       });
       this.map.derricks.forEach(d => this.addBuilding('derrick', -1, d.x, d.y, true));
-      for (const d of this.map.decor) { // k and rot say which house it is and which way it faces, for the picture only
-        const x = d.x - 1, y = d.y - 1; if ([0, 1, N, N + 1].every(i => this.map.type[y * N + x + i] === T.HOUSE && !this.occ[y * N + x + i])) Object.assign(this.addBuilding('house', -1, x, y, true), { k: d.k, rot: d.rot });
+      for (const d of this.map.decor) { // k says which house it is (HOMES), and rot which way it faces
+        const x = d.x - d.w / 2, y = d.y - d.h / 2; let ok = true; for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) { const c = (y + j) * N + x + i; if (this.map.type[c] !== T.HOUSE || this.occ[c]) ok = false; } if (ok) this.addBuilding('house', -1, x, y, true, 0, d);
       }
       this.power(); this.sight();
     }
@@ -717,7 +717,7 @@
     // ---------- soldiers inside things ----------
     // Anything with `seats` in data.js holds soldiers: e.men is who is inside, u.in the id of what they are in. While inside, a soldier is out of
     // this.units (but still in this.ents), so nothing can shoot at, push, heal or draw them. riders() keeps them where the holder is and lets them fire.
-    defOf(e) { return e.unit ? U[e.type] : B[e.type]; }
+    defOf(e) { return e.unit ? U[e.type] : e.type === 'house' ? HOMES[e.k] : B[e.type]; }
     inside() { const l = []; if (this.held) for (const L of [this.units, this.blds]) for (const e of L) if (e.men.length) l.push(...e.men); return l; }
     free(e) { return (this.defOf(e).seats || 0) - e.men.length; }
     // Could this soldier get in there now? Not how far away it is
@@ -774,13 +774,13 @@
     // Buildings can face four ways. r: 0 down the map, 1 left, 2 up, 3 right. Turned a quarter, width and depth change places
     span(type, r) { const d = B[type]; return r % 2 ? { w: d.h, h: d.w } : { w: d.w, h: d.h }; }
     before(b, out, side = 0) { const [fx, fy] = FACE[b.r4], q = (b.r4 % 2 ? b.w : b.h) / 2 + out; return { x: b.x + fx * q + fy * side, y: b.y + fy * q - fx * side, a: OUT[b.r4] }; } // a point so far in front of its door, and the way out
-    addBuilding(type, p, cx, cy, instant, r4 = 0) {
-      const d = Object.assign({}, B[type], this.span(type, r4));
+    addBuilding(type, p, cx, cy, instant, r4 = 0, home) { // home: which house, if it is one
+      if (type === 'house' && !home) home = { k: 0, rot: 0 }; const d = home ? Object.assign({}, HOMES[home.k], G.map.homeSize(home)) : Object.assign({}, B[type], this.span(type, r4));
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
         up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, mk: 0, refit: 0, field: '', lv: 0, plans: [], job: null, arms: 0, want: 0, mis: null, kit: p >= 0 ? this.players[p].kit : PLAIN,
       };
-      b.pt = b.ta; if (this.canMark(p, type)) this.mark(b);
+      b.pt = b.ta; if (home) { b.k = home.k; b.rot = home.rot; } if (this.canMark(p, type)) this.mark(b);
       this.blds.push(b); this.ents.set(b.id, b);
       for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const i = (cy + y) * N + cx + x; this.occ[i] = b.id; this.ore[i] = 0; this.obs.delete(i); }
       this.reserve(); this.ver++;
