@@ -234,6 +234,11 @@
     marks(al) { // selection rings, rally points
       this.ranges(al);
       const g = this.fx.gnd, s = this.sim, w = this.world;
+      { // patrols: the path being clicked out, and those of whoever is selected
+        const seen = new Set(), way = (q, c) => { for (let k = 0; k < q.length; k++) { const a = q[k], b = q[(k + 1) % q.length], ax = a % N + 0.5, ay = (a / N | 0) + 0.5, dx = b % N + 0.5 - ax, dy = (b / N | 0) + 0.5 - ay, n = Math.max(1, Math.ceil(hyp(dx, dy) / 0.7)); if (near(ax, ay)) g.put(ax, w.at(ax, ay) + 0.1, ay, 0.55, 0, 1, ...c, 0.9, 0.5); if (q.length === 2 && k) break; for (let i = 1; i < n; i++) { const x = ax + dx * i / n, z = ay + dy * i / n; if (near(x, z)) g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, 0.2, 0, 0, ...c, 0.8, 0.4); } } }, near = (x, z) => Math.abs(x - this.x) + Math.abs(z - this.z) < this.focus.r * 2.6;
+        if (this.path && this.path.length) way(this.path, [1, 0.85, 0.35]);
+        for (const id of this.sel) { const u = s.get(id), L = u && u.unit && u.p === this.viewer && u.ord.loop; if (L && !seen.has(L)) { seen.add(L); way(L.pts, [0.45, 1, 0.5]); } }
+      }
       for (const id of this.sel) { // a dotted line to whoever a selected unit is following
         const u = s.get(id), L = u && u.unit && u.p === this.viewer && u.ord.t === 'guard' && s.get(u.ord.id); if (!L) continue; const d = hyp(L.x - u.x, L.y - u.y), n = Math.min(40, Math.floor(d / 0.5)); for (let i = 1; i < n; i++) { const x = u.x + (L.x - u.x) * i / n, z = u.y + (L.y - u.y) * i / n; g.put(x, w.at(x, z) + 0.1, z, 0.16, 0, 0, 0.45, 1, 0.5, 0.8, 0.4); }
       }
