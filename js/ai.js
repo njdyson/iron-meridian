@@ -8,7 +8,7 @@
   class AI {
     constructor(sim, P) {
       this.s = sim; this.P = P; this.d = DIFF[P.ai];
-      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.trip = null; this.tripAt = 0; this.spies = 0;
+      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.trip = null; this.tripAt = 0; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
     }
     get home() { const s = this.s.map.starts[this.P.start], hq = this.s.blds.find(b => b.p === this.P.id && b.type === 'hq'); return hq || { x: s.x, y: s.y }; }
     foe(e) { return this.s.foe(this.P.id, e.p); }
@@ -69,7 +69,7 @@
         if (!n('airpad') && sec > 400 && P.credits > 1200) return 'airpad';
         if (n('refinery') < d.ref && sec > 300) return 'refinery';
         if (!n('armoury') && sec > 420 && P.credits > 1800) return spare < 40 ? 'power' : 'armoury';
-        if (!n('strip') && n('lab') && n('airpad') && sec > 520 && P.credits > 2600 && s.allowed(P.id, 'strip')) return spare < 50 ? 'power' : 'strip';
+        if (!n('strip') && this.jets < 5 && n('lab') && n('airpad') && sec > 520 && P.credits > 2600 && s.allowed(P.id, 'strip')) return spare < 50 ? 'power' : 'strip';
         if (n('lab') && !n('silo') && spare < 150) return 'power';
       }
       if (P.credits > 3500 && n('factory') < 2) return 'factory';
@@ -120,7 +120,7 @@
           const l = [['tank', 5], ['buggy', 1], ['flak', s.units.some(u => u.fly && this.foe(u)) ? 4 : 0.7]];
           const seen = s.units.some(u => this.foe(u) && U[u.type].armor !== 'inf' && s.sees(id, u));
           for (const [k, w] of [['howitzer', 1.2], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
-          if (d.tier > 1 && s.tick > 300 * TPS && this.n('carrier') + this.n('heron') < 1 && this.foot() > 6) l.push(['carrier', 1.5]);
+          if (d.tier > 1 && s.tick > 300 * TPS && this.n('carrier') + this.n('heron') < 1 && this.rides < 3 && this.foot() > 6) l.push(['carrier', 1.5]);
           if (s.allowed(id, 'fixer') && this.army().length > 9 && this.n('fixer') < 2) l.push(['fixer', 3]);
           const fit = l.filter(q => s.fits(id, q[0])); if (fit.length && (d.mix === 1 || s.rnd() < d.mix)) this.cmd({ t: 'build', type: pick(fit) });
         }
@@ -128,14 +128,14 @@
       if (q.inf.length < 1 && this.n('barracks')) {
         const free = s.blds.some(b => b.type === 'derrick' && !s.ally(id, b.p)), dig = d.tier > 1 && this.n('refinery') && this.n('factory') && P.credits > 1200;
         if ((free || dig) && this.n('engineer') < (s.get(this.sap) ? 1 : 0) + (free || !s.get(this.sap) ? 1 : 0) && s.tick > 90 * TPS && P.credits > 900 && s.rnd() < 0.2) this.cmd({ t: 'build', type: 'engineer' });
-        else if (d.tier > 1 && this.spies < 5 && !this.n('spy') && P.credits > 2000 && s.allowed(id, 'spy') && s.rnd() < 0.05) { this.spies++; this.cmd({ t: 'build', type: 'spy' }); }
+        else if (d.tier > 1 && this.spies < 3 && !this.n('spy') && P.credits > 2000 && s.allowed(id, 'spy') && s.rnd() < 0.05) { this.spies++; this.cmd({ t: 'build', type: 'spy' }); }
         else if ((!saving || P.credits > 2600) && P.credits > 700 && this.foot() < 24 && s.rnd() < d.mix) {
           const l = [['rifle', 3], ['rocket', 2]]; for (const [k, w] of [['flame', 1.3], ['marks', 1.2], ['coil', 2]]) if (s.allowed(id, k)) l.push([k, w]); if (s.allowed(id, 'medic') && this.foot() > 7 && this.n('medic') < 2) l.push(['medic', 1.5]);
-          this.cmd({ t: 'build', type: pick(l) });
+          const k = pick(l); if (k === 'carrier') this.rides++; this.cmd({ t: 'build', type: k });
         }
       }
       if (!q.air.length && this.n('airpad') && P.credits > 1800 && s.rnd() < 0.4) {
-        const l = [['gunship', 3], ['bomber', this.n('bomber') < 3 ? 3 : 0], ['jet', 4], ['heron', d.tier > 1 && this.n('heron') < 1 && this.foot() > 6 ? 2 : 0]].filter(([k, w]) => w && s.allowed(id, k) && s.fits(id, k)); if (l.length) this.cmd({ t: 'build', type: pick(l) });
+        const l = [['gunship', 3], ['bomber', this.n('bomber') < 3 ? 3 : 0], ['jet', this.jets < 8 ? 4 : 0], ['heron', d.tier > 1 && this.n('heron') < 1 && this.rides < 3 && this.foot() > 6 ? 2 : 0]].filter(([k, w]) => w && s.allowed(id, k) && s.fits(id, k)); if (l.length) { const k = pick(l); if (k === 'jet') this.jets++; if (k === 'heron') this.rides++; this.cmd({ t: 'build', type: k }); }
       }
     }
 
@@ -233,13 +233,13 @@
     }
 
     // How well a place is guarded against aircraft (air), or against soldiers dropped beside it
-    guard(q, air) { let n = 0; for (const e of this.s.blds) if (e.wp && this.foe(e) && e.up >= 1 && hyp(e.x - q.x, e.y - q.y) < 9 && (e.seen >> this.P.id & 1)) n += air ? (e.wp === 'sam' || e.wp === 'battery' ? 1 : 0) : e.wp === 'sam' ? 0 : 1; if (air) for (const u of this.s.units) if (u.type === 'flak' && this.foe(u) && this.s.sees(this.P.id, u) && hyp(u.x - q.x, u.y - q.y) < 7) n += 0.6; return n; }
+    guard(q, air) { let n = 0; for (const e of this.s.blds) if (e.wp && this.foe(e) && e.up >= 1 && hyp(e.x - q.x, e.y - q.y) < (air ? 12 : 9) && (e.seen >> this.P.id & 1)) n += air ? (e.wp === 'sam' ? 1.5 : 0) : e.wp === 'sam' ? 0 : 1; if (air) for (const u of this.s.units) if (u.type === 'flak' && this.foe(u) && this.s.sees(this.P.id, u) && hyp(u.x - q.x, u.y - q.y) < 9) n += 1; else if (u.type === 'rocket' && this.foe(u) && this.s.sees(this.P.id, u) && hyp(u.x - q.x, u.y - q.y) < 6) n += 0.3; return n; }
     // Jets go out together, at whatever is worth most and guarded least
     sorties() {
       const { s, P } = this, all = s.units.filter(u => u.p === P.id && U[u.type].jet && !u.dead), J = all.filter(u => u.fs === 'park' && !u.rearm && u.ord.t === 'idle' && u.hp > u.max * 0.5); if (!J.length || J.length < Math.min(2, all.length)) return;
-      const h = this.home, trouble = this.al && s.tick - this.al.at < 100; let best = null, bs = 0.55;
+      const h = this.home, trouble = this.al && s.tick - this.al.at < 100; let best = null, bs = 0.55; const w = [...this.wave].map(i => s.get(i)).filter(Boolean), hot = e => !e.unit && e.wp && w.some(u => hyp(u.x - e.x, u.y - e.y) < 14); // defences in the way of an attack come first
       const see = e => e.unit ? s.sees(P.id, e) && !s.hid(P.id, e) : e.seen >> P.id & 1; for (const L of [s.units, s.blds]) for (const e of L) if (!e.dead && this.foe(e) && e.armor !== 'inf' && see(e)) {
-        const c = (U[e.type] || B[e.type]).cost / 1000, v = c * Math.min(1, J.length * 300 / e.hp) * (e.type === 'harvester' || e.type === 'howitzer' ? 1.5 : 1) * (trouble && hyp(e.x - h.x, e.y - h.y) < 24 ? 2 : 1) - this.guard(e, true) * 0.7; if (v > bs) { bs = v; best = e; }
+        const c = (U[e.type] || B[e.type]).cost / 1000, v = c * Math.min(1, J.length * 300 / e.hp) * (e.type === 'harvester' || e.type === 'howitzer' ? 1.5 : 1) * (trouble && hyp(e.x - h.x, e.y - h.y) < 24 ? 2 : 1) * (hot(e) ? 3 : 1) - this.guard(e, true) * 0.7; if (v > bs) { bs = v; best = e; }
       }
       if (best) this.cmd({ t: 'attack', ids: J.map(u => u.id), id: best.id });
     }

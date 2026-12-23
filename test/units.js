@@ -43,8 +43,8 @@ for (const side of [20, 100]) { // jets, at either edge of the map
   s.issue(0, { t: 'bed', ids: [a.id], on: false }); run(s, 60); s.issue(0, { t: 'load', ids: [a.id], id: v.id }); run(s, 600); ok('once packed up it can get in too', a.in === v.id);
 }
 { // computers use all of it, and a replay comes out the same
-  const mk = () => new G.Sim({ map: 'plain', seed: 9, credits: 30000, players: [{ name: 'A', color: 0, ai: 'hard', fac: 'league' }, { name: 'B', color: 1, ai: 'hard', fac: 'coast' }] }), s = mk(), n = {}; while (s.tick < 26000 && !s.over) { s.step(); for (const e of s.ev) { const k = e.t === 'unit' ? e.type : e.t; n[k] = (n[k] || 0) + 1; } s.ev.length = 0; }
-  console.log('     ', JSON.stringify(n), s.over ? 'over at ' + s.tick : ''); ok('computers build and use the new units', n.jet && n.load && n.unload && (n.carrier || n.heron) && n.spy); const r = mk(); while (r.tick < s.tick) r.step(); ok('the same every time', r.sum() === s.sum());
+  const mk = (seed = 9) => new G.Sim({ map: 'plain', seed, credits: 30000, players: [{ name: 'A', color: 0, ai: 'hard', fac: 'league' }, { name: 'B', color: 1, ai: 'hard', fac: 'coast' }] }), n = {}; let s; for (const seed of [10, 9]) { s = mk(seed); while (s.tick < 28000 && !s.over) { s.step(); for (const e of s.ev) { const k = e.t === 'unit' ? e.type : e.t; n[k] = (n[k] || 0) + 1; } s.ev.length = 0; } } // two battles, as they buy only a few of each
+  console.log('     ', ['spy', 'spied', 'carrier', 'heron', 'load', 'unload', 'jet'].map(k => `${k} ${n[k] || 0}`).join(', ')); ok('computers build and use the new units', n.jet && n.load && n.unload && (n.carrier || n.heron) && n.spy); const r = mk(); while (r.tick < s.tick) r.step(); ok('the same every time', r.sum() === s.sum());
 }
 void B; void X;
 console.log(bad ? bad + ' problems' : 'all good'); process.exitCode = bad ? 1 : 0;
