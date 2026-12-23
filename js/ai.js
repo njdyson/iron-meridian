@@ -41,7 +41,6 @@
       if (q.bld && q.bld.ready) this.place('bld');
       if (q.def && q.def.ready) this.place('def');
       if (!q.bld) { const t = this.want(sec); if (t) this.cmd(t === 'armoury' ? { t: 'build', type: t, k: this.aims().find(k => s.cannot(P.id, k) === 'none') } : { t: 'build', type: t }); }
-      if (this.n('armoury')) { const k = this.goal(); if (k && !s.undrawn(P.id, k) && P.credits > (P.drawn ? 5500 : 900)) this.cmd({ t: 'study', k }); }
       if (this.n('armoury') && d.tier > 1 && P.plants.length && P.credits > 1700) { const k = this.aims().find(k => !s.cannot(P.id, k)); if (k) this.cmd({ t: 'study', k }); }
       if (!q.def && this.n('refinery') && this.n('factory') && !this.thrift) {
         const have = ['bunker', 'turret', 'arc', 'sam', 'battery', 'bastion'].reduce((a, t) => a + this.n(t), 0);
@@ -58,8 +57,8 @@
     }
     // Which plant to work towards: any of the three to begin with, and much later, with money to spare, a second. Never the third.
     goal() {
-      const { s, P, d } = this; if (!this.first) this.first = Object.keys(PLANTS)[Math.floor(s.rnd() * 3)]; if (!P.designs.length && !P.plants.length) return this.first;
-      if (P.drawn > 1 || P.designs.length > 1 || d.tier < 2 || s.tick < 900 * PACE.bld * TPS || !this.n('lab')) return ''; const L = Object.keys(PLANTS).filter(k => s.undrawn(P.id, k) !== 'done'); return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
+      const { s, P, d } = this; if (!this.first) this.first = Object.keys(PLANTS)[Math.floor(s.rnd() * 3)]; const L = Object.keys(PLANTS).filter(k => !this.n(k)); if (L.length === 3) return this.first;
+      if (L.length < 2 || d.tier < 2 || s.tick < 900 * PACE.bld * TPS || !this.n('lab')) return ''; return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
     }
     // Two fields of research, picked when it first matters. The first plant leans one way or another, but any pair can come up.
     aims() {
@@ -80,7 +79,7 @@
       if (!n('depot') && sec > 130) return 'depot'; // somewhere to mend
       if (!n('radar') && sec > 150) return spare < 60 ? 'power' : 'radar';
       if (!n('armoury') && sec > (d.tier > 1 ? 190 : 420) && P.credits > 1000) return spare < 40 ? 'power' : 'armoury';
-      for (const k of P.designs) if (!n(k) && P.credits > 1000) return spare < 10 - B[k].power ? 'power' : k;
+      const k = P.plans.find(k => !n(k)) || this.goal(); if (k && s.allowed(P.id, k) && P.credits > (P.plants.length ? 4500 : 1500)) return spare < 10 - B[k].power ? 'power' : k;
       if (d.tier > 1) {
         if (!n('mill') && sec > 260 && P.credits > 1800 && n('factory')) return spare < 50 ? 'power' : 'mill';
         if (!n('lab') && sec > 330 && P.credits > 1200) return spare < 90 ? 'power' : 'lab';
