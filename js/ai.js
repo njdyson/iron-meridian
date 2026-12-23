@@ -1,14 +1,14 @@
 // Computer opponent. It plays by the player's rules: same prices, same
 // prerequisites, and it only aims at things its own units can see.
 (function (G) {
-  const { TPS, PACE, U, B, X, SPY, FAC, POWERS, LAY, DIFF, SUPER_TIME } = G.data;
+  const { ORE, TPS, PACE, U, B, X, SPY, FAC, POWERS, LAY, DIFF, SUPER_TIME } = G.data;
   const { N } = G.map;
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
 
   class AI {
     constructor(sim, P) {
       this.s = sim; this.P = P; this.d = DIFF[P.ai];
-      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.trip = null; this.tripAt = 0; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
+      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.trip = null; this.tripAt = 0; this.jumpAt = 0; this.squad = null; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
     }
     get home() { const s = this.s.map.starts[this.P.start], hq = this.s.blds.find(b => b.p === this.P.id && b.type === 'hq'); return hq || { x: s.x, y: s.y }; }
     foe(e) { return this.s.foe(this.P.id, e.p); }
@@ -32,7 +32,7 @@
       if (k % 20 === 0) this.fight();
       if (k % 60 === 0) this.chores();
       if (k % 40 === 0) this.support();
-      if (k % 50 === 0) { this.sorties(); this.raid(); }
+      if (k % 50 === 0) { this.sorties(); this.raid(); this.jumps(); }
     }
 
     build() {
@@ -115,9 +115,9 @@
       const { s, P, d } = this, q = P.q, id = P.id, pick = l => { let t = 0; for (const [, w] of l) t += w; let r = s.rnd() * t; for (const [k, w] of l) if ((r -= w) <= 0) return k; return l[0][0]; };
       const thrift = this.thrift, saving = !this.n('factory') || !this.n('refinery') || thrift;
       if (q.veh.length < 1 && this.n('factory')) {
-        const harv = this.n('harvester'), wantH = Math.min(d.harv, this.n('refinery') * 2);
+        const harv = this.n('harvester') + this.n('miner'), wantH = Math.min(d.harv, this.n('refinery') * 2);
         if (!this.n('hq') && !this.n('mcv') && s.allowed(id, 'mcv')) this.cmd({ t: 'build', type: 'mcv' });
-        else if (harv < wantH && s.allowed(id, 'harvester')) this.cmd({ t: 'build', type: 'harvester' });
+        else if (harv < wantH && s.allowed(id, 'harvester')) this.cmd({ t: 'build', type: P.credits > 1800 && s.allowed(id, 'miner') ? 'miner' : 'harvester' });
         else if (P.credits > (thrift ? 2600 : 500)) {
           const l = [['tank', 5], ['buggy', 1], ['flak', s.units.some(u => u.fly && this.foe(u)) ? 4 : 0.7]];
           const seen = s.units.some(u => this.foe(u) && U[u.type].armor !== 'inf' && s.sees(id, u));
@@ -142,7 +142,7 @@
     }
 
     foot() { let n = 0; for (const u of this.s.units) if (u.p === this.P.id && u.armor === 'inf' && u.w && !u.dead) n++; return n; }
-    army() { return this.s.units.filter(u => u.p === this.P.id && (u.w || U[u.type].heal) && !u.dead && !U[u.type].jet && u.ord.t !== 'load' && !(this.trip && this.trip.id === u.id)); }
+    army() { return this.s.units.filter(u => u.p === this.P.id && (u.w || U[u.type].heal) && !u.dead && !ORE[u.type] && !U[u.type].jet && u.ord.t !== 'load' && !(this.trip && this.trip.id === u.id)); }
     alarm(t, by) { if (!this.wave.has(t.id)) this.al = { x: by.x, y: by.y, at: this.s.tick }; }
     target() {
       const { s, P } = this, h = this.home, prey = this.prey; let best = null, bs = 1e9;
@@ -182,10 +182,10 @@
     // Two soldiers bed in on the way to the base, but only early on: more, or for longer, and battles end in stalemate. And a harvester or two gets a vehicle to look after it.
     posts() {
       const { s, P, d } = this; if (d.tier < 2) return; for (const id of this.post.keys()) if (!s.get(id)) this.post.delete(id); const late = s.tick > 600 * TPS; if (late && this.post.size) { this.cmd({ t: 'bed', ids: [...this.post.keys()], on: false }); this.post.clear(); }
-      const free = s.units.filter(u => u.p === P.id && u.w && !u.dead && !u.fly && !this.wave.has(u.id) && !this.post.has(u.id) && u.ord.t === 'idle'), foot = free.filter(u => u.armor === 'inf' && u.type !== 'flame'), cars = free.filter(u => u.armor !== 'inf' && !(U[u.type].room > 1) && !U[u.type].seats);
+      const free = s.units.filter(u => u.p === P.id && u.w && !u.dead && !u.fly && !this.wave.has(u.id) && !this.post.has(u.id) && u.ord.t === 'idle'), foot = free.filter(u => u.armor === 'inf' && u.type !== 'flame'), cars = free.filter(u => u.armor !== 'inf' && !(U[u.type].room > 1) && !U[u.type].seats && !ORE[u.type]);
       if (!late && foot.length > 6 && this.post.size < 2) { const r = this.route(this.front, 12), k = [0, 1, -1, 2, -2].find(i => ![...this.post.values()].some(q => q.k === i)) || 0, c = s.nearest(r.x - r.dy * k * 1.7, r.y + r.dx * k * 1.7, s.regionOf(foot[0])); if (c >= 0) { const u = foot[0], q = { k, x: c % N + 0.5, y: (c / N | 0) + 0.5 }; this.post.set(u.id, q); this.cmd({ t: 'move', ids: [u.id], x: q.x, y: q.y }); } }
       for (const [id, q] of this.post) { const u = s.get(id); if (u.dug || u.ord.t !== 'idle') continue; if (hyp(u.x - q.x, u.y - q.y) < 2 || q.tried) this.cmd({ t: 'bed', ids: [id], on: true }); else { q.tried = 1; this.cmd({ t: 'move', ids: [id], x: q.x, y: q.y }); } }
-      if (cars.length > 3) { const led = new Set(), L = s.units.filter(u => u.p === P.id && u.type === 'harvester' && !u.dead); for (const u of s.units) if (u.p === P.id && u.ord.t === 'guard') led.add(u.ord.id); const h = led.size < 2 && L.find(u => !led.has(u.id) && s.tick - u.hit < 60 * TPS); if (h) this.cmd({ t: 'guard', ids: [cars.reduce((a, b) => U[b.type].cost < U[a.type].cost ? b : a).id], id: h.id }); }
+      if (cars.length > 3) { const led = new Set(), L = s.units.filter(u => u.p === P.id && ORE[u.type] && !u.dead); for (const u of s.units) if (u.p === P.id && u.ord.t === 'guard') led.add(u.ord.id); const h = led.size < 2 && L.find(u => !led.has(u.id) && s.tick - u.hit < 60 * TPS); if (h) this.cmd({ t: 'guard', ids: [cars.reduce((a, b) => U[b.type].cost < U[a.type].cost ? b : a).id], id: h.id }); }
     }
     // Badly hurt vehicles that aren't far from a depot go back to be mended, then join the next attack.
     limp(army) {
@@ -221,10 +221,9 @@
     // Use the support power on the best spot in sight, once it is worth spending.
     support() {
       const { s, P } = this, k = FAC[P.fac].support, d = POWERS[k]; if (!P.radar || P.pw < d.time * TPS) return;
-      let best = null, bs = k === 'paras' ? 0 : 1100;
-      if (k === 'paras') { // behind the lines, near something soft, or at home when the base is in trouble
-        if (this.al && s.tick - this.al.at < 60) best = this.al;
-        else for (const b of s.blds) if (this.foe(b) && (b.seen >> P.id & 1) && ['refinery', 'power', 'derrick', 'mill'].includes(b.type)) { let v = 5 + s.rnd() * 3; for (const c of s.blds) if (c.p === b.p && c.wp && hyp(c.x - b.x, c.y - b.y) < 8) v -= 2; if (v > bs) { bs = v; best = { x: b.x, y: b.cy + b.h + 2.5 }; } }
+      let best = null, bs = 1100;
+      if (k === 'rush') { // when a good part of an attack is in the fight
+        const L = s.units.filter(u => this.wave.has(u.id) && !u.dead && !u.fly && s.sees(P.id, u)); bs = 5; for (const e of L) if (e.tgt) { const v = L.filter(f => hyp(f.x - e.x, f.y - e.y) < d.r).length; if (v > bs) { bs = v; best = e; } }
       } else {
         const L = s.units.filter(u => this.foe(u) && !u.fly && !u.dead && s.sees(P.id, u)).concat(s.blds.filter(b => this.foe(b) && s.sees(P.id, b)));
         const worth = e => k === 'pulse' ? (e.armor === 'inf' || (!e.unit && !e.wp) ? 0 : (U[e.type] || B[e.type]).cost) : (U[e.type] || B[e.type]).cost * (e.unit ? 1 : 0.5);
@@ -241,7 +240,7 @@
       const { s, P } = this, all = s.units.filter(u => u.p === P.id && U[u.type].jet && !u.dead), J = all.filter(u => u.fs === 'park' && !u.rearm && u.ord.t === 'idle' && u.hp > u.max * 0.5); if (!J.length || J.length < Math.min(2, all.length)) return;
       const h = this.home, trouble = this.al && s.tick - this.al.at < 100; let best = null, bs = 0.55; const w = [...this.wave].map(i => s.get(i)).filter(Boolean), hot = e => !e.unit && e.wp && w.some(u => hyp(u.x - e.x, u.y - e.y) < 14); // defences in the way of an attack come first
       const see = e => e.unit ? s.sees(P.id, e) && !s.hid(P.id, e) : e.seen >> P.id & 1; for (const L of [s.units, s.blds]) for (const e of L) if (!e.dead && this.foe(e) && e.armor !== 'inf' && see(e)) {
-        const c = (U[e.type] || B[e.type]).cost / 1000, v = c * Math.min(1, J.length * 300 / e.hp) * (e.type === 'harvester' || e.type === 'howitzer' ? 1.5 : 1) * (trouble && hyp(e.x - h.x, e.y - h.y) < 24 ? 2 : 1) * (hot(e) ? 3 : 1) - this.guard(e, true) * 0.7; if (v > bs) { bs = v; best = e; }
+        const c = (U[e.type] || B[e.type]).cost / 1000, v = c * Math.min(1, J.length * 300 / e.hp) * (ORE[e.type] || e.type === 'howitzer' ? 1.5 : 1) * (trouble && hyp(e.x - h.x, e.y - h.y) < 24 ? 2 : 1) * (hot(e) ? 3 : 1) - this.guard(e, true) * 0.7; if (v > bs) { bs = v; best = e; }
       }
       if (best) this.cmd({ t: 'attack', ids: J.map(u => u.id), id: best.id });
     }
@@ -263,7 +262,20 @@
         this.trip = null; this.tripAt = s.tick + 200 * TPS; this.cmd({ t: 'move', ids: [v.id], x: g.x, y: g.y });
       }
     }
-    soft() { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, strip: 6, airpad: 4 }[q.type] || 0) - this.guard(q) * 2 + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
+    // Paratroopers: a squad waits in the airfield, jumps beside something soft, and goes for it. One lot at a time
+    jumps() {
+      const { s, P } = this; if (this.d.tier < 2) return; const q = this.squad;
+      if (q && q.down) { if (s.tick < q.down) return; const men = q.ids.filter(i => s.get(i) && !s.get(i).in), b = s.get(q.to) || this.target(); if (men.length && b) { for (const i of men) this.wave.add(i); this.cmd({ t: 'amove', ids: men, x: b.x, y: b.y }); } this.squad = null; this.jumpAt = s.tick + 260 * TPS; return; }
+      if (q) {
+        const b = s.get(q.at); if (!b || b.dead || b.p !== P.id) { this.squad = null; return; } if (q.gone) { if (b.men.length) q.gone = 0; else if (q.ids.some(i => s.get(i) && !s.get(i).in)) q.down = s.tick + 5 * TPS; else if (!q.ids.some(i => s.get(i))) { this.squad = null; this.jumpAt = s.tick + 260 * TPS; } return; }
+        if (b.men.length < q.ids.length && s.tick < q.until) return; const t = b.men.length > 3 && !this.al && this.soft(true); if (t) { const x = t.x, y = t.cy + t.h + 2.5; if (!s.canJump(P.id, b, x, y)) { q.ids = b.men.map(u => u.id); q.to = t.id; q.gone = 1; this.cmd({ t: 'jump', id: b.id, x, y }); return; } }
+        if (s.tick > q.until + 60 * TPS) { this.cmd({ t: 'unload', ids: [b.id] }); this.squad = null; this.jumpAt = s.tick + 120 * TPS; } return;
+      }
+      if (s.tick < this.jumpAt || this.al || this.trip) return; const b = s.blds.find(b => b.p === P.id && b.type === 'airpad' && !b.dead && b.up >= 1 && !s.get(b.plane)); if (!b || !this.soft(true)) return;
+      const men = this.army().filter(u => u.armor === 'inf' && u.w && !u.dug && !u.bed && !this.post.has(u.id) && u.ord.t === 'idle' && !u.tgt && !this.wave.has(u.id) && hyp(u.x - b.x, u.y - b.y) < 25).slice(0, B.airpad.seats); if (men.length < 6) return;
+      this.squad = { at: b.id, ids: men.map(u => u.id), until: s.tick + 40 * TPS }; this.cmd({ t: 'load', ids: men.map(u => u.id), id: b.id });
+    }
+    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, strip: 6, airpad: 4 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
     spying(u) { // into the building it is likeliest to reach that has something worth taking
       const { s, P } = this; let b = null, bs = 1e9; for (const q of s.blds) if (this.foe(q) && (q.seen >> P.id & 1)) { const l = s.loot(P.id, q); if (!l) continue; let v = hyp(q.x - u.x, q.y - u.y) * 0.5 + { plan: 0, tech: 5, dark: 25, vets: 5, cash: 12, peek: 30, silo: 0 }[l.k] + s.rnd() * 10; for (const e of s.blds) if (e.p === q.p && SPY.see[e.type] && hyp(e.x - q.x, e.y - q.y) < SPY.see[e.type]) v += 12; if (v < bs) { bs = v; b = q; } }
       if (b) this.cmd({ t: 'enter', ids: [u.id], id: b.id });
@@ -286,7 +298,7 @@
       const { s, P } = this; this.posts();
       for (const b of s.blds) if (b.p === P.id && !b.fix && b.hp < b.max * 0.75 && P.credits > 400) this.cmd({ t: 'repair', id: b.id });
       for (const u of s.units) if (u.p === P.id) {
-        if (u.type === 'harvester' && u.ord.t === 'idle') this.cmd({ t: 'harvest', ids: [u.id] });
+        if (ORE[u.type] && u.ord.t === 'idle') this.cmd({ t: 'harvest', ids: [u.id] });
         if (u.type === 'spy' && u.ord.t === 'idle') this.spying(u);
         if (u.type === 'engineer' && u.ord.t === 'idle' && this.d.tier > 1 && s.tick > 150 * TPS && !s.get(this.sap)) this.sap = u.id; // one stays home to dig in
         if (u.id === this.sap) { if (u.ord.t === 'idle' && P.credits > 900) this.dig(u); } else if (u.type === 'engineer' && u.ord.t === 'idle') {

@@ -63,6 +63,8 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Computers gather short of the target before they attack (`AI.gather`) and dig in at home (`AI.dig`). Without the first, slow battles end in stalemate.
 - Never compare owners to find an enemy: ask `sim.foe(a, b)` or `sim.ally(a, b)`. Neutral things (`p` is -1) are neither, and a player is their own ally. Players with the same `team` in the setup are allies: they share sight, can't hurt each other on purpose and win together. A player's base is `starts[P.start]`, not `starts[P.id]`.
 - Everyone for themselves, each computer hunts the next enemy round the map (`AI.prey`). Without that, all of them turn on whoever sits between them.
+- Everything that harvests is in `ORE` (from `ore: 1` in `data.js`): never test for `'harvester'` by name. The armoured one (`miner`) shoots while it works (`Sim.cover`). An attack order only gives it a target, and it doesn't count as an army unit, for the page or the computers.
+- Paratroopers (`jump` command, `canJump`, `jump` and `lift` in `air.js`): whoever is inside an airfield goes up in a `lifter`, jumps, and the plane flies home. One plane to an airfield at a time is the only limit. The plane (`plane: 1`) takes no orders, isn't in any build list and can be shot down with everyone aboard. There is no free timed drop: Nick disliked it. Free Coast's support power is `rush` instead (`u.rush` is the tick it lasts until).
 - Hover units (`u.hov`) have their own passable cells, areas and distance fields. Pass `hov` through to `pass`, `nearest`, `field` and `clear`.
 
 - Whether something can be hit as an aircraft is `sim.up(t)`, not `t.fly`: jets on a runway and landed Herons are ground targets. `u.alt` is height from 0 to 1, `u.low` is on the ground.
@@ -74,7 +76,8 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 ## Tests
 - `node test/num.js`: the simulation uses only maths that is the same everywhere.
 - `node test/rules.js`: hover, support powers, bombers, medics, research, who can build what.
-- `node test/units.js`: spies, runways and jets, carriers and Herons, and a replay of two computers using them.
+- `node test/drop.js`: a paradrop on the real page, with mouse and keyboard.
+- `node test/units.js`: spies, runways and jets, carriers and Herons, paratroopers, the armoured harvester, and a replay of two computers using them.
 - `node test/duel.js`: the same money on each unit type, everything against everything. Look for units that beat all or lose to all.
 - `node test/sides.js [n] [ai] [seed]`: every pairing of sides on every map, from both corners. Each side should win about half. With n = 8 (144 battles) differences of 5 wins or so are noise. Judge by at least two sets of maps (`node test/sides.js 2` and `node test/sides.js 2 hard 11`): one set of 108 can be 10 wins out. If a side trails, look at its money at five minutes before its weapons.
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
