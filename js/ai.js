@@ -8,7 +8,7 @@
   class AI {
     constructor(sim, P) {
       this.s = sim; this.P = P; this.d = DIFF[P.ai];
-      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null;
+      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null;
     }
     get home() { const s = this.s.map.starts[this.P.start], hq = this.s.blds.find(b => b.p === this.P.id && b.type === 'hq'); return hq || { x: s.x, y: s.y }; }
     foe(e) { return this.s.foe(this.P.id, e.p); }
@@ -146,7 +146,7 @@
     fight() {
       const { s, d } = this, army = this.army();
       for (const id of this.wave) if (!s.get(id)) this.wave.delete(id);
-      this.limp(army); const home = army.filter(u => !this.wave.has(u.id) && u.ord.t !== 'service');
+      this.limp(army); const home = army.filter(u => !this.wave.has(u.id) && u.ord.t !== 'service' && u.ord.t !== 'guard' && !this.post.has(u.id));
       if (this.al && s.tick - this.al.at < 100) {
         const ids = home.filter(u => u.ord.t === 'idle' || u.ord.t === 'move').map(u => u.id);
         if (ids.length) this.cmd({ t: 'amove', ids, x: this.al.x, y: this.al.y });
@@ -170,6 +170,14 @@
       }
       const idle = [...this.wave].map(i => s.get(i)).filter(u => u && u.ord.t === 'idle' && !u.tgt);
       if (idle.length) { const t = this.target(); if (t) this.cmd({ t: 'amove', ids: idle.map(u => u.id), x: t.x, y: t.y }); }
+    }
+    // Two soldiers bed in on the way to the base, but only early on: more, or for longer, and battles end in stalemate. And a harvester or two gets a vehicle to look after it.
+    posts() {
+      const { s, P, d } = this; if (d.tier < 2) return; for (const id of this.post.keys()) if (!s.get(id)) this.post.delete(id); const late = s.tick > 600 * TPS; if (late && this.post.size) { this.cmd({ t: 'bed', ids: [...this.post.keys()], on: false }); this.post.clear(); }
+      const free = s.units.filter(u => u.p === P.id && u.w && !u.dead && !u.fly && !this.wave.has(u.id) && !this.post.has(u.id) && u.ord.t === 'idle'), foot = free.filter(u => u.armor === 'inf' && u.type !== 'flame'), cars = free.filter(u => u.armor !== 'inf' && !(U[u.type].room > 1));
+      if (!late && foot.length > 6 && this.post.size < 2) { const r = this.route(this.front, 12), k = [0, 1, -1, 2, -2].find(i => ![...this.post.values()].some(q => q.k === i)) || 0, c = s.nearest(r.x - r.dy * k * 1.7, r.y + r.dx * k * 1.7, s.regionOf(foot[0])); if (c >= 0) { const u = foot[0], q = { k, x: c % N + 0.5, y: (c / N | 0) + 0.5 }; this.post.set(u.id, q); this.cmd({ t: 'move', ids: [u.id], x: q.x, y: q.y }); } }
+      for (const [id, q] of this.post) { const u = s.get(id); if (u.dug || u.ord.t !== 'idle') continue; if (hyp(u.x - q.x, u.y - q.y) < 2 || q.tried) this.cmd({ t: 'bed', ids: [id], on: true }); else { q.tried = 1; this.cmd({ t: 'move', ids: [id], x: q.x, y: q.y }); } }
+      if (cars.length > 3) { const led = new Set(), L = s.units.filter(u => u.p === P.id && u.type === 'harvester' && !u.dead); for (const u of s.units) if (u.p === P.id && u.ord.t === 'guard') led.add(u.ord.id); const h = led.size < 2 && L.find(u => !led.has(u.id) && s.tick - u.hit < 60 * TPS); if (h) this.cmd({ t: 'guard', ids: [cars.reduce((a, b) => U[b.type].cost < U[a.type].cost ? b : a).id], id: h.id }); }
     }
     // Badly hurt vehicles that aren't far from a depot go back to be mended, then join the next attack.
     limp(army) {
@@ -218,8 +226,21 @@
       if (best && s.canSupport(P, best.x, best.y)) this.cmd({ t: 'power', x: best.x, y: best.y });
     }
 
+    // Two soldiers with nothing to do move into a house on the way to the base. Not up the watchtowers: with computers doing that, battles took 6 minutes longer and more of them never ended (test/sides.js).
+    garrison() {
+      const { s, P } = this, spare = s.units.filter(u => u.p === P.id && u.armor === 'inf' && u.w && !u.dead && u.ord.t === 'idle' && !this.wave.has(u.id)); if (spare.length < 7 || s.tick - (this.al ? this.al.at : -999) < 200) return;
+      const h = this.home, f = this.front, l = hyp(f.x - h.x, f.y - h.y) || 1, going = e => e.men.length + s.units.reduce((n, u) => n + (u.ord.t === 'load' && u.ord.id === e.id ? 1 : 0), 0); let best = null, bs = 1e9, held = 0;
+      for (const b of s.blds) {
+        const own = s.known(P.id, b), n = going(b); if (b.type === 'house' && n && own !== -1 && own === P.id) held++;
+        if (b.type !== 'house' || this.d.tier < 2 || n >= 2 || (own >= 0 && own !== P.id) || !(b.seen >> P.id & 1)) continue;
+        const out = ((b.x - h.x) * (f.x - h.x) + (b.y - h.y) * (f.y - h.y)) / l, d = hyp(b.x - h.x, b.y - h.y); if (out < 8 || d > 50) continue; const v = d - n * 30; if (v < bs) { bs = v; best = b; }
+      }
+      if (!best || (!best.men.length && held > 0)) return; const v = u => hyp(u.x - best.x, u.y - best.y), u = spare.reduce((a, q) => v(q) < v(a) ? q : a);
+      this.cmd({ t: 'load', ids: [u.id], id: best.id });
+    }
+
     chores() {
-      const { s, P } = this;
+      const { s, P } = this; this.posts();
       for (const b of s.blds) if (b.p === P.id && !b.fix && b.hp < b.max * 0.75 && P.credits > 400) this.cmd({ t: 'repair', id: b.id });
       for (const u of s.units) if (u.p === P.id) {
         if (u.type === 'harvester' && u.ord.t === 'idle') this.cmd({ t: 'harvest', ids: [u.id] });
@@ -230,6 +251,7 @@
         }
         if (u.type === 'mcv' && u.ord.t === 'idle') { if (!s.deploy(u)) this.cmd({ t: 'move', ids: [u.id], x: u.x + (s.rnd() - 0.5) * 12, y: u.y + (s.rnd() - 0.5) * 12 }); }
       }
+      this.garrison();
       if (P.sup >= SUPER_TIME * TPS) {
         let best = null, bs = 0;
         for (const b of s.blds) if (this.foe(b)) { let v = 0; for (const c of s.blds) if (c.p === b.p && hyp(c.x - b.x, c.y - b.y) < 5) v += B[c.type].cost + 100; if (v > bs) { bs = v; best = b; } }

@@ -286,7 +286,6 @@
       this.inst(M.boulder(th.rock, 2), rock, hard);
       const tuft = [], bits = []; for (let k = 0; k < N * N; k++) { const x = r() * N, y = r() * N, c = (y | 0) * N + (x | 0); if (m.type[c] !== T.GROUND || m.ore[c]) continue; const road = m.roadD(x, y) < 1.7; if (k % 3 === 0) bits.push([x, this.raw(x, y) - 0.01, y, 0.05 + r() * 0.09, r() * 6.3]); else if (!road && !m.starts.some(s => Math.hypot(x - s.x, y - s.y) < 5)) tuft.push([x, this.raw(x, y) - 0.02, y, 0.6 + r() * 0.7, r() * 6.3]); }
       const tm = this.inst(M.tuft(th_), tuft, mat), bm = this.inst(M.pebble(th.rock), bits, hard); for (const q of [tm, bm]) if (q) { q.castShadow = false; this.props.find(e => e.m === q).extra = true; }
-      for (let k = 0; k < 3; k++) this.inst(M.house(k, th_ === 'snow'), m.decor.filter(d => d.k === k).map(d => [d.x, this.raw(d.x, d.y), d.y, 1.05, d.rot * Math.PI / 2 + 0.05]), hard);
       for (const b of m.bridges) this.inst(M.bridge(b.len, b.w), [[b.x, 0, b.y, 1, -G.map.angle(b)]], deck, true).renderOrder = 1;
     }
     oreMesh() {

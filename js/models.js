@@ -351,6 +351,10 @@
     else { p.box(0, -0.1, 0, 1.0, 1.35, 1.0, wall).cyl(0, 1.24, 0, 0.78, 0.02, 0.55, roof, { s: 4, ry: 0.785 }).box(0.55, -0.1, 0.4, 0.6, 0.55, 0.7, wall).box(0.58, 0.44, 0.4, 0.7, 0.07, 0.8, roof); for (const y of [0.3, 0.8]) for (const x of [-0.25, 0.2]) p.box(x, y, 0.51, 0.18, 0.24, 0.03, C.glass, { b: 0, g: 0.2 }); }
     return p.done();
   }
+  // Soldiers can go into houses, so they are drawn like any other building. G.models.snow puts snow on the roofs.
+  for (let k = 0; k < 3; k++) make['house' + k] = () => def([{ g: house(k, G.models.snow) }], [1.25, 1.55, 1.85][k]);
+  make.house = make.house0; // stands for any of them where only a rough size is needed
+  const flag = () => P().cyl(0, -0.3, 0, 0.022, 0.016, 0.95, C.dark, { s: 6 }).box(0.17, 0.4, 0, 0.32, 0.2, 0.015, C.team, { t: 1, b: 0 }).done();
   function bridge(len, w) {
     const p = P().box(0, -0.12, 0, len, 0.16, w, C.conc2).box(0, 0.03, 0, len, 0.03, w * 0.82, 0x6d675c, { b: 0 }); for (const s of [-1, 1]) { p.box(0, 0.04, s * (w / 2 - 0.1), len, 0.16, 0.14, C.conc); for (let i = 0; i <= 6; i++) p.box(-len / 2 + 0.1 + i * (len - 0.2) / 6, 0.04, s * (w / 2 - 0.1), 0.18, 0.32, 0.2, C.conc); for (const x of [-len / 4, 0, len / 4]) p.box(x, -1.3, s * w * 0.3, 0.4, 1.2, 0.5, C.conc2); }
     return p.done();
@@ -362,6 +366,9 @@
   }
   function trap() { const p = P(), L = 0.27; for (const [x, z, a] of [[-0.24, -0.2, 0.3], [0.23, 0.22, 1.2], [0.24, -0.26, 2]]) for (const [u, v] of [[1, 0], [-0.5, 0.87], [-0.5, -0.87]]) { const c = Math.cos(a), s = Math.sin(a), X = (u * c - v * s) * L, Z = (u * s + v * c) * L; p.bar([x - X * 0.8, 0.52, z - Z * 0.8], [x + X, 0, z + Z], 0.042, 0.042, C.rust, { s: 4 }); } return p.done(); }
   function mine() { return P().cyl(0, 0, 0, 0.17, 0.15, 0.06, C.drab2, { s: 10 }).cyl(0, 0.06, 0, 0.07, 0.06, 0.035, C.brass, { s: 8 }).done(); }
+
+  // Sandbags round a soldier who has bedded in: a horseshoe, open at the back
+  function bags() { const p = P(); for (const [n, r, y, k] of [[7, 0.36, 0, 0], [6, 0.35, 0.09, 0.5]]) for (let i = 0; i < n; i++) { const a = (i + k - 3) * 0.62; p.box(Math.cos(a) * r, y, Math.sin(a) * r, 0.12, 0.1, 0.23, C.sand, { ry: -a, b: 0.03 }); } return p.done(); }
 
   // What is left of a building: broken slabs, bent beams and wall stumps on its footprint.
   function rubble(w, h) {
@@ -389,5 +396,5 @@
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, bridge, shell, missile, nuke, rubble, scaffold, wire, trap, mine, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, house, flag, snow: false, bridge, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});
