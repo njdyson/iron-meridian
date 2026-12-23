@@ -40,7 +40,7 @@
     q.lineWidth = 0.14; q.strokeStyle = '#ffffff40'; q.strokeRect(0, 0, N, N);
     for (const o of s.obs.values()) if (all || o.seen >> me & 1) { const x = o.i % N, y = o.i / N | 0; q.fillStyle = s.foe(me, o.p) ? '#ff7a5e' : '#f4ead2'; if (o.k === 'mine') q.fillRect(x + 0.3, y + 0.3, 0.4, 0.4); else if (o.k === 'trap') q.fillRect(x + 0.15, y + 0.15, 0.7, 0.7); else q.fillRect(x + 0.05, y + 0.4, 0.9, 0.25); }
     const mine = p => p === me, edge = p => p >= 0 && mine(p) ? '#fff' : '#0a0f0e';
-    for (const b of s.blds) if (!b.dead && v.seen(b)) { q.fillStyle = b.p < 0 ? '#d8d2bd' : hex(s.players[b.p]); q.fillRect(b.cx, b.cy, b.w, b.h); q.lineWidth = 1.5 * u / z; q.strokeStyle = v.sel.has(b.id) ? '#ffd95a' : edge(b.p); q.strokeRect(b.cx, b.cy, b.w, b.h); }
+    for (const b of s.blds) if (!b.dead && v.seen(b)) { q.fillStyle = v.holder(b) < 0 ? '#d8d2bd' : hex(s.players[v.holder(b)]); q.fillRect(b.cx, b.cy, b.w, b.h); q.lineWidth = 1.5 * u / z; q.strokeStyle = v.sel.has(b.id) ? '#ffd95a' : edge(b.p); q.strokeRect(b.cx, b.cy, b.w, b.h); }
     plain();
     for (const e of s.units) if (!e.dead && v.seen(e)) {
       const [x, y] = to(e.x, e.y), f = e.armor === 'inf' ? 3 : 4.6; q.beginPath(); if (e.fly) { q.moveTo(x, y - f * 1.3 * u); q.lineTo(x + f * 1.2 * u, y + f * u); q.lineTo(x - f * 1.2 * u, y + f * u); q.closePath(); } else if (e.armor === 'inf') q.arc(x, y, f * u, 0, 7); else q.rect(x - f * u * 0.85, y - f * u * 0.85, f * u * 1.7, f * u * 1.7);
