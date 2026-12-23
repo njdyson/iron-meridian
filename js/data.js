@@ -224,5 +224,5 @@
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, DESIGN, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 22 };
+  G.data = { ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, DESIGN, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 24 };
 })(globalThis.G = globalThis.G || {});

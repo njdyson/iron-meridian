@@ -45,7 +45,7 @@
       this.oreMax = Uint16Array.from(this.ore);
       this.ver = 1; this.fields = new Map(); this.regVer = 0; this.region = new Int32Array(NN); this.regionH = new Int32Array(NN);
       this.head = new Int32Array(NN); this.next = [];
-      this.over = null; this.held = 0; // how many soldiers are inside something
+      this.over = null; this.truce = 0; this.held = 0; // how many soldiers are inside something
       this.players = o.players.map((p, i) => {
         const d = p.ai ? DIFF[p.ai] : null; let mates = 1 << i; if (p.team) o.players.forEach((q, j) => { if (q.team === p.team) mates |= 1 << j; });
         return {
@@ -73,7 +73,7 @@
         const x = d.x - 1, y = d.y - 1; if ([0, 1, N, N + 1].every(i => this.map.type[y * N + x + i] === T.HOUSE && !this.occ[y * N + x + i])) Object.assign(this.addBuilding('house', -1, x, y, true), { k: d.k, rot: d.rot });
       }
       this.spans = this.map.bridges.map(d => this.addSpan(d));
-      this.power(); this.sight();
+      this.swear(o.truce); this.power(); this.sight();
     }
 
     rnd() {
@@ -95,7 +95,7 @@
     issue(p, c) { this.pending.push([p, c]); }
 
     step() {
-      this.tick++;
+      this.tick++; if (this.truce) this.parley();
       const cmds = this.pending; this.pending = [];
       for (const [p, c] of cmds) { this.log.push([this.tick, p, c]); this.exec(p, c); }
       for (const u of this.units) { u.px = u.x; u.py = u.y; u.pa = u.a; u.pt = u.ta; }
@@ -104,7 +104,7 @@
       for (const p of this.players) if (p.alive) { this.produce(p); if (p.brain && this.tick > 10) p.brain.think(); }
       this.hash();
       for (const u of this.units) if (!u.dead) this.unit(u);
-      this.separate();
+      this.separate(); if (this.truce) this.hem();
       this.ground();
       for (const b of this.blds) if (!b.dead) this.building(b);
       if (this.held) this.riders();
@@ -126,7 +126,7 @@
           break;
         }
         case 'attack': {
-          const t = this.target(c.id); if (!t || t.dead || t.ruin || this.ally(p, this.who(t)) || this.hid(p, t)) break;
+          const t = this.target(c.id); if (!t || t.dead || t.ruin || this.ally(p, this.who(t)) || this.hid(p, t)) break; if (this.barred(p, t)) { this.emit('deny', { p, why: 'truce' }); break; }
           for (const u of mine(c.ids)) if (u.unit) {
             if (u.w && this.canHit(W[u.w], t)) this.order(u, { t: 'attack', id: t.id });
             else if (!t.deck && (u.w || !ORE[u.type])) this.order(u, { t: 'move', x: t.x, y: t.y });
@@ -136,10 +136,10 @@
         case 'stop': for (const u of mine(c.ids)) if (u.unit) this.order(u, { t: 'idle' }); break;
         case 'harvest': for (const u of mine(c.ids)) if (ORE[u.type]) { this.order(u, { t: 'harvest' }); u.hs = 'seek'; u.near = c.cell; u.cell = -1; } break;
         case 'dock': for (const u of mine(c.ids)) if (ORE[u.type]) { this.order(u, { t: 'harvest' }); u.hs = 'back'; u.ref = c.id; } break;
-        case 'enter': if (this.get(c.id) && this.get(c.id).deck) { this.exec(p, { t: 'mend', ids: c.ids, id: c.id }); break; } if (this.get(c.id) && this.get(c.id).type === 'house') { this.exec(p, { t: 'load', ids: c.ids, id: c.id }); break; } for (const u of mine(c.ids)) if (u.type === 'engineer' || (u.type === 'spy' && this.canSpy(p, this.get(c.id)))) this.order(u, { t: 'enter', id: c.id }); break;
+        case 'enter': if (this.get(c.id) && this.barred(p, this.get(c.id))) { this.emit('deny', { p, why: 'truce' }); break; } if (this.get(c.id) && this.get(c.id).deck) { this.exec(p, { t: 'mend', ids: c.ids, id: c.id }); break; } if (this.get(c.id) && this.get(c.id).type === 'house') { this.exec(p, { t: 'load', ids: c.ids, id: c.id }); break; } for (const u of mine(c.ids)) if (u.type === 'engineer' || (u.type === 'spy' && this.canSpy(p, this.get(c.id)))) this.order(u, { t: 'enter', id: c.id }); break;
         case 'mend': { const b = this.get(c.id); if (this.canMend(b)) for (const u of mine(c.ids)) if (u.type === 'engineer') this.order(u, { t: 'mend', id: b.id }); break; }
         case 'load': { // into a building or vehicle with seats. If not all fit, those who make most of it go first
-          const e = this.get(c.id), us = mine(c.ids).filter(u => this.mayLoad(u, e)); if (!us.length) break;
+          const e = this.get(c.id), us = mine(c.ids).filter(u => this.mayLoad(u, e)); if (!us.length) break; if (this.barred(p, e)) { this.emit('deny', { p, why: 'truce' }); break; }
           const far = u => hyp(u.x - e.x, u.y - e.y) - (this.defOf(e).ports && u.w ? 1000 + W[u.w].range * 100 : 0); us.sort((a, b) => far(a) - far(b) || a.id - b.id);
           for (const u of us.slice(0, this.known(p, e) === p || !e.men.length ? this.free(e) : this.defOf(e).seats)) this.order(u, { t: 'load', id: e.id }); break;
         }
@@ -279,14 +279,14 @@
     // closest passable cell to a point (in one region, if given)
     nearest(x, y, reg, hov) {
       this.regions(); const R = hov ? this.regionH : this.region;
-      const cx = x | 0, cy = y | 0;
+      const cx = x | 0, cy = y | 0, z = this.truce && !reg && cx >= 0 && cy >= 0 && cx < N && cy < N ? this.zone[cy * N + cx] : -1; // during a truce, never on the far side of the border
       let best = -1, bd = INF;
       for (let r = 0; r < N; r++) {
         if (best >= 0 && r > bd + 1) break;
         for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-          const i = ny * N + nx; if (!this.pass(i, hov) || (reg && R[i] !== reg)) continue;
+          const i = ny * N + nx; if (!this.pass(i, hov) || (reg && R[i] !== reg) || (z >= 0 && this.zone[i] !== z)) continue;
           const d = hyp(nx + 0.5 - x, ny + 0.5 - y); if (d < bd) { bd = d; best = i; }
         }
       }
@@ -472,6 +472,7 @@
         const land = t[i] === T.GROUND || t[i] === T.HOUSE, gone = this.down[i] === 1; this.block[i] = land || (t[i] === T.BRIDGE && !gone) ? 0 : 1;
         this.blockH[i] = land || ((t[i] === T.WATER || gone) && !this.byBridge(i % N + 0.5, (i / N | 0) + 0.5)) ? 0 : 1; // hover units also cross water, but keep clear of bridges, which are walled off by their railings
       }
+      if (this.truce) this.fence();
     }
     redeck() { this.decks = this.spans.filter(b => !b.dead).map(b => b.deck); this.down.fill(0); for (const b of this.spans) if (b.dead) for (const i of b.cells) this.down[i] = 1; this.shores(); this.ver++; }
     onSpan(b, u) { return !u.fly && !u.hov && b.cells.includes((u.y | 0) * N + (u.x | 0)); }
@@ -581,13 +582,13 @@
       }
       if (this.tick % 5 === 0) for (const o of this.obs.values()) if (o.k !== 'mine') for (const P of this.players) if (!(o.seen >> P.id & 1) && P.vis[o.i]) o.seen |= P.mates;
     }
-    spotMines(u) { const m = this.players[u.p].mates; for (const o of this.obs.values()) if (o.k === 'mine' && (o.seen & m) !== m && hyp(o.i % N + 0.5 - u.x, (o.i / N | 0) + 0.5 - u.y) < SPOT) o.seen |= m; }
+    spotMines(u) { if (this.truce) return; const m = this.players[u.p].mates; for (const o of this.obs.values()) if (o.k === 'mine' && (o.seen & m) !== m && hyp(o.i % N + 0.5 - u.x, (o.i / N | 0) + 0.5 - u.y) < SPOT) o.seen |= m; }
     blow(o) {
       const d = LAY.mine, x = o.i % N + 0.5, y = (o.i / N | 0) + 0.5; this.unlay(o, 'blow');
       for (const e of this.units) if (!e.dead && !e.fly && this.foe(o.p, e.p)) { const g = this.gap({ x, y }, e); if (g < d.splash) this.hurt(e, (e.armor === 'inf' ? d.foot : d.dmg) * (1 - 0.6 * g / d.splash), 'none', this.players[o.p]); }
     }
     // Shells tear up wire and set off mines, whoever laid them
-    churn(x, y, r) { if (this.obs.size) for (const o of [...this.obs.values()]) if (hyp(o.i % N + 0.5 - x, (o.i / N | 0) + 0.5 - y) < r) { if (o.k === 'trap') { if ((o.hp -= 34) > 0) continue; } this.unlay(o, 'shell'); } }
+    churn(x, y, r) { if (this.obs.size && !this.truce) for (const o of [...this.obs.values()]) if (hyp(o.i % N + 0.5 - x, (o.i / N | 0) + 0.5 - y) < r) { if (o.k === 'trap') { if ((o.hp -= 34) > 0) continue; } this.unlay(o, 'shell'); } }
 
     // ---------- room for vehicles ----------
     // Following: stay near another unit of ours or an ally's, and fight whatever threatens it. Nobody can follow someone who is following them
@@ -607,7 +608,7 @@
       if (o.i >= 0 || (this.tick + u.id) % 6) return; // a crowd takes turns to choose
       const expl = this.players[u.p].expl, reg = u.fly ? 0 : this.regionOf(u), R = u.hov ? this.regionH : this.region, busy = this.units.filter(e => e !== u && !e.dead && e.p === u.p && e.ord.t === 'explore' && e.ord.i >= 0).map(e => e.ord.i); let b = -1, bd = INF;
       for (let y = 1; y < N; y += 3) for (let x = 1; x < N; x += 3) {
-        const i = y * N + x; if (expl[i] || (!u.fly && (R[i] !== reg || !this.pass(i, u.hov))) || o.skip.includes(i)) continue;
+        const i = y * N + x; if (expl[i] || (!u.fly && (R[i] !== reg || !this.pass(i, u.hov))) || o.skip.includes(i) || !this.within(u.p, x, y)) continue;
         let d = hyp(x - u.x, y - u.y); if (d >= bd) continue; for (const j of busy) { const g = hyp(j % N - x, (j / N | 0) - y); if (g < 24) d += 24 - g; } if (d < bd) { bd = d; b = i; }
       }
       if (b < 0) { this.order(u, { t: 'idle' }); this.emit('explored', { p: u.p, id: u.id, x: u.x, y: u.y }); return; }
@@ -785,7 +786,7 @@
     gun(u) { const w = W[u.w], e = u.in && this.get(u.in); return w && e ? this.boost(e, w) : w; } // a soldier's weapon, with the reach it has from where they are
     riders() {
       for (const L of [this.units, this.blds]) for (const e of L) {
-        if (e.dead || !e.men.length) continue; const D = this.defOf(e); if (e.type === 'house' && (this.tick + e.id) % 10 === 0) for (const q of this.units) if (!q.dead && !q.fly && this.foe(e.men[0].p, q.p) && this.gap(q, e) < 2.5) e.spot |= this.players[q.p].mates;
+        if (e.dead || !e.men.length) continue; const D = this.defOf(e); if (e.type === 'house' && !this.truce && (this.tick + e.id) % 10 === 0) for (const q of this.units) if (!q.dead && !q.fly && this.foe(e.men[0].p, q.p) && this.gap(q, e) < 2.5) e.spot |= this.players[q.p].mates;
         for (const u of e.men) {
           if (e.unit) { u.x = e.x; u.y = e.y; u.px = e.px; u.py = e.py; } u.pa = u.a; u.pt = u.ta; if (u.dead) continue; if (u.cd > 0) u.cd--; if (u.crew) { this.helm(u); continue; } if (!D.ports || !u.w || (e.unit && e.stun > this.tick)) continue;
           const w = this.gun(u); let t = u.tgt ? this.valid(u, w, u.tgt) : null; if (t && (this.gap(u, t) > this.reach(w, t) || this.gap(u, t) < (w.min || 0))) t = null;
@@ -932,6 +933,7 @@
     }
     reach(w, t) { return this.up(t) && w.airRange ? w.airRange : w.range; }
     scan(e, w, extra, blds) {
+      if (this.truce) return null;
       let best = null, bs = INF; const p = e.p, mates = this.players[p].mates;
       const R = Math.max(w.range, w.airRange || 0) + extra;
       const x0 = Math.max(0, (e.x - R) | 0), x1 = Math.min(N - 1, (e.x + R) | 0), y0 = Math.max(0, (e.y - R) | 0), y1 = Math.min(N - 1, (e.y + R) | 0);
@@ -953,7 +955,7 @@
       return best;
     }
     valid(e, w, id) {
-      const t = this.get(id); if (!t || t.dead || t.ruin || t.in || this.ally(e.p, t.p) || !this.canHit(w, t)) return null; if (t.type === 'house') { const o = this.known(e.p, t); return o >= 0 && this.foe(e.p, o) ? t : null; }
+      if (this.truce) return null; const t = this.get(id); if (!t || t.dead || t.ruin || t.in || this.ally(e.p, t.p) || !this.canHit(w, t)) return null; if (t.type === 'house') { const o = this.known(e.p, t); return o >= 0 && this.foe(e.p, o) ? t : null; }
       return (t.unit ? this.sees(e.p, t) && !this.hid(e.p, t) : t.seen >> e.p & 1) ? t : null;
     }
     fire(e, w, t) {
@@ -975,8 +977,8 @@
     // ---------- missiles ----------
     // A silo keeps its own: b.arms stand ready, b.want are on order and b.mis is the one being built
     arsenal(p) { let n = 0; for (const b of this.blds) if (b.p === p && b.type === 'silo' && !b.dead) n += b.arms + b.want; return n; }
-    // Why player p can't order a missile in silo b, or '': none (no silo of theirs), full (one for each war factory)
-    noMissile(p, b) { return !b || b.dead || b.type !== 'silo' || b.p !== p || b.up < 1 ? 'none' : this.arsenal(p) >= this.count(p, 'factory') ? 'full' : ''; }
+    // Why player p can't order a missile in silo b, or '': none (no silo of theirs), full (one for each war factory), truce (not until it is over)
+    noMissile(p, b) { return !b || b.dead || b.type !== 'silo' || b.p !== p || b.up < 1 ? 'none' : this.truce ? 'truce' : this.arsenal(p) >= this.count(p, 'factory') ? 'full' : ''; }
     // Take the last one off the order. The money comes back
     scrap(b) { if (!b.want || --b.want || !b.mis) return; this.players[b.p].credits += b.mis.paid; b.mis = null; }
 
@@ -1023,7 +1025,7 @@
     hurt(t, dmg, head, by) {
       if (t.dead || t.ruin) return; if (t.type === 'spy') this.expose(t);
       if (head === 'snipe' && !t.unit && t.men.length && B[t.type].ports) { this.hurt(t.men[Math.floor(this.rnd() * t.men.length)], dmg * 0.5, head, by); return; } // a marksman picks off the people inside, not the walls
-      const m = head === 'none' ? 1 : WARHEAD[head][t.armor], bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
+      const m = head === 'none' ? 1 : WARHEAD[head][t.armor], bp = by ? (by.p !== undefined ? by.p : by.id) : -1; if (this.truce && bp >= 0 && (this.foe(bp, this.who(t)) || !this.within(bp, t.x, t.y))) return;
       t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? t.kit.arm * (t.armor === 'light' || t.armor === 'heavy' ? this.players[t.p].hull : 1) : bp >= 0 ? (by.kit || this.players[bp].kit).raze : 1) * (t.crew ? CREW[t.type].take : 1) * (t.bed >= 1 ? BED.take : 1);
       const tp = this.who(t); if (tp >= 0 && !this.ally(tp, bp)) {
         if (this.tick - t.hit > 40) this.emit('attacked', { p: tp, x: t.x, y: t.y, id: t.id, unit: t.unit, type: t.type });
@@ -1060,6 +1062,7 @@
       this.reserve(); this.ver++; this.power(); if (b.men.length) this.spill(b, by);
     }
     launch(P, x, y) {
+      if (this.truce) return;
       const b = this.blds.find(q => q.p === P.id && q.arms && !q.dead); if (!b || !(x >= 0 && y >= 0 && x < N && y < N)) return; b.arms--;
       this.shots.push({ k: 'nuke', p: P.id, x: b.x, y: b.y, px: b.x, py: b.y, sx: b.x, sy: b.y, tx: x, ty: y, born: this.tick, at: this.tick + 7 * TPS });
       this.emit('launch', { p: P.id, x: b.x, y: b.y, tx: x, ty: y });
@@ -1282,6 +1285,7 @@
         for (const u of this.units) if (eyes >> u.p & 1) stamp(u, U[u.type].sight + (u.crew ? CREW[u.type].sight : 0));
         for (const u of this.inside()) if (eyes >> u.p & 1) stamp(u, U[u.type].sight + (u.crew ? CREW[u.type].sight : 0));
         for (const b of this.blds) if (b.p >= 0 && eyes >> b.p & 1) stamp(b, B[b.type].sight + (b.w > 1 ? 1 : 0));
+        if (this.truce) this.blind(P);
         for (const b of this.blds) if (!(b.seen >> P.id & 1)) { const V = b.type === 'house' ? P.expl : P.vis; for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (V[(b.cy + y) * N + b.cx + x]) b.seen |= P.mates; }
       }
     }

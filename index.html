@@ -16,6 +16,7 @@
 
 <div id="msgs" aria-live="polite"></div>
 <div id="tip" hidden></div>
+<div id="truce" title="Nobody can cross the white line until this runs out" hidden>Truce <b></b></div>
 <div id="dock"><button id="turn" hidden>Turn <kbd>R</kbd></button><div id="sets" hidden></div><section id="info" hidden></section></div>
 
 <aside id="side">
@@ -45,6 +46,7 @@
   <section id="setup" aria-label="Battle settings">
     <h2>Kind of battle</h2><div id="kinds" class="seg four"></div>
     <h2>Players</h2><div id="seats" class="seats"></div>
+    <h2 id="truce-h">Truce to start with</h2><div id="truces" class="seg four" role="group" aria-labelledby="truce-h"></div><p id="truce-say" hidden></p>
     <div class="foot"><button id="btn-go" class="go">Start battle</button><button id="btn-net" class="go alt" hidden>Play friends online</button><button id="btn-back" class="go alt" hidden>Rejoin your online battle</button></div>
   </section>
 </main>
@@ -54,6 +56,7 @@
     <li><b>Economy.</b> Harvesters bring ore to your refinery by themselves. More harvesters, more tanks. With an ore mill you can build armed ones, with thicker plates and a machine gun. Send an engineer into an oil derrick for extra income. A derrick that has been destroyed can be repaired the same way.</li>
     <li><b>Building.</b> Pick an item in the sidebar, wait for it to say Ready, click it again and place it near your base. Right-click cancels.</li>
     <li><b>Look after your vehicles.</b> Tanks take much longer to build than soldiers, and you can have 25 vehicles at once. A repair bay mends any that stand beside it: right-click it to send damaged ones there. It can be built far outside your base, close to the fighting.</li>
+    <li><b>Truce.</b> Before a battle you can choose a truce of 10, 20 or 30 minutes to build in peace. Until it runs out, each side has its own share of the map. Nobody can cross the white line, see over it or shoot over it, and missiles can't be made. Then the ground of the whole map is shown and anyone can go anywhere.</li>
     <li><b>Placing buildings.</b> Press R to turn a barracks, war factory, refinery or airfield before you place it. The arrows show where units come out. To choose where new units gather, select the building and right-click the ground. If you have two of the same, <b>Make primary</b> chooses which one new units come out of. Defences can stand beside any building of yours, even a captured oil derrick, but not beside another defence.</li>
     <li><b>Following.</b> Right-click a harvester with a tank selected and the tank follows and defends it. To follow any other unit, press L and click it.</li>
     <li><b>Giving orders.</b> Select some units and press a number from 1 to 9 to save them as unit 1, unit 2 and so on. From then on the same key selects them. Explore (O) sends a unit to uncover the map by itself. Patrol (K) sends units round a path you click out, for as long as you like.</li>
@@ -159,6 +162,7 @@
     <div id="l-set">
       <h3>Kind of battle</h3><div id="l-kinds" class="seg four"></div>
       <h3>Players</h3><div id="l-seats" class="seats"></div>
+      <h3 id="l-truce-h">Truce to start with</h3><div id="l-truces" class="seg four" role="group" aria-labelledby="l-truce-h"></div>
       <h3>You</h3>
       <label id="l-named"><span>Name</span><input id="l-name" maxlength="16" autocomplete="off" spellcheck="false"></label>
       <div id="l-team"><span>Team</span><div id="l-teams" class="seg"></div></div>
@@ -179,6 +183,7 @@
 <script src="js/air.js"></script>
 <script src="js/spy.js"></script>
 <script src="js/study.js"></script>
+<script src="js/truce.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/models.js"></script>
 <script src="js/models2.js"></script>

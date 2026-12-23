@@ -242,7 +242,12 @@
         for (let i = 0; i < k; i++) { const j = i & 1 ? n - 1 - (i >> 1) : i >> 1, [x, z] = at((j + 0.5) / n * d.len - d.len / 2, 0); this.push(g, this.base(x, 0, z, a), NEUTRAL, 0, 0); }
       }
     }
+    border() { // where nobody may cross during a truce. The border itself is in the dark, so there is a line just inside it on each side, and players see their own
+      const g = this.fx.gnd, w = this.world, step = Math.max(0.3, this.dist * 0.012), size = Math.max(0.28, this.dist * 0.014);
+      for (const [a, b, c, d] of this.sim.lines) for (const side of [-1.7, 1.7]) { const l = hyp(c - a, d - b), n = Math.floor(l / step), ox = (b - d) / l * side, oy = (c - a) / l * side; for (let i = 0; i <= n; i++) { if (i % 6 > 3) continue; const x = a + (c - a) * i / n + ox, z = b + (d - b) * i / n + oy; if (Math.abs(x - this.x) + Math.abs(z - this.z) < this.focus.r * 2.6) g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, size, 0, 0, 1, 0.97, 0.88, 0.95, 0.5); } }
+    }
     marks(al) { // selection rings, rally points
+      if (this.sim.truce) this.border();
       this.ranges(al);
       const g = this.fx.gnd, s = this.sim, w = this.world;
       { // patrols: the path being clicked out, and those of whoever is selected

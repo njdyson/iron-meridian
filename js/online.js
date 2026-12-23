@@ -27,7 +27,7 @@
   }
   function link(seat) {
     keep('seat', seat); last.set(seat); net = new G.net.Net(seat, m => { if (net && net.key === seat.key) hear(m); });
-    if (seat.side === 0) { draft = kept('draft') || Object.assign(P.mapOf(P.maps().includes(opt.map) ? opt.map : 'bridges'), { kind: opt.kind, bots: opt.bots }); net.say({ t: 'draft', draft }); } net.say({ t: 'me', me: me() });
+    if (seat.side === 0) { draft = kept('draft') || Object.assign(P.mapOf(P.maps().includes(opt.map) ? opt.map : 'bridges'), { kind: opt.kind, bots: opt.bots, truce: opt.truce }); net.say({ t: 'draft', draft }); } net.say({ t: 'me', me: me() });
   }
 
   function hear(m) {
@@ -52,7 +52,7 @@
         if (p.team === 1 || p.team === 2) o.team = p.team; if (Number.isInteger(p.start)) o.start = p.start; return o;
       });
       if (!seats.has(net.side) || players.every(p => p.team && p.team === players[0].team)) return null; if (G.map.gen(s.map, s.seed, players.length).starts.length < players.length) return null;
-      return { map: s.map, seed: s.seed, kind: R.kindOf(s.kind), players };
+      return { map: s.map, seed: s.seed, kind: R.kindOf(s.kind), players, truce: G.truce.minutes(s.truce) };
     } catch (e) { console.error(e); return null; }
   }
 
@@ -67,11 +67,12 @@
     const rows = K.teams ? L.slice().sort((a, b) => a.team - b.team) : L, state = s => !s.on ? 'not connected' : s.here ? 'ready' : 'looking at the results';
     P.seats($('l-seats'), 'l-', rows.map(p => p.s ? { color: p.color, tag: p.team, name: p.name + (p === mine ? ' (you)' : ''), note: state(p.s)[0].toUpperCase() + state(p.s).slice(1) } : kind === 'duel' ? { color: p.color, name: 'Empty seat', note: 'Waiting for a friend' } : { color: p.color, tag: p.team, name: host ? COLORS[p.color].name : p.name, note: DIFF[p.ai].name, bot: { n: p.bot, ai: p.ai } }), host && ((i, o) => { Object.assign(opt.bots[i], o); P.keep(); change({ bots: opt.bots }); }));
     seg('l-kinds', Object.keys(KINDS).filter(k => host || k === kind).map(k => [k, KINDS[k].name, KINDS[k].tip]), kind, !host, k => { if (KINDS[k].n < people.length) { say(`${people.length} of you are here, too many for that.`); return; } P.kind(k); change(Object.assign({}, P.mapOf(P.maps().includes(d.id) ? d.id : P.maps()[0]), { kind: k })); });
+    const truce = G.truce.minutes(d.truce); seg('l-truces', G.truce.CHOICES.filter(q => host || q[0] === truce), truce, !host, m => { opt.truce = m; P.keep(); change({ truce: m }); });
     const tell = () => { P.keep(); net.say({ t: 'me', me: me() }); draw(); };
     if (K.teams) seg('l-teams', [[1, 'Team 1'], [2, 'Team 2']], mine && mine.team, false, k => { opt.team = k; tell(); });
     if (!$('l-cols').firstChild) $('l-cols').append(P.swatches('l-col-', i => { opt.color = i; paint(); })); paint = tell; P.press($('l-cols'), mine ? mine.color : -1);
     if (d.map) {
-      try { $('l-map').textContent = String(G.map.nameOf(d.map)).slice(0, 40); P.preview(d.map, d.seed, L); } catch (e) { console.error(e); $('l-map').textContent = 'Unknown map'; }
+      try { $('l-map').textContent = String(G.map.nameOf(d.map)).slice(0, 40); P.preview(d.map, d.seed, L, truce); } catch (e) { console.error(e); $('l-map').textContent = 'Unknown map'; }
       const take = id => { opt.map = id; P.keep(); change(P.mapOf(id)); }; $('l-new').disabled = typeof d.map === 'object'; $('l-new').onclick = () => { P.fresh(d.id); take(d.id); };
       if (host) P.cards($('l-maps'), 'lm-', P.maps(), d.id, m => ({ cols: R.byBase(L, m.starts.length, p => hex(p.color)) }), take); // the host picks, the friends see the one picked
     }
@@ -82,7 +83,7 @@
   }
   const who0 = () => room.seats[0] ? name(room.seats[0].me, 0) : 'the host';
   function start() {
-    const { d, kind, L } = plan(); net.say({ t: 'start', setup: { map: d.map, seed: d.seed, kind, players: L.map(p => ({ name: p.name, color: p.color, ai: p.ai, team: p.team, start: p.start, seat: p.ai ? undefined : p.seat })) } });
+    const { d, kind, L } = plan(); net.say({ t: 'start', setup: { map: d.map, seed: d.seed, kind, truce: G.truce.minutes(d.truce), players: L.map(p => ({ name: p.name, color: p.color, ai: p.ai, team: p.team, start: p.start, seat: p.ai ? undefined : p.seat })) } });
     if (P.maps().includes(d.id)) { P.fresh(d.id); change(P.mapOf(d.id)); } else change({ seed: 1 + Math.floor(Math.random() * 1e6) }); // the next battle gets fresh ground
   }
 

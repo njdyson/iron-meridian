@@ -8,7 +8,7 @@
     expose(u) { if (u.bare <= this.tick) this.emit('spotted', { p: u.p, x: u.x, y: u.y, id: u.id }); u.bare = this.tick + SPY.bare * TPS; },
     watchSpies() {
       for (const P of this.players) if (P.dark === this.tick - this.tick % 5 && P.dark) this.power(); // the lights come back on
-      for (const u of this.units) if (u.type === 'spy' && !u.dead) {
+      if (!this.truce) for (const u of this.units) if (u.type === 'spy' && !u.dead) {
         const spots = (e, r) => r && this.foe(u.p, e.p) && !e.dead && this.gap(u, e) < r;
         if (this.units.some(e => spots(e, SPY.see[e.type] || (e.w && !e.fly ? SPY.near : 0))) || this.blds.some(b => b.up >= 1 && spots(b, SPY.see[b.type]))) this.expose(u);
       }
