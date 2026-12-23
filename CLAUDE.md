@@ -18,7 +18,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/models2.js`: models for the later units and buildings, including each side's own.
 - `js/models3.js`: spy, troop carrier, Heron, Peregrine and runway. A part named `gear` is hidden in the air.
 - `js/world.js`: terrain, water, scenery, fog of war. `js/view.js`: draws a Sim, picking, detail levels. `js/fx.js`: particles.
-- `js/ride.js`: driving a battle tank, or looking through a marksman's scope, yourself (select it, press C, or **Drive a tank here** on the setup screen, where a computer runs your side). Camera, sky, controls and sight. The rules are `board`, `helm` and `glide` in `sim.js`, with the numbers in `CREW`: the page sends `crew` and `helm` commands like any other order, once a tick and only when the controls change, so saves replay. Not offered online or on touch screens yet.
+- `js/ride.js`: driving any ground vehicle, or looking through a marksman's scope, yourself (select it, press C, or **Drive a tank here** on the setup screen, where a computer runs your side). Camera, sky, controls and sight. The rules are `board`, `helm` and `glide` in `sim.js`, with the numbers in `CREW` (a type listed there can be driven; aircraft are not yet). `Sim.shoot` works out from the weapon in `W` whether a gun fires straight, lobs or hits at once, and `EYE`, `TONE` and `SHOT` in `ride.js` hold where the eyes are, the engine note and the gun's name, so a new vehicle needs a line in `CREW` and a look at its inside view. The page sends `crew` and `helm` commands like any other order, once a tick and only when the controls change, so saves replay. Not offered online or on touch screens yet.
 - From a tank, `uRide` is 1: what you can't see fades into haze (`veil` in `world.js`) instead of black. The haze is compiled in only then (`#ifdef RIDE`, `hazy`), so the normal view pays nothing for it: keep it that way. Scenery comes from `World.cone`, and detail goes by distance (`View.fine`).
 - `js/preview.js`: map pictures. The map shown is the one you play: `ui.js` picks the seed when a layout is first needed (`need`, `roll`).
 - `js/warmap.js`: the large map over the battle (Tab, or the button on the radar). It only draws and reports clicks; `wide` in `ui.js` opens it. The battle goes on behind it, online or not: Nick wants that the same everywhere. It needs a working radar, like the small one.
@@ -83,7 +83,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `node test/many.js`: maps and rules for three and four, and allies. `node test/many.js three|four|teams [n]`: computers against each other, to see that every base wins its share, and how long steps take with 160 units.
 - `node test/party.js`: the same on the real page, with watching after a defeat and a four-base map in the editor.
 - `node test/garrison.js [map] [quick]`: towers, houses and the marksman's scope on the real page, with pictures.
-- `node test/ride.js [map]`: driving a tank on the real page, with a replay check.
+- `node test/ride.js [map]`: driving a tank and a scout car on the real page, with a replay check.
 - `node test/crowd.js [map] [seed]`: how much fighting units overlap. Badly overlapped should stay near or under 1%.
 - `node test/bridge.js [seed]`: units stay between the railings (`Sim.deck`).
 - `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.

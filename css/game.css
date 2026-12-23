@@ -95,5 +95,5 @@ dialog { border: 0; border-radius: 5px; background: var(--steel); color: var(--c
 .ride #side, .ride #dock, .drill #side { display: none; } .ride #view { cursor: none; }
 #ride { position: fixed; inset: 0; pointer-events: none; z-index: 2; } #ride p { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap; font-weight: 600; text-shadow: 0 0 3px #000, 0 1px 4px #000; } #ride-keys { bottom: 18px; font-size: 16px; } #ride-dead { top: 34%; font-size: 28px; }
 #ride kbd { display: inline-block; margin: 0 3px 0 12px; padding: 0 7px; background: #26312fe0; border-radius: 3px; font-size: 14px; opacity: 1; } #ride kbd + kbd { margin-left: 0; }
-@media (max-width: 1100px) { #ride-keys { top: 12px; bottom: auto; font-size: 13px; } }
+@media (max-width: 1100px) { #ride-keys { top: 12px; bottom: auto; font-size: 13px; } .ride #msgs { margin-top: 34px; } }
 @media (pointer: coarse) and (hover: none) { #btn-drive { display: none; } }

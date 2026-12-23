@@ -162,8 +162,22 @@
   // Units a person can get into and drive, and what changes while they do. speed: times the normal top speed, and back: in reverse.
   // turn: radians/s. pull and brake: cells/s gained or lost each second. range: how far a shell flies. cd: seconds to reload. take: share of
   // the damage that gets through. sight: extra cells seen. A shell from the side or from behind does side or rear times the damage.
+  // coax: has a second gun, on the right button. wild: how far a fast gun strays, in radians. What a gun does follows from its entry in W:
+  // shells fly straight on, arcing ones come down where you point, the rest hit at once. A vehicle without a gun can only be driven.
   const CREW = {
-    tank: { speed: 1.25, back: 0.6, turn: 1.9, pull: 4, brake: 8, range: 11, cd: 1.6, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.8 },
+    buggy: { speed: 1.25, back: 0.5, turn: 2.6, pull: 5, brake: 10, range: 8, cd: 0.24, take: 0.6, sight: 6, wild: 0.04 },
+    tank: { speed: 1.25, back: 0.6, turn: 1.9, pull: 4, brake: 8, range: 11, cd: 1.6, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.8, coax: 1 },
+    carrier: { speed: 1.2, back: 0.5, turn: 2.2, pull: 4, brake: 8, range: 7.5, cd: 0.28, take: 0.6, sight: 5, wild: 0.04 },
+    flak: { speed: 1.2, back: 0.5, turn: 2.2, pull: 4, brake: 8, range: 9, cd: 0.34, take: 0.6, sight: 5, wild: 0.03 },
+    skim: { speed: 1.25, back: 0.7, turn: 2.2, pull: 3, brake: 3, range: 10, cd: 1.4, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.7 }, // slides on before it stops
+    jam: { speed: 1.2, back: 0.6, turn: 2.2, pull: 4, brake: 8, range: 8.5, cd: 3.4, take: 0.6, sight: 5 },
+    hail: { speed: 1.2, back: 0.6, turn: 1.8, pull: 3.5, brake: 8, range: 12, cd: 5.2, take: 0.7, sight: 5 },
+    howitzer: { speed: 1.2, back: 0.6, turn: 1.6, pull: 3, brake: 8, range: 14, cd: 4.6, take: 0.7, sight: 6 },
+    heavy: { speed: 1.2, back: 0.6, turn: 1.4, pull: 2.5, brake: 7, range: 11, cd: 1.6, take: 0.7, sight: 5, side: 1.25, rear: 1.7, splash: 0.9, coax: 1 },
+    lance: { speed: 1.2, back: 0.6, turn: 1.7, pull: 3, brake: 7, range: 11, cd: 2.4, take: 0.7, sight: 5 },
+    harvester: { speed: 1.2, back: 0.6, turn: 1.8, pull: 3, brake: 8, take: 0.7, sight: 5 },
+    fixer: { speed: 1.2, back: 0.6, turn: 2, pull: 3.5, brake: 8, take: 0.6, sight: 5 },
+    mcv: { speed: 1.2, back: 0.6, turn: 1.4, pull: 2.5, brake: 7, take: 0.7, sight: 5 },
     // On foot: forward and sideways go by where you look. wild: how far off a shot can go, in radians, on the move and from the hip. Dead straight when standing still with the scope up.
     marks: { foot: 1, speed: 1.15, back: 0.7, turn: 0, pull: 9, brake: 14, range: 15, cd: 1.9, take: 0.8, sight: 5, wild: [0.09, 0.035], scope: 0.45 },
   };
@@ -180,7 +194,7 @@
   for (const k in W) { const w = W[k]; w.dmg = r2(w.dmg * (once[k] || PACE.hit)); w.cd = r2(w.cd * (k === 'snipe' ? PACE.cd / PACE.hit : PACE.cd)); if (w.stun) w.stun = r2(w.stun * PACE.cd); }
   for (const k in U) { const u = U[k]; u.speed = r2(u.speed * PACE.move); u.time = Math.round(u.time * PACE[u.q]); if (u.turn) u.turn = r2(u.turn * PACE.turn); if (u.turret) u.turret = r2(u.turret * PACE.turn); if (u.heal) u.heal.rate = r2(u.heal.rate * PACE.mend); }
   for (const k in B) { const b = B[k]; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
-  for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); c.cd = r2(c.cd * PACE.cd); }
+  for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); if (c.cd) c.cd = r2(c.cd * PACE.cd); }
   for (const k in X) X[k].time = Math.round(X[k].time * PACE.up);
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
