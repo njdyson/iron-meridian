@@ -72,6 +72,7 @@
         vTeam=iTeam; vFx=iFx; if(vFx.y<0.0){ if(aMask.x<-0.5){ float tone=fract(-vFx.y*0.618); vColor.rgb*=mix(vec3(1.1),vec3(0.36,0.27,0.23),tone*tone); } vFx.y=0.0; } wp=instanceMatrix*wp;
         ${o.sway ? `float sw=sin(uTime*1.3+wp.x*0.7+wp.z*0.5)*${o.sway.toFixed(3)}*position.y; transformed.x+=sw; transformed.z+=sw*0.6;` : ''}
         #endif
+        ${o.vary ? 'vec2 kin=fract(instanceMatrix[3].xz*vec2(7.13,5.31)+instanceMatrix[3].zx*vec2(3.7,9.17)); vColor.rgb*=(0.8+0.4*kin.x)*vec3(0.88+0.28*kin.y,1.0,1.06-0.2*kin.y);' : '' /* no two trees quite alike */}
         vWp=(modelMatrix*wp).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; uniform float uGrit, uPlain; ${FOG}`)
@@ -82,12 +83,13 @@
         float wall=1.0-smoothstep(0.35,0.75,abs(vLn.y));
         vec2 pc=vLp.xz/0.37+0.5, pd=abs(fract(pc)-0.5), pw=fwidth(pc)*0.8+0.02; // plate seams on painted roofs
         float seam=max(smoothstep(pw.x+0.015,0.015,pd.x),smoothstep(pw.y+0.015,0.015,pd.y));
-        diffuseColor.rgb*=1.0-seam*0.3*max(vMask.x,0.0)*step(0.6,vLn.y)*(1.0-smoothstep(0.1,0.5,pw.x));
+        diffuseColor.rgb*=1.0-seam*0.24*max(vMask.x,0.0)*step(0.6,vLn.y)*(1.0-smoothstep(0.1,0.5,pw.x));
         if(uPlain<0.5){ // the finest wear, left out when it would be too small to see
         // wear: rain streaks down walls, paint chipped to primer, mud thrown up from the ground
         float al=vLp.x*vLn.z-vLp.z*vLn.x;
         vec4 dt=texture2D(uDet, vec2(al*0.8+vLp.x*0.15, vLp.y*0.12+al*0.06)); ch=texture2D(uDet, vLp.xz*1.35+vLp.y*vec2(0.9,-0.7));
         diffuseColor.rgb*=1.0-wall*smoothstep(0.3,0.8,dt.b)*0.34*(1.0-vMask.y)*cloth;
+        diffuseColor.rgb*=1.0-(1.0-wall)*max(vMask.x,0.0)*(smoothstep(0.3,0.65,ch.g)*0.2+smoothstep(0.45,0.75,ga)*0.14); // soot and rain on painted roofs
         float chip=smoothstep(0.6,0.68,ch.r*0.62+gr*0.45)*(1.0-vMask.y)*cloth; diffuseColor.rgb=mix(diffuseColor.rgb, mix(vec3(0.1,0.085,0.07),vec3(0.2,0.19,0.18),ch.b), chip*mix(0.22,0.75,max(vMask.x,0.0)));
         } else diffuseColor.rgb*=(1.0-wall*0.1*(1.0-vMask.y))*(1.0-0.07*max(vMask.x,0.0)*(1.0-wall)); // on average the same
         diffuseColor.rgb=mix(diffuseColor.rgb, uMud*(0.45+0.6*ch.g), smoothstep(0.34,0.0,vMask.z+(gr-0.5)*0.4)*0.5*(1.0-vMask.y)*step(0.0,vLn.y+0.5));
@@ -105,7 +107,7 @@
         .replace('#include <opaque_fragment>', `outgoingLight=veil(grade(outgoingLight),vWp.xz);
         #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'solid' + (o.sway || 0);
+    m.customProgramCacheKey = () => 'solid' + (o.sway || 0) + (o.vary ? 'v' : '');
     return m;
   }
 
@@ -179,8 +181,8 @@
           col=mix(col,sand,smoothstep(0.3,0.7,sp.g+(a.r-0.5)*0.4));
           float hi=smoothstep(0.7,1.3,vWp.y); col=mix(col,cT*(0.6+0.7*a.r),hi*0.85);
           vec2 r1=vec2((p.x+p.y)*0.16,vWp.y*0.42), r2=vec2((p.x-p.y)*0.21,vWp.y*0.9+0.4); vec4 d1=vec4(dFdx(r1),dFdy(r1)), d2=vec4(dFdx(r2),dFdy(r2));
-          if(wn.y<0.96){ float rs=textureGrad(uDet,r1,d1.xy,d1.zw).b, rt=textureGrad(uDet,r2,d2.xy,d2.zw).g, y=vWp.y+(b.a-0.5)*0.5, bed=textureLod(uDet,vec2(b.a*0.1,y*0.13),2.0).b, up=textureLod(uDet,vec2(b.a*0.1,y*0.13+0.012),2.0).b; // beds of rock, lit along their upper edges
-            col=mix(col,cR*(0.3+0.5*c.r+0.5*a.g+0.7*smoothstep(0.35,0.62,bed)*(0.6+0.4*rt))*(1.0+clamp((bed-up)*2.5,-0.3,0.35))*(0.8+0.4*rs),smoothstep(0.93,0.76,wn.y+(a.r-0.5)*0.14)); }
+          if(wn.y<0.96){ float rs=textureGrad(uDet,r1,d1.xy,d1.zw).b, rt=textureGrad(uDet,r2,d2.xy,d2.zw).g, y=vWp.y+(b.a-0.5)*0.5+(c.g-0.4)*0.05, bed=textureLod(uDet,vec2(b.a*0.1,y*0.13),1.0).b, up=textureLod(uDet,vec2(b.a*0.1,y*0.13+0.012),1.0).b; // beds of rock, lit along their upper edges
+            col=mix(col,cR*(0.3+0.5*c.r+0.5*a.g+0.7*smoothstep(0.35,0.62,bed)*(0.6+0.4*rt))*(1.0+clamp((bed-up)*2.5,-0.3,0.35))*(0.8+0.4*rs)*1.04,smoothstep(0.91,0.8,wn.y+(a.r-0.5)*0.16+(c.r-0.5)*0.26)); }
           col*=1.0-0.38*smoothstep(-0.12,-0.3,vWp.y)*smoothstep(0.2,0.6,sp.g); col=mix(col,cS*0.35,smoothstep(-0.25,-0.8,vWp.y)); // wet at the water's edge
           vec2 bump=(texture2D(uBmp,p*0.27).xy-0.5)*mix(0.9,1.1,wd)+(texture2D(uBmp,p*1.1).zw-0.5)*0.55;
           float open=(1.0-wd)*(1.0-smoothstep(0.1,0.5,sp.g))*(1.0-hi)*smoothstep(0.35,0.65,b.r+0.1); vec2 wd2=vec2(0.8,0.6); float ph=dot(vWp.xz,wd2)*7.5+(b.a+a.a*0.35)*16.0; bump+=wd2*cos(ph)*0.34*uRip*open; // ripples left by the wind in sand and snow
@@ -189,26 +191,40 @@
       });
       const flat = new THREE.Mesh(g, paint), room = new THREE.Scene(), eye = new THREE.Camera(); flat.frustumCulled = false; room.add(flat);
       this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, lay.value, this.wh.value]; this.sp = d;
-      const mat = new THREE.MeshLambertMaterial(Object.assign({}, SHOWS)); // drawn after everything that stands on it, so hidden ground is never painted
+      // Drawn after everything that stands on it, so hidden ground is never painted. Steep faces have a material of their own (STEEP), so flat ground, nearly every pixel, pays nothing for their rock.
+      const cover = steep => { const mat = new THREE.MeshLambertMaterial(Object.assign({}, SHOWS)); if (steep) mat.defines = { STEEP: 1 };
       hazy(mat).onBeforeCompile = s => {
         Object.assign(s.uniforms, U, { uGnd: { value: rt.texture } });
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;');
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;\n#ifdef STEEP\nvarying vec3 vWn;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;\n#ifdef STEEP\nvWn=normal;\n#endif');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+          #ifdef STEEP
+          varying vec3 vWn;
+          #endif
           varying vec3 vWp; uniform sampler2D uGnd, uFine, uBmp, uDet; uniform vec3 uSun; uniform float uGrit; ${FOG}`)
           .replace('#include <color_fragment>', `vec3 gc=texture2D(uGnd,vWp.xz/${N}.0).rgb; diffuseColor.rgb=gc*gc*2.0*(0.5+texture2D(uFine,vWp.xz*1.1).r); // the second read adds grain finer than the picture holds
           if(uGrit>0.0){ vec2 b1=texture2D(uBmp,vWp.xz*0.83).xy-0.5, b2=texture2D(uBmp,vWp.zx*2.9).zw-0.5; // clods and grit up close
             diffuseColor.rgb*=mix(1.0,clamp(1.0-(dot(b1,uSun.xz)*2.5+dot(b2,uSun.zx)*1.8),0.45,1.6),uGrit); }
+          #ifdef STEEP
+          { float st0=smoothstep(0.86,0.6,vWn.y); // the picture is painted from above, which smears it down a cliff, so steep faces get their own rock
+            vec3 w=abs(vWn); vec2 q=vec2(w.x>w.z?vWp.z:vWp.x,vWp.y*1.25), k=fwidth(vWp.xz)+0.001; float gd=max(k.x,k.y); float lg=log2(gd*float(textureSize(uBmp,0).x)), ld=log2(gd*float(textureSize(uDet,0).x));
+            vec2 f1=textureLod(uBmp,q*0.34,lg-1.56).xy-0.5, f2=textureLod(uBmp,q*1.15+0.3,lg+0.2).xy-0.5; float ck=textureLod(uDet,vec2(q.x*0.3,q.y*0.07+floor(q.y*1.7)*0.29),ld-1.74).a;
+            diffuseColor.rgb*=mix(1.0,clamp(1.05+f1.y*2.6+f2.y*1.5+(f1.x+f2.x)*1.1,0.4,1.75)*(0.62+0.38*smoothstep(0.0,0.06,abs(ck-0.5))),st0); }
+          #endif
           #ifdef RIDE
           { vec3 fn=normalize(cross(dFdx(vWp),dFdy(vWp))); float st=smoothstep(0.75,0.45,abs(fn.y)); // the ground is painted from above, which smears it down a cliff. From a tank the rock face gets its own grain
             vec4 k1=texture2D(uDet,vec2(vWp.x+vWp.z,vWp.y*1.6)*0.42), k2=texture2D(uDet,vec2(vWp.x-vWp.z,vWp.y*2.2)*1.3); diffuseColor.rgb*=mix(1.0,(0.45+0.75*k1.g+0.6*k2.r)*(0.75+0.5*smoothstep(0.35,0.6,texture2D(uDet,vec2((vWp.x+vWp.z)*0.02,vWp.y*0.4)).b)),st); }
           #endif`)
           .replace('#include <opaque_fragment>', 'outgoingLight=veil(grade(outgoingLight),vWp.xz);\n#include <opaque_fragment>');
       };
+      return mat; }, mats = [cover(0), cover(1)], nm = g.attributes.normal;
       const C = 8, Q = (HN - 1) / C, ix = g.index.array; // 64 squares, so only the ones in view are drawn
       for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
-        const k = new THREE.BufferGeometry(), q = new ix.constructor(Q * Q * 6), b = new THREE.Box3(), v = new THREE.Vector3(); for (let y = 0; y < Q; y++) { const f = ((j * Q + y) * (HN - 1) + i * Q) * 6; q.set(ix.subarray(f, f + Q * 6), y * Q * 6); }
-        k.setAttribute('position', p); k.setAttribute('normal', g.attributes.normal); k.setIndex(new THREE.BufferAttribute(q, 1)); for (const n of q) b.expandByPoint(v.fromBufferAttribute(p, n)); k.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
-        const me = new THREE.Mesh(k, mat); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; this.root.add(me);
+        const q = new ix.constructor(Q * Q * 6), b = new THREE.Box3(), v = new THREE.Vector3(); for (let y = 0; y < Q; y++) { const f = ((j * Q + y) * (HN - 1) + i * Q) * 6; q.set(ix.subarray(f, f + Q * 6), y * Q * 6); }
+        const part = [[], []]; for (let t = 0; t < q.length; t += 3) part[Math.min(nm.getY(q[t]), nm.getY(q[t + 1]), nm.getY(q[t + 2])) < 0.86 && Math.max(p.getY(q[t]), p.getY(q[t + 1]), p.getY(q[t + 2])) > 0.1 ? 1 : 0].push(q[t], q[t + 1], q[t + 2]);
+        part.forEach((l, steep) => {
+          if (!l.length) return; const k = new THREE.BufferGeometry(); b.makeEmpty(); k.setAttribute('position', p); k.setAttribute('normal', nm); k.setIndex(new THREE.BufferAttribute(new ix.constructor(l), 1)); for (const n of l) b.expandByPoint(v.fromBufferAttribute(p, n)); k.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
+          const me = new THREE.Mesh(k, mats[steep]); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; this.root.add(me);
+        });
       }
     }
 
@@ -230,14 +246,15 @@
         transparent: true, depthWrite: false,
         uniforms: Object.assign({ uH: this.wh, cS: { value: new THREE.Color(th.wS) }, cD: { value: new THREE.Color(th.wD) }, uFoam: { value: th.foam }, uSky: { value: new THREE.Color(th.sky) } }, U),
         vertexShader: 'varying vec3 vWp; void main(){ vWp=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }',
-        fragmentShader: `varying vec3 vWp; uniform sampler2D uH,uDet; uniform vec3 cS,cD,uSun,uSky; uniform float uTime,uFoam; ${FOG}
+        fragmentShader: `varying vec3 vWp; uniform sampler2D uH,uDet,uBmp; uniform vec3 cS,cD,uSun,uSky; uniform float uTime,uFoam; ${FOG}
           void main(){ vec2 p=vWp.xz; float h=texture2D(uH,p/${N}.0).r*1.5-1.3, d=max(0.0,-0.34-h);
           vec2 q=p*0.13; float t=uTime*0.02;
-          float a=texture2D(uDet,q+vec2(t,t*0.6)).a, b=texture2D(uDet,q*1.7-vec2(t*0.8,t*1.3)).a, a2=texture2D(uDet,q+vec2(t+0.01,t*0.6)).a, b2=texture2D(uDet,q*1.7-vec2(t*0.8,t*1.3)+vec2(0.0,0.01)).a;
-          vec3 n=normalize(vec3((a-a2)*3.0+(b-b2)*1.2,1.0,(b-b2)*3.0+(a-a2)));
+          vec4 w0=texture2D(uDet,q+vec2(t,t*0.6)); float a=w0.a, b=w0.g; // the slopes of the waves are ready made in uBmp: one read each
+          vec2 s1=texture2D(uBmp,p*0.17+(a-0.5)*0.25+vec2(-t*1.5,t*2.2)).xy-0.5, s2=texture2D(uBmp,p*0.43-vec2(t*2.4,t*1.2)).xy-0.5;
+          vec3 n=normalize(vec3(s1.x*1.5+s2.x*0.9,1.0,s1.y*1.5+s2.y*0.9));
           vec3 v=normalize(cameraPosition-vWp); vec3 hv=normalize(v+uSun);
           float sp=pow(max(dot(n,hv),0.0),160.0)*1.4, fr=pow(1.0-max(dot(n,v),0.0),3.0);
-          vec3 c=mix(cS,cD,smoothstep(0.02,0.62,d))*(0.72+0.45*a);
+          vec3 c=mix(cS,cD,smoothstep(0.02,0.62,d))*(0.72+0.45*a)*(1.0+dot(n.xz,uSun.xz)*1.1);
           c=mix(c,uSky,fr*0.55)+sp;
           float wv=sin(d*26.0-uTime*1.4+a*7.0)*0.5+0.5, fo=smoothstep(0.17,0.02,d)*(0.45+0.55*wv)*smoothstep(0.25,0.6,b+0.25);
           c=mix(c,vec3(0.93,0.97,0.97),fo*uFoam);
@@ -300,7 +317,7 @@
     }
     scenery(th) {
       const m = this.map, r = G.map.rng(m.seed + 5), M = G.models, tree = [[], [], []], rock = [], th_ = m.theme;
-      const mat = solid({ sway: th.sway, mat: { specular: 0x0a0a0a, shininess: 8 } }), hard = solid({ mat: { specular: 0x101010, shininess: 10 } }), deck = solid({ mat: Object.assign({ specular: 0x101010, shininess: 10 }, SHOWS) });
+      const mat = solid({ sway: th.sway, vary: 1, mat: { specular: 0x0a0a0a, shininess: 8 } }), hard = solid({ mat: { specular: 0x101010, shininess: 10 } }), deck = solid({ mat: Object.assign({ specular: 0x101010, shininess: 10 }, SHOWS) });
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         const t = m.type[y * N + x];
         if (t === T.TREE) { const n = 1 + (r() < 0.55); for (let k = 0; k < n; k++) { const px = x + 0.2 + r() * 0.6, py = y + 0.2 + r() * 0.6; const kind = th_ === 'temperate' ? (r() < 0.45 ? 0 : 1) : th_ === 'snow' ? 0 : r() < 0.5 ? 0 : 1; (kind ? tree[1 + (r() < 0.4)] : tree[0]).push([px, this.raw(px, py) - 0.04, py, (th_ === 'desert' ? 0.7 : 0.95) + r() * 0.5, r() * 6.3]); } }
