@@ -1,7 +1,7 @@
 // Particles, beams and ground marks.
 (function (G) {
   const { N } = G.map;
-  function atlas() { // 4x3 tiles: glow smoke fire ring / scorch track cell spark / worn earth
+  function atlas() { // 4x3 tiles: glow smoke fire ring / scorch track cell spark / worn earth, teardrop
     const s = 128, c = document.createElement('canvas'); c.width = s * 4; c.height = s * 3; const x = c.getContext('2d'), r = G.map.rng(4);
     const blob = (cx, cy, R, a, col) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2); };
     const tile = (i, f) => { x.save(); x.translate(i % 4 * s, (i >> 2) * s); x.beginPath(); x.rect(0, 0, s, s); x.clip(); f(); x.restore(); };
@@ -14,6 +14,10 @@
     tile(6, () => { x.fillStyle = 'rgba(255,255,255,.42)'; x.fillRect(5, 5, 118, 118); x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 6; x.strokeRect(7, 7, 114, 114); });
     tile(7, () => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 55, 0, 7); x.stroke(); });
     tile(8, () => { for (let i = 0; i < 90; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * 46, v = 200 + r() * 55 | 0; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 6 + r() * 11, 0.34, `${v},${v},${v}`); } });
+    tile(9, () => { // firing range: a drop with its point to the right, dark at the edge so it shows on snow and sand
+      const drop = (R, tip) => { const a = Math.acos(R / (tip - 46)); x.beginPath(); x.moveTo(tip, 64); x.lineTo(46 + Math.cos(a) * R, 64 + Math.sin(a) * R); x.arc(46, 64, R, a, 6.2832 - a); x.closePath(); x.fill(); };
+      x.fillStyle = 'rgba(70,70,70,.9)'; drop(36, 122); x.fillStyle = '#fff'; drop(27, 106);
+    });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; /* read as it is, see Quads */ t.premultiplyAlpha = false; t.flipY = false; return t;
   }
 
