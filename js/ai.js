@@ -22,6 +22,8 @@
     get prey() { const P = this.P; return this.pick(P.mates === 1 << P.id ? (d, turn) => turn : (d, turn) => d + turn); }
     get front() { const q = this.pick((d, turn, n) => d + n - turn); return this.s.map.starts[q < 0 ? this.P.start : this.s.players[q].start]; }
     n(t) { return this.s.count(this.P.id, t); }
+    // Early on, unless there is trouble, money goes to the second refinery first: a side that builds a little faster would otherwise spend it on guns
+    get thrift() { return this.s.tick < 340 * TPS && !this.al && this.n('refinery') < Math.min(2, this.d.ref); }
     cmd(c) { this.s.exec(this.P.id, c); }
 
     think() {
@@ -39,7 +41,7 @@
       if (q.def && q.def.ready) this.place('def');
       if (!q.bld) { const t = this.want(sec); if (t) this.cmd({ t: 'build', type: t }); }
       if (!q.up && this.n('armoury') && P.credits > 2200) { const t = Object.keys(X).find(k => s.allowed(P.id, k)); if (t) this.cmd({ t: 'build', type: t }); }
-      if (!q.def && this.n('refinery') && this.n('factory')) {
+      if (!q.def && this.n('refinery') && this.n('factory') && !this.thrift) {
         const have = ['bunker', 'turret', 'arc', 'sam', 'battery', 'bastion'].reduce((a, t) => a + this.n(t), 0);
         const air = s.units.some(u => u.fly && this.foe(u));
         const spare = P.supply - P.drain;
@@ -61,7 +63,7 @@
       if (spare < 45) return 'power';
       if (!n('factory')) return 'factory';
       { const [a, b] = s.room(P.id); if (b - a < 3 && s.allowed(P.id, 'depot')) return spare < 20 ? 'power' : 'depot'; }
-      if (n('refinery') < Math.min(2, d.ref) && sec > 100) return 'refinery';
+      if (n('refinery') < Math.min(2, d.ref)) return 'refinery';
       if (!n('radar') && sec > 150) return spare < 60 ? 'power' : 'radar';
       if (d.tier > 1) {
         if (!n('mill') && sec > 260 && P.credits > 1800 && n('factory')) return spare < 50 ? 'power' : 'mill';
@@ -111,12 +113,12 @@
 
     train() {
       const { s, P, d } = this, q = P.q, id = P.id, pick = l => { let t = 0; for (const [, w] of l) t += w; let r = s.rnd() * t; for (const [k, w] of l) if ((r -= w) <= 0) return k; return l[0][0]; };
-      const saving = !this.n('factory') || !this.n('refinery');
+      const thrift = this.thrift, saving = !this.n('factory') || !this.n('refinery') || thrift;
       if (q.veh.length < 1 && this.n('factory')) {
         const harv = this.n('harvester'), wantH = Math.min(d.harv, this.n('refinery') * 2);
         if (!this.n('hq') && !this.n('mcv') && s.allowed(id, 'mcv')) this.cmd({ t: 'build', type: 'mcv' });
         else if (harv < wantH && s.allowed(id, 'harvester')) this.cmd({ t: 'build', type: 'harvester' });
-        else if (P.credits > 500) {
+        else if (P.credits > (thrift ? 2600 : 500)) {
           const l = [['tank', 5], ['buggy', 1], ['flak', s.units.some(u => u.fly && this.foe(u)) ? 4 : 0.7]];
           const seen = s.units.some(u => this.foe(u) && U[u.type].armor !== 'inf' && s.sees(id, u));
           for (const [k, w] of [['howitzer', 1.2], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
