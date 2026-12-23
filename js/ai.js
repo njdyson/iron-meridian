@@ -62,8 +62,8 @@
       if (!n('barracks')) return 'barracks';
       if (spare < 45) return 'power';
       if (!n('factory')) return 'factory';
-      { const [a, b] = s.room(P.id); if (b - a < 3 && s.allowed(P.id, 'depot')) return spare < 20 ? 'power' : 'depot'; }
       if (n('refinery') < Math.min(2, d.ref)) return 'refinery';
+      if (!n('depot') && sec > 130) return 'depot'; // somewhere to mend
       if (!n('radar') && sec > 150) return spare < 60 ? 'power' : 'radar';
       if (d.tier > 1) {
         if (!n('mill') && sec > 260 && P.credits > 1800 && n('factory')) return spare < 50 ? 'power' : 'mill';
@@ -88,7 +88,7 @@
       for (let y = Math.max(2, (h.y | 0) - 20); y < Math.min(N - 4, h.y + 20); y++) for (let x = Math.max(2, (h.x | 0) - 20); x < Math.min(N - 4, h.x + 20); x++) {
         const cx = x + D.w / 2, cy = y + D.h / 2; let sc;
         const dh = hyp(cx - h.x, cy - h.y);
-        if (D.reach) { const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = Math.abs(dh - 15) - f * 0.5; for (const b of own) if (b.type === type) sc += Math.max(0, 14 - hyp(b.x - cx, b.y - cy)); }
+        if (type === 'tower') { const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = Math.abs(dh - 15) - f * 0.5; for (const b of own) if (b.type === type) sc += Math.max(0, 14 - hyp(b.x - cx, b.y - cy)); }
         else if (D.w1) {
           const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = -f + Math.abs(dh - 8) * 0.5;
           for (const b of own) if (b.wp) { const q = hyp(b.x - cx, b.y - cy); if (q < 4.5) sc += (4.5 - q) * 3; }
