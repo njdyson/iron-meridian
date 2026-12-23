@@ -92,7 +92,7 @@
       }
       u.x = Math.min(N - 0.5, Math.max(0.5, u.x)); u.y = Math.min(N - 0.5, Math.max(0.5, u.y)); u.sp = hyp(u.x - x0, u.y - y0); u.ta = u.a;
     },
-    aimed(u, o) { const t = this.get(o.id); return t && !t.dead && this.foe(u.p, t.p) && !this.hid(u.p, t) ? t : null; },
+    aimed(u, o) { const t = this.get(o.id); return t && !t.dead && !t.ruin && (this.foe(u.p, t.p) || t.deck) && !this.hid(u.p, t) ? t : null; },
     glideOn(u, v) { u.v = v; u.x += cos(u.a) * v * DT; u.y += sin(u.a) * v * DT; },
     // Fly towards a point and say how far off it is. A jet can't turn on the spot: something close by but off to the side has to be left behind first.
     steer(u, x, y, top) {

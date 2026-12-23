@@ -2,13 +2,13 @@
 // The same file also makes the stand-alone guide page (tools/guide.js). It needs only data.js and tree.js, so it works without a battle and without graphics.
 // Names, prices and numbers all come from data.js, and a new unit turns up here by itself. Its extra abilities, if any, go in MORE.
 (function (G) {
-  const { U, B, W, X, MK, WARHEAD, PLANTS, DESIGN, MISSILE, LAY, BED, ROOM, SPY, ORE, REFIT, PACE, LOAD } = G.data, T = G.tree, def = k => U[k] || B[k];
+  const { U, B, W, X, MK, WARHEAD, PLANTS, DESIGN, MISSILE, LAY, BED, ROOM, SPY, ORE, REFIT, PACE, LOAD, SPAN } = G.data, T = G.tree, def = k => U[k] || B[k];
   const money = n => '$' + n.toLocaleString('en-US'), clock = s => s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`, pc = n => Math.round(n * 100) + '%';
   const names = l => l.map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1'), hold = W.snipe.dmg, tough = Object.keys(U).filter(k => U[k].armor === 'inf' && U[k].hp > hold);
 
   // What each can do besides what its tip says
   const MORE = {
-    engineer: [`Lays barbed wire (${money(LAY.wire.cost)}), tank traps (${money(LAY.trap.cost)}) and hidden mines (${money(LAY.mine.cost)})`, 'Finds and clears enemy mines', `Sees through a spy from ${SPY.see.engineer} cells away`],
+    engineer: [`Lays barbed wire (${money(LAY.wire.cost)}), tank traps (${money(LAY.trap.cost)}) and hidden mines (${money(LAY.mine.cost)})`, 'Finds and clears enemy mines', `Puts a fallen bridge back up in ${clock(SPAN.time)}, or ${clock(SPAN.time / 3)} with two others. It is not used up, and it costs nothing`, `Sees through a spy from ${SPY.see.engineer} cells away`],
     medic: [`Heals every soldier within ${U.medic.heal.r} cells, allies too`],
     spy: ['What it steals depends on the building: see Spies below', `Stays exposed for ${SPY.bare} seconds once spotted`],
     marks: [`One shot kills any soldier except the ${tough.map(k => U[k].name.toLowerCase()).join(' and ')}, who take two`, 'Picks off people inside houses and towers', 'You can look through its scope and shoot yourself, in a battle on your own (C)'],
@@ -43,8 +43,9 @@
     bastion: [`Cannot hit anything closer than ${W.bastion.min} cells`, 'Goes dead without power'],
     silo: [`A missile flattens an area ${6 * 2} cells across, anywhere on the map`, 'It hurts your own side too', 'It lands about seven seconds after launch'],
     depot: [`Can stand up to ${B.depot.reach} cells outside your base`],
-    derrick: ['$500 when you capture it', `Then about ${money(20 * PACE.oil * 30)} a minute`],
-    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one', `From a cabin that hides ${Math.min(...G.data.HOMES.map(h => h.seats))} to a barn or chapel that hides ${Math.max(...G.data.HOMES.map(h => h.seats))}`],
+    derrick: ['$500 when you capture it', `Then about ${money(20 * PACE.oil * 30)} a minute`, 'Destroyed, it belongs to nobody until an engineer repairs it. No $500 for that one'],
+    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one', `From a cabin that hides ${Math.min(...G.data.HOMES.map(h => h.seats))} to a barn or chapel that hides ${Math.max(...G.data.HOMES.map(h => h.seats))}`, 'To knock one down, use Force fire'],
+    bridge: ['Nobody shoots at one unless told to: use Force fire, or hold Ctrl and click it', 'Missiles, and plants that blow up, bring one down too', `One engineer mends it in ${clock(SPAN.time)}, three in ${clock(SPAN.time / 3)}`],
   };
   // The groups of the guide, in order. rule: what everyone in it can do
   const inf = k => U[k].armor === 'inf', SETS = [
@@ -75,7 +76,7 @@
   const pic = (k, c = '') => `<img class="${c}" data-pic="${k}" alt="" loading="lazy">`, needs = k => B[k] && B[k].design ? ['factory', 'radar'] : T.AT[k] ? T.from(k) : T.needs(k), made = k => U[k] && U[k].req.length ? U[k].from || { inf: 'barracks', veh: 'factory', air: 'airpad' }[U[k].q] : '';
   function entry(k) {
     const d = def(k), w = d.w1 ? W[d.w1] : d.w && W[d.w], n = needs(k).filter(r => r !== made(k)), opens = B[k] ? T.opens(k) : [], plant = d.req.find(r => PLANTS[r]);
-    const f = [['Health', d.hp.toLocaleString('en-US')]]; if (U[k]) f.push(['Armour', ARMOR[d.armor]], ['Speed', `${d.speed.toFixed(1)} cells a second`]); if (w) f.push(['Fires', w.range === 1 ? 'from right above' : `${w.range} cells`]); f.push(['Sees', `${d.sight} cells`]);
+    const f = [['Health', d.hp.toLocaleString('en-US')]]; if (U[k]) f.push(['Armour', ARMOR[d.armor]], ['Speed', `${d.speed.toFixed(1)} cells a second`]); if (w) f.push(['Fires', w.range === 1 ? 'from right above' : `${w.range} cells`]); if (d.sight) f.push(['Sees', `${d.sight} cells`]);
     if (d.power) f.push(['Power', d.power > 0 ? `makes ${d.power}` : `uses ${-d.power}`]); if (d.seats) f.push(['Holds', `${d.seats} soldiers`]); if (d.room) f.push(['Room', `counts as ${d.room} vehicles`]); if (d.time) f.push([B[k] ? 'Built in' : 'Made in', clock(d.time)]); if (d.max) f.push(['Limit', d.max === 1 ? 'one' : String(d.max)]);
     const free = d.neutral || k === 'lifter', L = MORE[k] || [], m = MK[k];
     return `<article id="gd-${k}" class="${d.design ? 'plant' : ''}"><header>${pic(k)}<div><h4>${d.name}</h4><b>${free ? 'Not for sale' : money(d.cost)}</b>${plant ? `<em>${B[plant].name}</em>` : ''}</div></header><p>${d.tip}</p>${L.length || m ? `<ul>${L.concat(m ? `Upgrades to a ${m.name.toLowerCase()} for ${money(m.price)}, with level ${m.lv} of Technology` : []).map(t => `<li>${t}</li>`).join('')}</ul>` : ''}`

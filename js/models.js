@@ -381,6 +381,25 @@
     for (const s of [-1, 1]) { p.box(0, 0.04, s * (w / 2 - 0.1), len, 0.16, 0.14, C.conc); for (let i = 0; i <= 6; i++) p.box(-len / 2 + 0.1 + i * (len - 0.2) / 6, 0.04, s * (w / 2 - 0.1), 0.18, 0.32, 0.2, C.conc); for (const x of [-len / 4, 0, len / 4]) p.box(x, -1.3, s * w * 0.3, 0.4, 1.2, 0.5, C.conc2); }
     return p.done();
   }
+  // The same bridge after it has fallen: a stub at each bank, slabs lying in the water and the stumps of the piers. Same size and place as bridge()
+  function broken(len, w) {
+    const r = G.map.rng(Math.round(len * 10 + w)), p = P(), L = len / 2, e = Math.min(1.5, len * 0.16), J = k => (r() - 0.5) * k, road = 0x57534c, bar = (x, y, z, d) => p.bar([x, y, z], [x + d * (0.25 + r() * 0.35), y - r() * 0.25, z + J(0.3)], 0.018, 0.018, C.rust, { s: 4 });
+    for (const s of [-1, 1]) {
+      const n = 5; for (let i = 0; i < n; i++) { const q = e * (0.55 + r() * 0.6), z = (i + 0.5) / n * w - w / 2; p.box(s * (L - q / 2), -0.12, z, q, 0.16, w / n, C.conc2, { b: 0 }).box(s * (L - q / 2), 0.03, z * 0.82, q - 0.05, 0.03, w / n * 0.83, road, { b: 0 }); bar(s * (L - q), -0.04, z, -s); } // the edge is torn, not cut
+      for (const z of [-1, 1]) p.box(s * (L - e * 0.35), 0.04, z * (w / 2 - 0.1), e * 0.7, 0.16, 0.14, C.conc).box(s * (L - 0.1), 0.04, z * (w / 2 - 0.1), 0.18, 0.32, 0.2, C.conc);
+      const m = L - e - 0.5; p.box(s * m, -0.42, J(0.3), 1.25, 0.14, w * 0.8, C.conc2, { rz: s * 0.42, rx: J(0.2), b: 0 }).box(s * (m + 0.02), -0.27, J(0.2), 1.1, 0.03, w * 0.6, road, { rz: s * 0.42, b: 0 }); // the slab next to it, one end in the water
+    }
+    for (const x of [-len / 4, 0, len / 4]) for (const s of [-1, 1]) { const h = 0.95 + r() * 0.3; p.box(x, -1.3, s * w * 0.3, 0.4, h, 0.5, C.conc2, { b: 0 }); p.bar([x, -1.35 + h, s * w * 0.3], [x + J(0.3), -1.1 + h + r() * 0.15, s * w * 0.3 + J(0.3)], 0.018, 0.018, C.rust, { s: 4 }); }
+    for (let i = 0, n = Math.round(len * 0.9); i < n; i++) { const x = J(len * 0.7), z = J(w * 0.9), a = 0.3 + r() * 0.5; p.box(x, -0.45, z, a, 0.14, a * (0.6 + r() * 0.6), [C.conc2, C.conc, road][r() * 3 | 0], { rx: J(0.9), ry: r() * 6, rz: J(0.9), b: 0 }); }
+    return p.done();
+  }
+  // One length of the timber deck that engineers lay while they put a bridge back up
+  function planks(w) { const p = P(); for (let i = 0; i < 5; i++) p.box(-0.4 + i * 0.2, 0.08, 0, 0.17, 0.05, w * (0.8 + (i * 7 % 3) * 0.02), i & 1 ? 0x7d6038 : C.wood, { b: 0 }); for (const s of [-1, 1]) p.box(0, 0, s * w * 0.3, 1, 0.08, 0.12, C.rust, { b: 0 }).box(0, -1.2, s * w * 0.3, 0.12, 1.2, 0.12, C.wood, { b: 0 }).bar([0, -0.6, s * w * 0.3], [0, 0, 0], 0.035, 0.035, C.wood, { s: 4 }); return p.done(); }
+  make.bridge = () => def([{ g: bridge(5, 2.8) }], 0.5); // for its picture only
+  // What stays of a derrick that was destroyed, until someone repairs it
+  make.ruin = () => def([{ g: slab(2, 2).box(0.1, 0.05, 0, 1.3, 0.1, 0.5, 0x2b2824).box(-0.42, 0.1, 0.02, 0.42, 0.26, 0.44, 0x3a2c22, { rz: 0.14 }).cyl(-0.7, 0.12, 0.62, 0.24, 0.21, 0.42, 0x3b3a36, { s: 14, rx: 0.5 }).cyl(0.05, 0.16, 0.7, 0.2, 0.2, 0.4, 0x4a443a, { s: 14, rz: 1.45 }).cyl(0.75, 0.05, 0, 0.09, 0.07, 0.3, C.steel, { s: 8 })
+    .box(0.1, 0.12, 0.13, 0.09, 0.95, 0.06, 0x33291f, { rx: 0.12 }).box(0.1, 0.12, -0.13, 0.09, 0.4, 0.06, 0x33291f, { rx: -0.3 }).box(0.3, 0.42, 0.05, 1.25, 0.1, 0.12, 0x5a4a2c, { rz: -0.62, ry: 0.35 }).cyl(0.62, 0.05, -0.68, 0.012, 0.012, 0.55, C.steel, { s: 5, rz: 0.5 }).each([[-0.2, -0.6, 0.3, 1], [0.5, 0.45, 0.26, 2], [-0.75, -0.45, 0.22, 3], [0.75, -0.35, 0.2, 4]], (p, a) => p.box(a[0], 0.05, a[1], a[2], 0.08, a[2] * 0.7, a[3] & 1 ? C.rust : 0x2b2824, { ry: a[3], rx: 0.2, b: 0 })).done() }], 1);
+
   // What engineers lay. Each fills one cell, and wire runs along x so that neighbours join up.
   function wire() {
     const p = P().each([-0.46, 0.02], (q, x) => q.bar([x, 0, -0.17], [x + 0.03, 0.42, 0.12], 0.022, 0.018, C.wood, { s: 4 }).bar([x, 0, 0.17], [x + 0.03, 0.42, -0.12], 0.022, 0.018, C.wood, { s: 4 })), n = 20, at = (i, k) => { const a = i / n * 6.283 * 4 + k; return [-0.5 + i / n, 0.2 + Math.sin(a) * 0.17, Math.cos(a) * 0.2]; };
@@ -420,5 +439,5 @@
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
   // Armoured posts at the corners of an upgraded defence, n cells wide, joined by a brass rail
   function studs(n) { const p = P(), e = n / 2 - 0.09; for (const [x, z] of [[-e, -e], [e, -e], [-e, e], [e, e]]) p.box(x, -0.1, z, 0.2, 0.42, 0.2, C.dark).box(x, 0.32, z, 0.22, 0.07, 0.22, C.team, { t: 1 }); for (const s of [-e, e]) p.box(0, 0.12, s, n - 0.3, 0.06, 0.05, C.brass, { b: 0 }).box(s, 0.12, 0, 0.05, 0.06, n - 0.3, C.brass, { b: 0 }); return p.done(); }
-  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, flag, bridge, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, studs, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, studs, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

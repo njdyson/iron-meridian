@@ -27,7 +27,7 @@
   function at(e) { const r = cv.getBoundingClientRect(), d = G.preview.move(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2, G.preview.scale(r.width, r.height, 1)), x = N / 2 + d[0], y = N / 2 + d[1]; return x < 0 || y < 0 || x >= N || y >= N ? null : { x, y }; }
   function thing(p) { // what is under the pointer
     const s = P.sim(), v = P.view, near = 10 / G.preview.scale(cv.clientWidth, cv.clientHeight, 1); let best = null, bd = near; for (const u of s.units) if (!u.dead && v.seen(u) && !v.hid(u)) { const d = hyp(u.x - p.x, u.y - p.y); if (d < bd) { bd = d; best = u; } }
-    const b = s.blds.find(b => !b.dead && v.seen(b) && p.x >= b.cx - 0.5 && p.y >= b.cy - 0.5 && p.x < b.cx + b.w + 0.5 && p.y < b.cy + b.h + 0.5); return b && (!best || bd > near * 0.5) ? b : best;
+    const b = s.blds.find(b => !b.dead && v.seen(b) && p.x >= b.cx - 0.5 && p.y >= b.cy - 0.5 && p.x < b.cx + b.w + 0.5 && p.y < b.cy + b.h + 0.5) || (!best && P.spanAt(p)); return b && (!best || bd > near * 0.5) ? b : best;
   }
   const hex = p => '#' + COLORS[p.color].hex.toString(16).padStart(6, '0');
   function draw() {
@@ -37,6 +37,7 @@
     plain(); q.clearRect(0, 0, w, h); flat(); q.imageSmoothingEnabled = true; q.imageSmoothingQuality = 'high'; q.drawImage(ground, 0, 0, N, N);
     for (const gem of [0, 1]) { q.fillStyle = gem ? '#62ead8' : '#ffd257'; for (let i = 0; i < N * N; i++) if (s.ore[i] >= 50 && !!s.gem[i] === !!gem) q.fillRect(i % N + 0.14, (i / N | 0) + 0.14, 0.72, 0.72); }
     if (!all) { const d = fi.data; for (let i = 0; i < N * N; i++) { d[i * 4] = 9; d[i * 4 + 1] = 13; d[i * 4 + 2] = 12; d[i * 4 + 3] = my.vis[i] ? 0 : my.expl[i] ? 120 : 255; } fc.putImageData(fi, 0, 0); q.drawImage(fog, -0.4, -0.4, N + 0.8, N + 0.8); }
+    q.fillStyle = '#' + G.THEMES[s.map.theme].wD.toString(16).padStart(6, '0'); for (const b of s.spans) if (b.dead) for (const i of b.cells) if (all || my.expl[i]) q.fillRect(i % N - 0.03, (i / N | 0) - 0.03, 1.06, 1.06); // a gap where a bridge was
     q.lineWidth = 0.14; q.strokeStyle = '#ffffff40'; q.strokeRect(0, 0, N, N);
     for (const o of s.obs.values()) if (all || o.seen >> me & 1) { const x = o.i % N, y = o.i / N | 0; q.fillStyle = s.foe(me, o.p) ? '#ff7a5e' : '#f4ead2'; if (o.k === 'mine') q.fillRect(x + 0.3, y + 0.3, 0.4, 0.4); else if (o.k === 'trap') q.fillRect(x + 0.15, y + 0.15, 0.7, 0.7); else q.fillRect(x + 0.05, y + 0.4, 0.9, 0.25); }
     const mine = p => p === me, edge = p => p >= 0 && mine(p) ? '#fff' : '#0a0f0e';
