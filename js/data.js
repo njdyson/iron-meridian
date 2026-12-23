@@ -5,7 +5,7 @@
   // How fast everything goes, all in one place. The tables below hold plain numbers that compare one thing with another,
   // and are multiplied by these once at load. More than 1 is more of it: longer times, more seconds between shots.
   // hit and cd together set how long a fight lasts: about cd / hit times as long as with both at 1.
-  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 2, power: 1.6, dig: 5, oil: 0.5, raze: 1.7 };
+  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 6, power: 1.6, dig: 5, oil: 0.5, raze: 1.7 };
 
   // damage multiplier by target armour
   const WARHEAD = {
@@ -95,6 +95,9 @@
     bomber: { name: 'Kestrel', cost: 1500, time: 19, hp: 340, armor: 'air', speed: 6, r: 0.75, sight: 7, w: 'bomb', q: 'air', fac: 'coast', req: ['airpad', 'lab'], turn: 5, fly: 1, ammo: 3, tip: 'Drops three heavy bombs, then flies back to an airfield for more. Best against buildings.' },
   };
 
+  // seats = how many soldiers fit inside, for a building or a vehicle. ports: they can fire out. high: how many times further they shoot from in there.
+  // over: a person aiming from up there shoots over whatever stands in between.
+  // spill = share of full health each one loses if it is destroyed under them. 1 or more: nobody gets out.
   // reach = how far from the base it can be built, if more than the usual 4 cells. Such a building doesn't count as base for the next one.
   // front = cells kept clear below the building (vehicle exits and docks)
   const B = {
@@ -108,7 +111,7 @@
     lab: { name: 'Research lab', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar', 'factory'], tip: 'Unlocks your side\'s best weapon and the missile silo.' },
     mill: { name: 'Ore mill', w: 2, h: 2, hp: 1000, cost: 1500, time: 16, power: -40, sight: 5, q: 'bld', req: ['hq', 'refinery', 'radar'], max: 1, tip: 'All ore you bring in is worth 20% more.' },
     armoury: { name: 'Armoury', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 5, q: 'bld', req: ['hq', 'factory', 'radar'], max: 1, tip: 'Researches lasting improvements for your whole army.' },
-    tower: { name: 'Watchtower', w: 1, h: 1, hp: 450, cost: 400, time: 7, power: 0, sight: 17, reach: 15, q: 'def', req: ['hq', 'barracks'], tip: 'Sees more than twice as far as a soldier. Unarmed, but it can stand well outside your base.' },
+    tower: { name: 'Watchtower', w: 1, h: 1, hp: 450, cost: 400, time: 7, power: 0, sight: 17, reach: 15, seats: 2, ports: 1, high: 1.4, over: 1, spill: 0.5, q: 'def', req: ['hq', 'barracks'], tip: 'Sees more than twice as far as a soldier, and can stand well outside your base. Two soldiers can climb it and shoot much further from the top.' },
     bunker: { name: 'Bunker', w: 1, h: 1, hp: 700, cost: 500, time: 8, power: 0, sight: 7, w1: 'bunker', turret: 7, q: 'def', req: ['hq', 'barracks'], tip: 'Machine guns that stop infantry. Needs no power.' },
     turret: { name: 'Gun turret', w: 1, h: 1, hp: 850, cost: 700, time: 10, power: -15, sight: 8, w1: 'turret', turret: 3, q: 'def', req: ['hq', 'barracks'], tip: 'Anti-tank gun.' },
     sam: { name: 'Missile site', w: 1, h: 1, hp: 700, cost: 800, time: 11, power: -25, sight: 10, w1: 'sam', turret: 5, q: 'def', req: ['hq', 'radar'], tip: 'Shoots down aircraft. Cannot hit ground targets.' },
@@ -118,6 +121,7 @@
     silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 5000, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Launches one huge missile every six and a half minutes.' },
     depot: { name: 'Vehicle depot', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], max: 4, room: 5, tip: 'Room for five more vehicles, and repairs any that stand beside it, for a fee. The biggest tanks take two places. Harvesters and mobile HQs need none.' },
     derrick: { name: 'Oil derrick', w: 2, h: 2, hp: 900, cost: 1000, time: 0, power: 0, sight: 5, req: [], neutral: 1, tip: 'Send an engineer to capture it for steady income.' },
+    house: { name: 'House', w: 2, h: 2, hp: 1000, cost: 300, time: 0, power: 0, sight: 5, seats: 5, ports: 1, high: 1.15, spill: 0.4, req: [], neutral: 1, tip: 'Five soldiers can hide in it and fire from the windows. Nobody sees them until they shoot or an enemy comes close.' },
   };
 
   // What engineers lay on open ground, one to a cell. All of it troubles enemies only: your own side knows the way through.
@@ -128,6 +132,7 @@
     trap: { name: 'Tank traps', cost: 80, time: 3, hp: 100, for: 'veh', slow: 0.12, wear: 9, max: 60, tip: 'Enemy vehicles have to grind their way through. Soldiers walk past.' },
     mine: { name: 'Mines', cost: 100, time: 2.5, hp: 1, dmg: 200, foot: 130, splash: 1.1, max: 40, tip: 'Hidden. One goes off when an enemy drives or walks over it.' },
   };
+  const BED = { dig: 4, out: 1.5, take: 0.65 }; // soldiers bedded in behind sandbags: seconds to dig in and to pack up, and what is left of the damage they take
   const BAY = { r: 1.8, time: 45, price: 0.3 }; // a depot mends vehicles this close: seconds for a wreck to be as good as new, and what that costs as a share of its price
   const LINE = 20, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off an engineer spots mines, seconds to clear one thing
 
@@ -142,6 +147,8 @@
   // the damage that gets through. sight: extra cells seen. A shell from the side or from behind does side or rear times the damage.
   const CREW = {
     tank: { speed: 1.25, back: 0.6, turn: 1.9, pull: 4, brake: 8, range: 11, cd: 1.6, take: 0.6, sight: 5, side: 1.25, rear: 1.7, splash: 0.8 },
+    // On foot: forward and sideways go by where you look. wild: how far off a shot can go, in radians, on the move and from the hip. Dead straight when standing still with the scope up.
+    marks: { foot: 1, speed: 1.15, back: 0.7, turn: 0, pull: 9, brake: 14, range: 15, cd: 1.9, take: 0.8, sight: 5, wild: [0.09, 0.035], scope: 0.45 },
   };
 
   const COLORS = [
@@ -160,5 +167,5 @@
   for (const k in X) X[k].time = Math.round(X[k].time * PACE.up);
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
-  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 10 };
+  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 12 };
 })(globalThis.G = globalThis.G || {});

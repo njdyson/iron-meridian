@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, BED, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9;
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -38,16 +38,16 @@
       this.occ = new Int32Array(NN);      // building id on a cell
       this.rsv = new Uint8Array(NN);      // kept clear: exits and docks
       this.block = new Uint8Array(NN);    // terrain that stops ground units
-      for (let i = 0; i < NN; i++) this.block[i] = this.map.type[i] === T.GROUND || this.map.type[i] === T.BRIDGE ? 0 : 1;
+      for (let i = 0; i < NN; i++) this.block[i] = this.map.type[i] === T.GROUND || this.map.type[i] === T.BRIDGE || this.map.type[i] === T.HOUSE ? 0 : 1; // houses are buildings, and leave open ground when they fall
       // hover units also cross water, but keep clear of bridges, which are walled off by their railings
-      this.blockH = new Uint8Array(NN); for (let i = 0; i < NN; i++) this.blockH[i] = this.map.type[i] === T.GROUND || (this.map.type[i] === T.WATER && !this.byBridge(i % N + 0.5, (i / N | 0) + 0.5)) ? 0 : 1;
+      this.blockH = new Uint8Array(NN); for (let i = 0; i < NN; i++) this.blockH[i] = this.map.type[i] === T.GROUND || this.map.type[i] === T.HOUSE || (this.map.type[i] === T.WATER && !this.byBridge(i % N + 0.5, (i / N | 0) + 0.5)) ? 0 : 1;
       this.obs = new Map(); // what engineers have laid, by cell: { i, k, p, hp, seen }. seen: one bit for each player who knows of it
       this.jobs = []; // things due at a later tick: shells of a barrage
       this.oreCells = []; for (let i = 0; i < NN; i++) if (this.ore[i]) this.oreCells.push(i);
       this.oreMax = Uint16Array.from(this.ore);
       this.ver = 1; this.fields = new Map(); this.regVer = 0; this.region = new Int32Array(NN); this.regionH = new Int32Array(NN);
       this.head = new Int32Array(NN); this.next = [];
-      this.over = null;
+      this.over = null; this.held = 0; // how many soldiers are inside something
       this.players = o.players.map((p, i) => {
         const d = p.ai ? DIFF[p.ai] : null; let mates = 1 << i; if (p.team) o.players.forEach((q, j) => { if (q.team === p.team) mates |= 1 << j; });
         return {
@@ -71,6 +71,9 @@
         if (p.ai) p.brain = new G.AI(this, p);
       });
       this.map.derricks.forEach(d => this.addBuilding('derrick', -1, d.x, d.y, true));
+      for (const d of this.map.decor) { // k and rot say which house it is and which way it faces, for the picture only
+        const x = d.x - 1, y = d.y - 1; if ([0, 1, N, N + 1].every(i => this.map.type[y * N + x + i] === T.HOUSE && !this.occ[y * N + x + i])) Object.assign(this.addBuilding('house', -1, x, y, true), { k: d.k, rot: d.rot });
+      }
       this.power(); this.sight();
     }
 
@@ -84,6 +87,9 @@
     // Are two players on the same side? A player is their own ally. Neutral things (-1) are nobody's ally and nobody's enemy.
     ally(a, b) { return b >= 0 && (this.players[a].mates >> b & 1) === 1; }
     foe(a, b) { return b >= 0 && (this.players[a].mates >> b & 1) === 0; }
+    // Whose is it? A house belongs to nobody, but whoever is inside holds it. b.spot has a bit for each player who knows that someone is in there.
+    who(e) { return e.type === 'house' && e.men.length ? e.men[0].p : e.p; }
+    known(p, e) { const w = this.who(e); return e.type !== 'house' || w < 0 ? w : this.ally(p, w) || e.spot >> p & 1 ? w : -1; } // as far as player p can tell
     emit(t, o) { o.t = t; this.ev.push(o); }
 
     // ---------- commands ----------
@@ -102,6 +108,7 @@
       this.separate();
       this.ground();
       for (const b of this.blds) if (!b.dead) this.building(b);
+      if (this.held) this.riders();
       this.later();
       this.fly();
       this.sweep();
@@ -113,7 +120,7 @@
     exec(p, c) {
       const P = this.players[p];
       if (!P || !P.alive) return;
-      const mine = ids => ids.map(i => this.get(i)).filter(e => e && !e.dead && e.p === p);
+      const mine = ids => ids.map(i => this.get(i)).filter(e => e && !e.dead && !e.in && e.p === p); // whoever is inside something takes no orders until they are out
       switch (c.t) {
         case 'move': case 'amove': {
           const us = mine(c.ids).filter(e => e.unit);
@@ -121,7 +128,7 @@
           break;
         }
         case 'attack': {
-          const t = this.get(c.id); if (!t || t.dead || this.ally(p, t.p)) break;
+          const t = this.target(c.id); if (!t || t.dead || this.ally(p, this.who(t))) break;
           for (const u of mine(c.ids)) if (u.unit) {
             if (u.w && this.canHit(W[u.w], t)) this.order(u, { t: 'attack', id: t.id });
             else if (u.w || u.type !== 'harvester') this.order(u, { t: 'move', x: t.x, y: t.y });
@@ -131,7 +138,15 @@
         case 'stop': for (const u of mine(c.ids)) if (u.unit) this.order(u, { t: 'idle' }); break;
         case 'harvest': for (const u of mine(c.ids)) if (u.type === 'harvester') { this.order(u, { t: 'harvest' }); u.hs = 'seek'; u.near = c.cell; u.cell = -1; } break;
         case 'dock': for (const u of mine(c.ids)) if (u.type === 'harvester') { this.order(u, { t: 'harvest' }); u.hs = 'back'; u.ref = c.id; } break;
-        case 'enter': for (const u of mine(c.ids)) if (u.type === 'engineer') this.order(u, { t: 'enter', id: c.id }); break;
+        case 'enter': if (this.get(c.id) && this.get(c.id).type === 'house') { this.exec(p, { t: 'load', ids: c.ids, id: c.id }); break; } for (const u of mine(c.ids)) if (u.type === 'engineer') this.order(u, { t: 'enter', id: c.id }); break;
+        case 'load': { // into a building or vehicle with seats. If not all fit, those who make most of it go first
+          const e = this.get(c.id), us = mine(c.ids).filter(u => this.mayLoad(u, e)); if (!us.length) break;
+          const far = u => hyp(u.x - e.x, u.y - e.y) - (this.defOf(e).ports && u.w ? 1000 + W[u.w].range * 100 : 0); us.sort((a, b) => far(a) - far(b) || a.id - b.id);
+          for (const u of us.slice(0, this.known(p, e) === p || !e.men.length ? this.free(e) : this.defOf(e).seats)) this.order(u, { t: 'load', id: e.id }); break;
+        }
+        case 'unload': for (const i of c.ids) { const e = this.get(i); if (e && !e.dead && e.men.length && e.men[0].p === p) this.unload(e, c.x, c.y); } break;
+        case 'guard': { const L = this.get(c.id); if (this.canLead(p, L)) for (const u of mine(c.ids)) if (this.canGuard(u, L)) this.order(u, { t: 'guard', id: L.id }); break; }
+        case 'bed': for (const u of mine(c.ids)) if (this.canBed(u)) this.bed(u, c.on !== false); break;
         case 'service': { const b = this.get(c.id); if (this.bay(p, b)) for (const u of mine(c.ids)) if (this.canService(u)) this.order(u, { t: 'service', id: b.id }); break; }
         case 'lay': { // a line of wire, traps or mines, shared out among the engineers. Or clear what the enemy laid round one place. add: after what they are already doing
           const give = (u, o) => { if (c.add && u.ord.t === 'lay' && !u.crew) { const q = u.ord.next = u.ord.next || []; if (q.length < 20) q.push(o); } else this.order(u, o); };
@@ -156,25 +171,26 @@
         }
         case 'sell': {
           const b = this.get(c.id); if (!b || b.unit || b.p !== p || b.dead) break;
-          P.credits += Math.round(B[b.type].cost * 0.5 * b.hp / b.max);
+          this.unload(b); P.credits += Math.round(B[b.type].cost * 0.5 * b.hp / b.max);
           this.emit('sell', { p, x: b.x, y: b.y, type: b.type }); this.raze(b); break;
         }
         case 'repair': { const b = this.get(c.id); if (b && !b.unit && b.p === p) b.fix = !b.fix && b.hp < b.max; break; }
         case 'rally': for (const b of mine(c.ids)) if (!b.unit) b.rally = { x: c.x, y: c.y }; break;
         case 'primary': { const b = this.get(c.id); if (b && b.p === p) for (const o of this.blds) if (o.p === p && o.type === b.type) o.prime = o === b; break; }
         case 'crew': this.board(P, c.id); break;
-        case 'helm': { // how the driver holds the controls, until the next one. f: forward, s: steer, a: aim in radians, r: how far off the aim point is, g: 1 cannon, 2 machine gun
+        case 'helm': { // how the driver holds the controls, until the next one. f: forward, s: steer, a: aim in radians, r: how far off the aim point is, g: 1 cannon or rifle, 2 machine gun, 4 scope up
           const u = this.get(P.crew), n = v => Number.isFinite(v) ? v : 0, k = v => Math.min(1, Math.max(-1, n(v)));
-          if (u && u.crew) u.crew = { f: k(c.f), s: k(c.s), a: wrap(k(c.a / 10) * 10), r: Math.max(1, n(c.r)), g: n(c.g) & 3, v: u.crew.v, w: u.crew.w, mg: u.crew.mg }; break;
+          if (u && u.crew) u.crew = { f: k(c.f), s: k(c.s), a: wrap(k(c.a / 10) * 10), r: Math.max(1, n(c.r)), g: n(c.g) & 7, v: u.crew.v, w: u.crew.w, mg: u.crew.mg }; break;
         }
         case 'power': this.support(P, c.x, c.y); break;
         case 'super': this.launch(P, c.x, c.y); break;
-        case 'resign': for (const e of this.blds.concat(this.units)) if (e.p === p) { e.hp = 0; this.kill(e, null); } break;
+        case 'resign': for (const e of this.blds.concat(this.units, this.inside())) if (e.p === p) { e.hp = 0; this.kill(e, null); } break;
       }
     }
 
     order(u, o) {
       if (u.crew) return; // whoever is driving decides
+      if (u.bed > 0 || u.dug) { if (o.t === 'attack') u.tgt = o.id; return; } // bedded in: nothing moves them, but they can pick a target within reach
       if (u.ref) { const r = this.get(u.ref); if (r && r.dock === u.id) r.dock = 0; }
       u.ord = o; u.tgt = 0; u.goal = null; u.stuck = 0; u.hs = o.t === 'harvest' ? 'seek' : null; u.cell = -1; u.ref = 0;
       u.ax = u.x; u.ay = u.y; if (u.ammo > 0) u.rearm = 0;
@@ -452,14 +468,16 @@
               if (b.crush && a.armor === 'inf' && b.sp > 0.02) { this.squash(a, b); break; }
             }
             let d = Math.sqrt(d2); if (d < 0.001) { dx = 0.01 * ((a.id % 3) - 1) + 0.005; dy = 0.01; d = hyp(dx, dy); }
+            if ((a.bed > 0 || b.bed > 0) && !this.foe(a.p, b.p)) continue; // friends step over sandbags
             const push = Math.min(0.12, (r - d) * 0.5);
             let wa = 0.5; if (a.goal && !b.goal) wa = 0.25; else if (b.goal && !a.goal) wa = 0.75;
             if (a.armor === 'inf' && b.armor !== 'inf') wa = 0.95; else if (b.armor === 'inf' && a.armor !== 'inf') wa = 0.05;
+            if (a.bed > 0) wa = 0; else if (b.bed > 0) wa = 1; // bedded in: only the other one gives way
             // slide past each other rather than meeting head-on
             const s = a.goal && b.goal ? 0.35 : 0;
             const ux = dx / d, uy = dy / d;
-            this.shift(a, (-ux - uy * -s) * push * 2 * wa, (-uy + ux * -s) * push * 2 * wa);
-            this.shift(b, (ux + uy * -s) * push * 2 * (1 - wa), (uy - ux * -s) * push * 2 * (1 - wa));
+            if (!(a.bed > 0)) this.shift(a, (-ux - uy * -s) * push * 2 * wa, (-uy + ux * -s) * push * 2 * wa);
+            if (!(b.bed > 0)) this.shift(b, (ux + uy * -s) * push * 2 * (1 - wa), (uy - ux * -s) * push * 2 * (1 - wa));
           }
         }
       }
@@ -527,6 +545,32 @@
     churn(x, y, r) { if (this.obs.size) for (const o of [...this.obs.values()]) if (hyp(o.i % N + 0.5 - x, (o.i / N | 0) + 0.5 - y) < r) { if (o.k === 'trap') { if ((o.hp -= 34) > 0) continue; } this.unlay(o, 'shell'); } }
 
     // ---------- room for vehicles ----------
+    // Following: stay near another unit of ours or an ally's, and fight whatever threatens it. Nobody can follow someone who is following them
+    canLead(p, e) { return !!e && !!e.unit && !e.dead && this.ally(p, e.p); }
+    canGuard(u, L) { if (!u.unit || u.type === 'harvester' || u.type === 'mcv') return false; for (let e = L, n = 0; e; n++) { if (e === u || n > 50) return false; e = e.ord.t === 'guard' ? this.get(e.ord.id) : null; } return true; }
+    guard(u, o, w) {
+      const L = this.get(o.id); if (!this.canLead(u.p, L)) { this.order(u, { t: 'idle' }); return; }
+      const d = hyp(L.x - u.x, L.y - u.y), every = (this.tick + u.id) % 8 === 0; let t = null;
+      if (w && !(u.ammo <= 0 && U[u.type].ammo)) {
+        t = u.tgt ? this.valid(u, w, u.tgt) : null;
+        if (every && this.tick - L.hit < 60 && L.foe) { const f = this.valid(u, w, L.foe); if (f && hyp(f.x - L.x, f.y - L.y) < 10) t = f; }
+        if (every && !t) t = this.scan(u, w, 2, false);
+        if (t && this.gap(u, t) > this.reach(w, t) && hyp(t.x - L.x, t.y - L.y) > 10) t = null; u.tgt = t ? t.id : 0;
+        if (t && d < 7) { this.engage(u, w, t, true); return; } if (t && U[u.type].turret && this.gap(u, t) <= this.reach(w, t)) this.engage(u, w, t, false);
+      }
+      if (d > 3) { if (!u.goal || (this.tick + u.id) % 15 === 0) { if (u.fly) u.goal = { x: L.x, y: L.y }; else this.go(u, L.x, L.y); } } else if (d < 2.2 || !(L.sp > 0.01)) u.goal = null;
+    }
+    // Soldiers behind sandbags. u.dug: told to be there. u.bed: how far they have got, 0 to 1. They stay put until told to pack up
+    canBed(u) { return u.unit && !u.dead && !u.in && u.armor === 'inf' && !!u.w && !(u.land > this.tick) && !this.byBridge(u.x, u.y); }
+    bed(u, on) { if (on && !u.dug) { if (!u.bed) this.order(u, { t: 'idle' }); u.dug = 1; u.tgt = 0; u.goal = null; } else if (!on) u.dug = 0; }
+    settle(u) { u.bed = u.dug ? Math.min(1, u.bed + DT / BED.dig) : Math.max(0, u.bed - DT / BED.out); }
+    bedded(u, w) {
+      u.goal = null; u.sp = 0; this.settle(u);
+      if (u.bed < 1) { u.tgt = 0; return; }
+      let t = u.tgt ? this.valid(u, w, u.tgt) : null; if (t && this.gap(u, t) > this.reach(w, t)) t = null;
+      if ((this.tick + u.id) % 8 === 0 && (!t || (!t.unit && !t.wp))) { const s = this.scan(u, w, 0, true); if (s && (!t || s.unit || s.wp)) t = s; }
+      u.tgt = t ? t.id : 0; if (t) this.engage(u, w, t, false); u.ta = u.a;
+    }
     // Depots mend any vehicle standing beside them, for a share of its price. canService: this one has something to mend
     bay(p, b) { return !!b && !b.unit && !b.dead && b.type === 'depot' && b.up >= 1 && this.ally(p, b.p); }
     canService(u) { return u.unit && !u.dead && !u.fly && u.armor !== 'inf' && u.hp < u.max; }
@@ -549,14 +593,24 @@
     }
     fits(p, type) { const n = this.needs(type); if (!n) return true; const [a, b] = this.room(p, U[type].fly); return a + n <= b; }
 
-    // ---------- a tank driven by a person ----------
+    // ---------- a tank driven by a person, or a marksman ----------
     // One for each player. Anything else as the id gets out.
     board(P, id) {
       const was = this.get(P.crew), u = this.get(id); if (was && was.crew) { was.crew = null; this.order(was, { t: 'idle' }); } P.crew = 0;
-      if (!u || !u.unit || u.dead || u.p !== P.id || !CREW[u.type] || u.land > this.tick) return;
+      if (!u || !u.unit || u.dead || u.p !== P.id || !CREW[u.type] || u.land > this.tick || (u.in && !this.defOf(this.get(u.in)).ports)) return;
       this.order(u, { t: 'idle' }); u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, w: 0, mg: 0 }; P.crew = u.id; this.emit('crew', { p: P.id, id: u.id });
     }
+    walk(u, c, K) { // a marksman: goes where the keys say, relative to where they look, and shoots along the line of sight
+      const still = u.in || u.bed > 0 || u.dug; if (u.bed > 0 || u.dug) this.settle(u); // up a tower or behind sandbags there is nowhere to walk
+      const top = U[u.type].speed * K.speed * this.players[u.p].spd * u.drag * (c.g & 4 ? K.scope : 1), l = Math.max(1, hyp(c.f, c.s)), near = (v, t) => { const m = (Math.abs(t) < Math.abs(v) ? K.brake : K.pull) * DT; return Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m; };
+      c.v = near(c.v, still ? 0 : c.f / l * top * (c.f < 0 ? K.back : 1)); c.w = near(c.w, still ? 0 : c.s / l * top * 0.8); u.a = u.ta = c.a; u.tgt = 0; const ca = G.num.cos(c.a), sa = G.num.sin(c.a), x = u.x, y = u.y;
+      if (c.v || c.w) this.shift(u, (ca * c.v - sa * c.w) * DT, (sa * c.v + ca * c.w) * DT); u.sp = hyp(u.x - x, u.y - y); u.goal = u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null;
+      if (!(c.g & 1) || u.cd > 0) return; const e = u.in && this.get(u.in), D = e ? this.defOf(e) : {}, w = W[u.w], R = K.range * (D.high || 1), off = u.sp > 0.01 ? K.wild[0] : c.g & 4 ? 0 : K.wild[1], a = c.a + (this.rnd() - 0.5) * 2 * off, m = G.num.cos(a), n = G.num.sin(a), end = Math.min(R, c.r + 0.5), from = D.over ? Math.max(0, end - 2) : 0;
+      const q = this.first(u.p, u.x + m * from, u.y + n * from, u.x + m * end, u.y + n * end, 0.06, u.in); u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); u.shot = this.tick; if (e && e.type === 'house') for (const P of this.players) if (P.vis[e.cy * N + e.cx]) e.spot |= P.mates;
+      this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit }); if (q.e && this.fair(u.p, q.e)) this.strike(u, q.e, w.dmg * (1 + u.rank * 0.2) * this.players[u.p].dmg, w.head, 0);
+    }
     helm(u) {
+      if (CREW[u.type].foot) { this.walk(u, u.crew, CREW[u.type]); return; }
       const c = u.crew, D = U[u.type], K = CREW[u.type], w = W[u.w], top = D.speed * K.speed * this.players[u.p].spd * u.drag, want = c.f > 0 ? c.f * top : c.f * top * K.back;
       const near = (v, t, m) => Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m;
       c.v = near(c.v, want, (want * c.v < 0 || Math.abs(want) < Math.abs(c.v) ? K.brake : K.pull) * DT);
@@ -574,7 +628,7 @@
       if (c.g & 2 && c.mg <= 0) {
         const g = W.coax, a = u.ta + (this.rnd() - 0.5) * 0.05, q = this.first(u.p, u.x, u.y, u.x + G.num.cos(a) * g.range, u.y + G.num.sin(a) * g.range, 0.1); c.mg = Math.round(g.cd * TPS);
         this.emit('fire', { id: u.id, k: 'mg', x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit });
-        if (q.e && this.foe(u.p, q.e.p)) this.strike(u, q.e, g.dmg * (1 + u.rank * 0.2) * this.players[u.p].dmg, g.head, 0);
+        if (q.e && this.fair(u.p, q.e)) this.strike(u, q.e, g.dmg * (1 + u.rank * 0.2) * this.players[u.p].dmg, g.head, 0);
       }
     }
     // Like shift, but keeps the front of the hull out of walls as well as its middle.
@@ -583,7 +637,8 @@
       if (stop(u.x + ex, u.y, u.x + dx + ex, u.y)) dx = 0; if (stop(u.x, u.y + ey, u.x, u.y + dy + ey)) dy = 0; this.shift(u, dx, dy);
     }
     // The first thing in the way of a shell: an enemy, a building, or high ground. Trees and friends don't stop it. fat: how near counts as a hit
-    first(p, x0, y0, x1, y1, fat) {
+    // skip: the id of a building that doesn't count, for someone firing out of it
+    first(p, x0, y0, x1, y1, fat, skip) {
       const dx = x1 - x0, dy = y1 - y0, l = hyp(dx, dy) || 1e-6, ux = dx / l, uy = dy / l; let best = l, e = null, wall = false;
       for (const t of this.units) {
         if (t.dead || t.fly || !this.foe(p, t.p)) continue; const ax = t.x - x0, ay = t.y - y0, al = ax * ux + ay * uy, r = t.r + fat; if (al < -r || al > best + r) continue;
@@ -591,10 +646,11 @@
       }
       for (let s = 0; s < best; s += 0.1) {
         const x = x0 + ux * s, y = y0 + uy * s; if (x < 0 || y < 0 || x >= N || y >= N) { best = s; e = null; wall = true; break; }
-        const i = (y | 0) * N + (x | 0), b = this.occ[i], t = this.map.type[i]; if (b) { best = s; e = this.get(b) || null; wall = true; break; } if (t === T.CLIFF || t === T.HOUSE) { best = s; e = null; wall = true; break; }
+        const i = (y | 0) * N + (x | 0), b = this.occ[i], t = this.map.type[i]; if (b && b !== skip) { best = s; e = this.get(b) || null; wall = true; break; } if (t === T.CLIFF) { best = s; e = null; wall = true; break; }
       }
       return { x: x0 + ux * best, y: y0 + uy * best, e, wall };
     }
+    fair(p, e) { return this.foe(p, e.p) || (e.type === 'house' && !this.ally(p, this.who(e))); } // what a person's own shots hurt: enemies, and houses without friends in them
     // A hit by a person's own aim, reported back so that the page can show it. from: the way the shell was going, for hits on the side and rear
     strike(u, t, dmg, head, K, dx, dy) {
       let k = 1, where = ''; if (K && t.unit && t.armor !== 'inf') { const f = (dx * G.num.cos(t.a) + dy * G.num.sin(t.a)); if (f > 0.6) { k = K.rear; where = 'rear'; } else if (f > -0.6) { k = K.side; where = 'side'; } }
@@ -604,8 +660,54 @@
     glide(s) {
       const dx = s.tx - s.x, dy = s.ty - s.y, l = hyp(dx, dy), v = Math.min(l, s.w.v * DT), ux = l ? dx / l : 1, uy = l ? dy / l : 0, q = this.first(s.p, s.x, s.y, s.x + ux * v, s.y + uy * v, 0.12);
       s.x = q.x; s.y = q.y; if (!q.e && !q.wall && l > v) return; s.dead = 1; s.tx = s.x; s.ty = s.y;
-      const by = this.get(s.by) || this.players[s.p]; this.emit('hit', { k: s.k, x: s.x, y: s.y, b: q.wall }); if (q.e && this.foe(s.p, q.e.p)) this.strike(by.unit ? by : { p: s.p }, q.e, s.dmg, s.w.head, s.free, ux, uy);
+      const by = this.get(s.by) || this.players[s.p]; this.emit('hit', { k: s.k, x: s.x, y: s.y, b: q.wall }); if (q.e && this.fair(s.p, q.e)) this.strike(by.unit ? by : { p: s.p }, q.e, s.dmg, s.w.head, s.free, ux, uy);
       for (const e of this.units) if (e !== q.e && !e.dead && !e.fly && this.foe(s.p, e.p)) { const d = this.gap(s, e); if (d < s.free.splash) this.hurt(e, s.dmg * 0.5 * (1 - d / s.free.splash / 2), s.w.head, by); }
+    }
+
+    // ---------- soldiers inside things ----------
+    // Anything with `seats` in data.js holds soldiers: e.men is who is inside, u.in the id of what they are in. While inside, a soldier is out of
+    // this.units (but still in this.ents), so nothing can shoot at, push, heal or draw them. riders() keeps them where the holder is and lets them fire.
+    defOf(e) { return e.unit ? U[e.type] : B[e.type]; }
+    inside() { const l = []; if (this.held) for (const L of [this.units, this.blds]) for (const e of L) if (e.men.length) l.push(...e.men); return l; }
+    free(e) { return (this.defOf(e).seats || 0) - e.men.length; }
+    // Could this soldier get in there now? Not how far away it is
+    canLoad(u, e) { return !!u && !!e && u.unit === 1 && u.armor === 'inf' && !u.dead && !u.in && !u.crew && !(u.bed > 0 || u.dug) && !(u.land > this.tick) && !e.dead && this.free(e) > 0 && (e.unit ? !e.crew : e.up >= 1) && (e.p === u.p || (e.type === 'house' && (!e.men.length || e.men[0].p === u.p))); }
+    mayLoad(u, e) { return this.canLoad(u, e) || (!!e && !!u && e.type === 'house' && !e.dead && e.men.length > 0 && this.known(u.p, e) < 0 && this.canLoad(u, Object.assign({}, e, { men: [] }))); } // the same, as far as they know: an enemy may be hiding in there
+    target(id) { const t = this.get(id); return t && t.in ? this.get(t.in) : t; } // whoever aims at a soldier inside something hits the thing they are in
+    load(u, e) { // puts one in at once
+      if (!this.canLoad(u, e)) return false; this.order(u, { t: 'idle' }); const used = e.men.map(m => m.slot); let k = 0; while (used.includes(k)) k++;
+      u.slot = k; u.in = e.id; u.sp = 0; u.out = null; u.drag = 1; e.door = { x: u.x, y: u.y }; e.men.push(u); this.held++; this.units = this.units.filter(q => q !== u); this.hash(); this.seat(e, u); u.px = u.x; u.py = u.y;
+      this.emit('load', { p: u.p, id: u.id, at: e.id, x: e.x, y: e.y }); return true;
+    }
+    seat(e, u) { // where in it: at a window or a rail in a building, so that they shoot from the edge
+      if (e.unit) { u.x = e.x; u.y = e.y; return; } const a = u.slot * 2 * Math.PI / Math.max(2, this.defOf(e).seats) - 0.785, r = Math.min(e.w, e.h) / 2 * (e.w > 1 ? 0.75 : 0.42); u.x = e.x + G.num.cos(a) * r; u.y = e.y + G.num.sin(a) * r;
+    }
+    // Everybody out, onto the nearest free ground, and off to x, y if given. False if there is no ground close by, as over water
+    unload(e, x, y) {
+      if (!e.men.length) return true; const d = e.unit ? e : e.door, i = this.nearest(d.x, d.y, 0); if (i < 0 || hyp(i % N + 0.5 - d.x, (i / N | 0) + 0.5 - d.y) > 3.5) return false;
+      const men = e.men, reg = this.region[i], cx = i % N + 0.5, cy = (i / N | 0) + 0.5; e.men = []; e.spot = 0;
+      men.forEach((u, k) => {
+        const r = k ? 0.55 * Math.sqrt(k) : 0, j = this.nearest(cx + G.num.cos(k * 2.4) * r, cy + G.num.sin(k * 2.4) * r, reg); u.x = u.px = j % N + 0.5 + (k % 2 ? 0.2 : -0.2); u.y = u.py = (j / N | 0) + 0.5 + (k % 3 - 1) * 0.2;
+        u.in = 0; this.held--; this.units.push(u); if (u.crew) { this.players[u.p].crew = 0; u.crew = null; } this.order(u, { t: 'idle' });
+      });
+      this.hash(); this.emit('unload', { p: men[0].p, id: e.id, x: e.x, y: e.y, n: men.length }); if (Number.isFinite(x) && Number.isFinite(y)) this.formation(men, x, y, 'move'); return true;
+    }
+    spill(e, by) { // it was destroyed with people in it
+      if (!e.men.length) return; const f = this.defOf(e).spill, men = e.men; if (f === undefined || f < 1) this.unload(e);
+      for (const u of men) { if (u.in) { u.hp = 0; this.kill(u, by); } else if (f) { u.hp -= u.max * f; if (u.hp <= 0) this.kill(u, by); } }
+    }
+    boost(e, w) { const k = this.defOf(e).high || 1; if (k === 1) return w; const c = this.far || (this.far = new Map()); let q = c.get(w); if (!q) c.set(w, q = {}); return q[k] || (q[k] = Object.assign({}, w, { range: w.range * k }, w.airRange ? { airRange: w.airRange * k } : {})); }
+    gun(u) { const w = W[u.w], e = u.in && this.get(u.in); return w && e ? this.boost(e, w) : w; } // a soldier's weapon, with the reach it has from where they are
+    riders() {
+      for (const L of [this.units, this.blds]) for (const e of L) {
+        if (e.dead || !e.men.length) continue; const D = this.defOf(e); if (e.type === 'house' && (this.tick + e.id) % 10 === 0) for (const q of this.units) if (!q.dead && !q.fly && this.foe(e.men[0].p, q.p) && this.gap(q, e) < 2.5) e.spot |= this.players[q.p].mates;
+        for (const u of e.men) {
+          if (e.unit) { u.x = e.x; u.y = e.y; u.px = e.px; u.py = e.py; } u.pa = u.a; u.pt = u.ta; if (u.dead) continue; if (u.cd > 0) u.cd--; if (u.crew) { this.helm(u); continue; } if (!D.ports || !u.w || (e.unit && e.stun > this.tick)) continue;
+          const w = this.gun(u); let t = u.tgt ? this.valid(u, w, u.tgt) : null; if (t && (this.gap(u, t) > this.reach(w, t) || this.gap(u, t) < (w.min || 0))) t = null;
+          if (!t && (this.tick + u.id) % 8 === 0) t = this.scan(u, w, 0, false); u.tgt = t ? t.id : 0; if (!t) continue;
+          const aim = G.num.atan2(t.y - u.y, t.x - u.x); u.a = u.ta = turnTo(u.a, aim, 14 * DT); if (u.cd <= 0 && Math.abs(wrap(aim - u.a)) < 0.15) { if (e.type === 'house') for (const P of this.players) if (P.id === this.who(t) || P.vis[e.cy * N + e.cx]) e.spot |= P.mates; this.fire(u, w, t); } // the flash gives them away
+        }
+      }
     }
 
     // ---------- making things ----------
@@ -614,7 +716,7 @@
       const u = {
         id: this.nid++, unit: 1, type, p, x, y, px: x, py: y, a: a || 0, pa: a || 0, ta: a || 0, pt: a || 0, hp, max: hp, armor: d.armor, r: d.r,
         w: d.w || null, fly: d.fly ? 1 : 0, hov: d.hover ? 1 : 0, crush: d.crush ? 1 : 0, cd: 0, tgt: 0, goal: null, wp: null, ord: { t: 'idle' }, sp: 0, stuck: 0,
-        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, drag: 1, land: 0, mend: 0, hold: 0, mag: 0, ammo: d.ammo || 0, rearm: 0, crew: null,
+        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, drag: 1, land: 0, mend: 0, hold: 0, mag: 0, bed: 0, dug: 0, ammo: d.ammo || 0, rearm: 0, crew: null, in: 0, slot: 0, men: [],
       };
       this.units.push(u); this.ents.set(u.id, u); return u;
     }
@@ -622,7 +724,7 @@
       const d = B[type];
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
-        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0,
+        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0,
       };
       b.pt = b.ta;
       this.blds.push(b); this.ents.set(b.id, b);
@@ -665,7 +767,7 @@
       this.addBuilding('hq', u.p, cx, cy); return true;
     }
     has(p, type) { for (const b of this.blds) if (b.p === p && b.type === type && !b.dead && b.up >= 1) return true; return false; }
-    count(p, type) { let n = 0; for (const e of (U[type] ? this.units : this.blds)) if (e.p === p && e.type === type && !e.dead) n++; return n; }
+    count(p, type) { let n = 0; for (const e of (U[type] ? this.units : this.blds)) if (e.p === p && e.type === type && !e.dead) n++; if (U[type]) for (const e of this.inside()) if (e.p === p && e.type === type && !e.dead) n++; return n; }
     allowed(p, type) { const d = U[type] || B[type] || X[type], P = this.players[p]; return !(d.fac && d.fac !== P.fac) && !P.tech[type] && d.req.every(r => this.has(p, r)) && !(d.max && this.count(p, type) >= d.max); }
     enqueue(P, type) {
       const d = U[type] || B[type] || X[type]; if (!d || !d.q || !this.allowed(P.id, type)) return;
@@ -746,17 +848,17 @@
       }
       if (w.airOnly) return best;
       for (const t of this.blds) {
-        if (t.p < 0 || mates >> t.p & 1 || t.dead) continue;
-        if (!t.wp && !blds || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
+        const tp = t.p < 0 ? this.known(p, t) : t.p; if (tp < 0 || mates >> tp & 1 || t.dead) continue; const arms = t.wp || (t.men.length > 0 && B[t.type].ports);
+        if (!arms && !blds || !this.canHit(w, t) || (w.stun && t.stun && this.tick < t.stun + 30)) continue;
         if (Math.abs(t.x - e.x) > R + 3 || Math.abs(t.y - e.y) > R + 3) continue;
         const d = this.gap(e, t); if (d > w.range + extra || d < (w.min || 0) || !(t.seen >> p & 1)) continue;
-        const s = d + (t.wp && t.wp !== 'sam' ? 0.5 : 7) - WARHEAD[w.head].bldg * 3;
+        const s = d + (arms && t.wp !== 'sam' ? 0.5 : 7) - WARHEAD[w.head].bldg * 3;
         if (s < bs) { bs = s; best = t; }
       }
       return best;
     }
     valid(e, w, id) {
-      const t = this.get(id); if (!t || t.dead || this.ally(e.p, t.p) || !this.canHit(w, t)) return null;
+      const t = this.get(id); if (!t || t.dead || t.in || this.ally(e.p, t.p) || !this.canHit(w, t)) return null; if (t.type === 'house') { const o = this.known(e.p, t); return o >= 0 && this.foe(e.p, o) ? t : null; }
       return (t.unit ? this.sees(e.p, t) : t.seen >> e.p & 1) ? t : null;
     }
     fire(e, w, t) {
@@ -837,13 +939,14 @@
     }
     hurt(t, dmg, head, by) {
       if (t.dead) return;
+      if (head === 'snipe' && !t.unit && t.men.length && B[t.type].ports) { this.hurt(t.men[Math.floor(this.rnd() * t.men.length)], dmg * 0.5, head, by); return; } // a marksman picks off the people inside, not the walls
       const m = head === 'none' ? 1 : WARHEAD[head][t.armor];
-      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1) * (t.crew ? CREW[t.type].take : 1);
+      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1) * (t.crew ? CREW[t.type].take : 1) * (t.bed >= 1 ? BED.take : 1);
       const bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
-      if (t.p >= 0 && !this.ally(t.p, bp)) {
-        if (this.tick - t.hit > 40) this.emit('attacked', { p: t.p, x: t.x, y: t.y, id: t.id, unit: t.unit, type: t.type });
-        t.hit = this.tick; t.foe = by && by.x !== undefined ? by.id : 0;
-        const br = this.players[t.p].brain; if (br && by && by.x !== undefined) br.alarm(t, by);
+      const tp = this.who(t); if (tp >= 0 && !this.ally(tp, bp)) {
+        if (this.tick - t.hit > 40) this.emit('attacked', { p: tp, x: t.x, y: t.y, id: t.id, unit: t.unit, type: t.type });
+        t.hit = this.tick; t.foe = by && by.x !== undefined ? by.in || by.id : 0;
+        const br = this.players[tp].brain; if (br && by && by.x !== undefined) br.alarm(t, by);
       }
       if (!t.unit && t.type === 'power' && this.tick % 10 === 0) this.power();
       if (t.hp <= 0) this.kill(t, by);
@@ -859,13 +962,13 @@
           if (r > by.rank) { by.rank = r; this.emit('rank', { p: by.p, id: by.id, x: by.x, y: by.y, r }); }
         }
       }
-      if (t.unit) this.emit('die', { type: t.type, p: t.p, x: t.x, y: t.y, a: t.a, fly: t.fly, flat: t.flat });
-      else { this.emit('bdie', { type: t.type, p: t.p, x: t.x, y: t.y, w: t.w, h: t.h }); this.raze(t); }
+      if (t.unit) { this.emit('die', { type: t.type, p: t.p, x: t.x, y: t.y, a: t.a, fly: t.fly, flat: t.flat, in: t.in }); if (t.men.length) this.spill(t, by); }
+      else { this.emit('bdie', { type: t.type, p: t.p, x: t.x, y: t.y, w: t.w, h: t.h }); this.raze(t, by); }
     }
-    raze(b) { // take a building off the map
+    raze(b, by) { // take a building off the map
       b.dead = 1;
       for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) this.occ[(b.cy + y) * N + b.cx + x] = 0;
-      this.reserve(); this.ver++; this.power();
+      this.reserve(); this.ver++; this.power(); if (b.men.length) this.spill(b, by);
     }
     launch(P, x, y) {
       if (P.sup < SUPER_TIME * TPS || !this.has(P.id, 'silo')) return;
@@ -911,6 +1014,7 @@
         if (b && hyp(b.x - u.x, b.y - u.y) < 0.8) { u.goal = null; u.sp = 0; if ((this.tick + u.id) % 40 === 0 && ++u.ammo >= D.ammo) u.rearm = 0; } else u.goal = b ? { x: b.x, y: b.y } : null;
         this.drive(u); u.ta = u.a; return;
       }
+      if (u.bed > 0 || u.dug) { this.bedded(u, W[u.w]); return; }
       if (D.heal) { if ((this.tick + u.id) % 10 === 0) this.mend(u, D.heal); if (o.t === 'amove' && u.hold > this.tick) { u.sp = 0; return; } }
       if (o.t === 'enter') {
         const b = this.get(o.id);
@@ -918,13 +1022,20 @@
         else if (this.gap(u, b) < 0.45) { this.enter(u, b); return; }
         else if (!u.goal) this.goBuilding(u, b);
       }
+      if (o.t === 'load') { // on the way into something, which may be on the move itself
+        const e = this.get(o.id); if (!this.mayLoad(u, e)) { this.order(u, { t: 'idle' }); this.drive(u); return; }
+        if (this.gap(u, e) < (e.unit ? 0.95 : 0.5)) { if (!this.load(u, e)) this.order(u, { t: 'idle' }); return; }
+        if (e.unit ? (this.tick + u.id) % 10 === 0 : !u.goal) { if (!u.goal && (o.tries = (o.tries || 0) + 1) > 12) this.order(u, { t: 'idle' }); else if (e.unit) this.go(u, e.x, e.y); else this.goBuilding(u, e); }
+        this.drive(u); u.ta = u.a; return;
+      }
       if (o.t === 'lay') { this.lay(u); this.drive(u); u.ta = u.a; return; }
       const w = u.w && W[u.w];
-      if (w) {
+      if (o.t === 'guard') this.guard(u, o, w);
+      else if (w) {
         const look = (this.tick + u.id) % 8 === 0;
         if (o.t === 'attack') {
-          const t = this.get(o.id);
-          if (!t || t.dead || this.ally(u.p, t.p)) this.order(u, { t: 'idle' });
+          const t = this.target(o.id);
+          if (!t || t.dead || this.ally(u.p, this.who(t))) this.order(u, { t: 'idle' });
           else { u.tgt = t.id; this.engage(u, w, t, true); }
         } else {
           let t = u.tgt ? this.valid(u, w, u.tgt) : null;
@@ -967,7 +1078,7 @@
     enter(u, b) {
       u.dead = 1; u.gone = 1;
       if (this.ally(u.p, b.p)) { b.hp = b.max; b.fix = false; this.power(); this.emit('fixed', { p: u.p, x: b.x, y: b.y }); return; }
-      const old = b.p; b.p = u.p; b.rally = null; b.prime = false; b.fix = false; b.tgt = 0; b.seen |= this.players[u.p].mates;
+      if (b.men.length) this.unload(b); const old = b.p; b.p = u.p; b.rally = null; b.prime = false; b.fix = false; b.tgt = 0; b.seen |= this.players[u.p].mates;
       if (b.type === 'derrick') this.players[u.p].credits += 500;
       this.power(); this.emit('capture', { p: u.p, old, type: b.type, x: b.x, y: b.y });
     }
@@ -1054,6 +1165,7 @@
     sweep() {
       let d = false;
       for (const u of this.units) if (u.dead) { d = true; this.ents.delete(u.id); if (u.ref) { const r = this.get(u.ref); if (r && r.dock === u.id) r.dock = 0; } }
+      if (this.held) for (const L of [this.units, this.blds]) for (const e of L) if (e.men.some(u => u.dead)) { for (const u of e.men) if (u.dead) { this.held--; this.ents.delete(u.id); } e.men = e.men.filter(u => !u.dead); if (!e.men.length) e.spot = 0; }
       if (d) { this.units = this.units.filter(u => !u.dead); this.hash(); }
       d = false; for (const b of this.blds) if (b.dead) { d = true; this.ents.delete(b.id); }
       if (d) this.blds = this.blds.filter(b => !b.dead);
@@ -1067,8 +1179,9 @@
           for (const [dx, dy] of disc(r)) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < N && y < N) { const i = y * N + x; P.vis[i] = 1; P.expl[i] = 1; } }
         };
         for (const u of this.units) if (P.mates >> u.p & 1) stamp(u, U[u.type].sight + (u.crew ? CREW[u.type].sight : 0));
+        for (const u of this.inside()) if (P.mates >> u.p & 1) stamp(u, U[u.type].sight + (u.crew ? CREW[u.type].sight : 0));
         for (const b of this.blds) if (b.p >= 0 && P.mates >> b.p & 1) stamp(b, B[b.type].sight + (b.w > 1 ? 1 : 0));
-        for (const b of this.blds) if (!(b.seen >> P.id & 1)) { for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (P.vis[(b.cy + y) * N + b.cx + x]) b.seen |= P.mates; }
+        for (const b of this.blds) if (!(b.seen >> P.id & 1)) { const V = b.type === 'house' ? P.expl : P.vis; for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (V[(b.cy + y) * N + b.cx + x]) b.seen |= P.mates; }
       }
     }
     growOre() { for (const i of this.oreCells) if (!this.occ[i] && this.ore[i] < this.oreMax[i]) this.ore[i] = Math.min(this.oreMax[i], this.ore[i] + 14); this.oreVer++; }
@@ -1076,7 +1189,7 @@
       if (this.over) return;
       for (const P of this.players) if (P.alive) {
         const ok = this.blds.some(b => b.p === P.id && b.type !== 'derrick') || this.units.some(u => u.p === P.id && u.type === 'mcv');
-        if (!ok) { P.alive = false; for (const o of [...this.obs.values()]) if (o.p === P.id) this.unlay(o, 'worn'); for (const u of this.units) if (u.p === P.id) { u.hp = 0; this.kill(u, null); } for (const b of this.blds) if (b.p === P.id && !b.dead) { b.p = -1; b.tgt = 0; b.fix = false; } this.emit('defeat', { p: P.id }); } // their derricks are up for grabs again
+        if (!ok) { P.alive = false; for (const o of [...this.obs.values()]) if (o.p === P.id) this.unlay(o, 'worn'); for (const u of this.units.concat(this.inside())) if (u.p === P.id) { u.hp = 0; this.kill(u, null); } for (const b of this.blds) if (b.p === P.id && !b.dead) { b.p = -1; b.tgt = 0; b.fix = false; } this.emit('defeat', { p: P.id }); } // their derricks are up for grabs again
       }
       const left = this.players.filter(p => p.alive); // over once everyone left is on one side. winner: one of them
       if (left.every(p => this.ally(p.id, left[0].id))) { this.over = { winner: left.length ? left[0].id : -1, tick: this.tick }; this.emit('over', this.over); }
@@ -1084,7 +1197,7 @@
     // cheap fingerprint, for checking that two runs stayed identical
     sum() {
       let h = this.tick; const mix = v => { h = (Math.imul(h ^ (v | 0), 16777619) + 12345) | 0; };
-      for (const u of this.units) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); }
+      for (const u of this.units.concat(this.inside())) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); mix(u.in); }
       for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); } for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
       return h;
     }
