@@ -50,7 +50,7 @@
     sight(me) {
       const o = this.cam.position, v = new V3(0, 0, -1).transformDirection(this.cam.matrixWorld), h = hyp(v.x, v.z) || 1e-6; let end = FAR, e = null;
       for (const u of this.sim.units) {
-        if (u.id === me || u.dead || !this.seen(u)) continue; const dx = u.x - o.x, dz = u.y - o.z, t = (dx * v.x + dz * v.z) / (h * h); if (t < 0.5 || t > end) continue; if (Math.abs(dx * v.z - dz * v.x) / h > (this.ride.foot ? u.r + 0.06 : u.r * 1.05 + 0.08)) continue;
+        if (u.id === me || u.dead || !this.seen(u) || this.hid(u)) continue; const dx = u.x - o.x, dz = u.y - o.z, t = (dx * v.x + dz * v.z) / (h * h); if (t < 0.5 || t > end) continue; if (Math.abs(dx * v.z - dz * v.x) / h > (this.ride.foot ? u.r + 0.06 : u.r * 1.05 + 0.08)) continue;
         const f = this.floor(u, u.x, u.y) + this.alt(u), y = o.y + v.y * t; if (y > f - 0.12 && y < f + this.models[u.type].top + 0.12) { end = t; e = u; }
       }
       let t = 0.3; for (; t < end; t += 0.12) { const x = o.x + v.x * t, y = o.y + v.y * t, z = o.z + v.z * t; if (x < 0 || z < 0 || x >= N || z >= N) break; if (hyp(x - this.ride.x, z - this.ride.z) < 0.9) continue; if (y < Math.max(-0.34, this.world.at(x, z))) { e = null; break; } const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); if (b && b.id !== this.ride.at && this.seen(b) && y < this.models[b.type].top) { e = b; break; } }
@@ -164,7 +164,7 @@
     const m = 20 * k, bw = 230 * k, by = h - m - 16 * k, f = u.hp / u.max; x.fillStyle = '#0b100fd0'; x.fillRect(m - 3, by - 3, bw + 6, 16 * k + 6); x.fillStyle = f > 0.6 ? '#8fdc4f' : f > 0.3 ? '#f2bd45' : '#ee4b32'; x.fillRect(m, by, bw * f, 16 * k); text(`${U[u.type].name}, ${Math.ceil(u.hp)} of ${u.max}` + (u.rank ? u.rank > 1 ? ', elite' : ', veteran' : ''), m, by - 10 * k, 18, '#f4ead2', 'left'); if (u.stun > sim.tick) text('Frozen', cx, h * 0.32, 26, '#9fd0ff');
     // what is around, bottom right, with the way you look at the top
     const Q = 92 * k, X = w - m - Q, Y = h - m - Q, z = Q / 26, a = -cam.yaw - RIGHT, ca = Math.cos(a), sa = Math.sin(a); x.save(); x.beginPath(); x.arc(X, Y, Q, 0, 7); x.fillStyle = '#0c1211c8'; x.fill(); x.clip(); x.fillStyle = '#ffffff14'; x.beginPath(); x.moveTo(X, Y); x.arc(X, Y, Q, -RIGHT - 0.65, -RIGHT + 0.65); x.fill(); x.strokeStyle = '#ffffff2e'; x.lineWidth = 1; x.beginPath(); x.arc(X, Y, reach * z, 0, 7); x.stroke();
-    const dot = (e, s) => { const dx = (e.x - cam.x) * z, dy = (e.y - cam.z) * z; if (dx * dx + dy * dy > (Q + 8) * (Q + 8)) return; x.fillStyle = e.p < 0 ? '#b9b2a0' : e.p === me ? '#a8ee6a' : sim.ally(me, e.p) ? '#7fb8ff' : '#ff5a40'; x.fillRect(X + dx * ca - dy * sa - s / 2, Y + dx * sa + dy * ca - s / 2, s, s); };
+    const dot = (e, s) => { const own = e.p === me || v.hid(e); const dx = (e.x - cam.x) * z, dy = (e.y - cam.z) * z; if (dx * dx + dy * dy > (Q + 8) * (Q + 8)) return; x.fillStyle = e.p < 0 ? '#b9b2a0' : own ? '#a8ee6a' : sim.ally(me, e.p) ? '#7fb8ff' : '#ff5a40'; x.fillRect(X + dx * ca - dy * sa - s / 2, Y + dx * sa + dy * ca - s / 2, s, s); };
     for (const b of sim.blds) if (v.seen(b)) dot(b, b.w * z * 0.9); for (const q of sim.units) if (q !== u && !q.dead && v.seen(q)) dot(q, (q.armor === 'inf' ? 3.5 : 6) * k); x.restore();
     x.save(); x.translate(X, Y); x.rotate(u.a + a); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(8 * k, 0); x.lineTo(-6 * k, 5 * k); x.lineTo(-6 * k, -5 * k); x.fill(); x.restore(); void W; void T;
   };

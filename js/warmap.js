@@ -26,7 +26,7 @@
   function outline() { const v = P.view, c = [[0, 0], [v.w - P.side(), 0], [v.w - P.side(), v.h], [0, v.h]].map(a => v.ground(a[0], a[1])); return c.every(Boolean) ? c.map(g => [g.x - v.x, g.y - v.z]) : null; }
   function at(e) { const r = cv.getBoundingClientRect(), d = G.preview.move(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2, G.preview.scale(r.width, r.height, 1)), x = N / 2 + d[0], y = N / 2 + d[1]; return x < 0 || y < 0 || x >= N || y >= N ? null : { x, y }; }
   function thing(p) { // what is under the pointer
-    const s = P.sim(), v = P.view, near = 10 / G.preview.scale(cv.clientWidth, cv.clientHeight, 1); let best = null, bd = near; for (const u of s.units) if (!u.dead && v.seen(u)) { const d = hyp(u.x - p.x, u.y - p.y); if (d < bd) { bd = d; best = u; } }
+    const s = P.sim(), v = P.view, near = 10 / G.preview.scale(cv.clientWidth, cv.clientHeight, 1); let best = null, bd = near; for (const u of s.units) if (!u.dead && v.seen(u) && !v.hid(u)) { const d = hyp(u.x - p.x, u.y - p.y); if (d < bd) { bd = d; best = u; } }
     const b = s.blds.find(b => !b.dead && v.seen(b) && p.x >= b.cx - 0.5 && p.y >= b.cy - 0.5 && p.x < b.cx + b.w + 0.5 && p.y < b.cy + b.h + 0.5); return b && (!best || bd > near * 0.5) ? b : best;
   }
   const hex = p => '#' + COLORS[p.color].hex.toString(16).padStart(6, '0');
@@ -44,7 +44,7 @@
     plain();
     for (const e of s.units) if (!e.dead && v.seen(e)) {
       const [x, y] = to(e.x, e.y), f = e.armor === 'inf' ? 3 : 4.6; q.beginPath(); if (e.fly) { q.moveTo(x, y - f * 1.3 * u); q.lineTo(x + f * 1.2 * u, y + f * u); q.lineTo(x - f * 1.2 * u, y + f * u); q.closePath(); } else if (e.armor === 'inf') q.arc(x, y, f * u, 0, 7); else q.rect(x - f * u * 0.85, y - f * u * 0.85, f * u * 1.7, f * u * 1.7);
-      q.fillStyle = hex(s.players[e.p]); q.fill(); q.lineWidth = (v.sel.has(e.id) ? 2.4 : 1.4) * u; q.strokeStyle = v.sel.has(e.id) ? '#ffd95a' : edge(e.p); q.stroke();
+      q.fillStyle = hex(s.players[v.hid(e) ? me : e.p]); q.fill(); q.lineWidth = (v.sel.has(e.id) ? 2.4 : 1.4) * u; q.strokeStyle = v.sel.has(e.id) ? '#ffd95a' : edge(v.hid(e) ? me : e.p); q.stroke();
     }
     const box = (x, y, c, dash) => { if (!frame) return; q.beginPath(); frame.forEach((f, i) => { const [a, b] = to(x + f[0], y + f[1]); i ? q.lineTo(a, b) : q.moveTo(a, b); }); q.closePath(); q.setLineDash(dash ? [6 * u, 5 * u] : []); q.lineWidth = 2 * u; q.strokeStyle = c; q.stroke(); q.setLineDash([]); };
     const aim = P.aiming(); box(v.x, v.z, '#fff'); if (over && !aim) box(over.x, over.y, '#ffffffa0', true);
