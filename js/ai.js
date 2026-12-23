@@ -62,8 +62,8 @@
       if (!n('barracks')) return 'barracks';
       if (spare < 45) return 'power';
       if (!n('factory')) return 'factory';
-      { const [a, b] = s.room(P.id); if (b - a < 3 && s.allowed(P.id, 'depot')) return spare < 20 ? 'power' : 'depot'; }
       if (n('refinery') < Math.min(2, d.ref)) return 'refinery';
+      if (!n('depot') && sec > 130) return 'depot'; // somewhere to mend
       if (!n('radar') && sec > 150) return spare < 60 ? 'power' : 'radar';
       if (d.tier > 1) {
         if (!n('mill') && sec > 260 && P.credits > 1800 && n('factory')) return spare < 50 ? 'power' : 'mill';
@@ -88,7 +88,7 @@
       for (let y = Math.max(2, (h.y | 0) - 20); y < Math.min(N - 4, h.y + 20); y++) for (let x = Math.max(2, (h.x | 0) - 20); x < Math.min(N - 4, h.x + 20); x++) {
         const cx = x + D.w / 2, cy = y + D.h / 2; let sc;
         const dh = hyp(cx - h.x, cy - h.y);
-        if (D.reach) { const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = Math.abs(dh - 15) - f * 0.5; for (const b of own) if (b.type === type) sc += Math.max(0, 14 - hyp(b.x - cx, b.y - cy)); }
+        if (type === 'tower') { const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = Math.abs(dh - 15) - f * 0.5; for (const b of own) if (b.type === type) sc += Math.max(0, 14 - hyp(b.x - cx, b.y - cy)); }
         else if (D.w1) {
           const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = -f + Math.abs(dh - 8) * 0.5;
           for (const b of own) if (b.wp) { const q = hyp(b.x - cx, b.y - cy); if (q < 4.5) sc += (4.5 - q) * 3; }
@@ -121,7 +121,8 @@
         else if (P.credits > (thrift ? 2600 : 500)) {
           const l = [['tank', 5], ['buggy', 1], ['flak', s.units.some(u => u.fly && this.foe(u)) ? 4 : 0.7]];
           const seen = s.units.some(u => this.foe(u) && U[u.type].armor !== 'inf' && s.sees(id, u));
-          for (const [k, w] of [['howitzer', 1.2], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
+          const guns = s.blds.filter(b => this.foe(b) && b.wp && !b.dead && b.seen & P.mates).length; // artillery is the answer to a base full of guns
+          for (const [k, w] of [['howitzer', 1.2 + Math.min(4, guns * 0.5)], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
           if (d.tier > 1 && s.tick > 300 * TPS && this.n('carrier') + this.n('heron') < 1 && this.rides < 3 && this.foot() > 6) l.push(['carrier', 1.5]);
           if (s.allowed(id, 'fixer') && this.army().length > 9 && this.n('fixer') < 2) l.push(['fixer', 3]);
           const fit = l.filter(q => s.fits(id, q[0])); if (fit.length && (d.mix === 1 || s.rnd() < d.mix)) this.cmd({ t: 'build', type: pick(fit) });
@@ -223,7 +224,7 @@
       const { s, P } = this, k = FAC[P.fac].support, d = POWERS[k]; if (!P.radar || P.pw < d.time * TPS) return;
       let best = null, bs = 1100;
       if (k === 'rush') { // when a good part of an attack is in the fight
-        const L = s.units.filter(u => this.wave.has(u.id) && !u.dead && !u.fly && s.sees(P.id, u)); bs = 5; for (const e of L) if (e.tgt) { const v = L.filter(f => hyp(f.x - e.x, f.y - e.y) < d.r).length; if (v > bs) { bs = v; best = e; } }
+        const L = s.units.filter(u => this.wave.has(u.id) && !u.dead && !u.fly && s.sees(P.id, u)); bs = 3; for (const e of L) if (e.tgt) { const v = L.filter(f => hyp(f.x - e.x, f.y - e.y) < d.r).length; if (v > bs) { bs = v; best = e; } }
       } else {
         const L = s.units.filter(u => this.foe(u) && !u.fly && !u.dead && s.sees(P.id, u)).concat(s.blds.filter(b => this.foe(b) && s.sees(P.id, b)));
         const worth = e => k === 'pulse' ? (e.armor === 'inf' || (!e.unit && !e.wp) ? 0 : (U[e.type] || B[e.type]).cost) : (U[e.type] || B[e.type]).cost * (e.unit ? 1 : 0.5);
