@@ -3,7 +3,7 @@
 (function (G) {
   const { ORE, TPS, PACE, U, B, X, FIELDS, MK, SPY, PLANTS, LAY, DIFF } = G.data;
   const { N } = G.map;
-  const LEAN = { works: { guns: 3, plate: 3, drive: 1, ore: 2, tech: 2 }, yard: { guns: 2, plate: 1, drive: 3, ore: 3, tech: 1 }, dynamo: { guns: 2, plate: 2, drive: 1, ore: 2, tech: 3 } }; // how likely a computer is to pick each field, by the plant it goes for first
+  const LEAN = { works: { guns: 3, plate: 2, drive: 1, ore: 3, tech: 1 }, yard: { guns: 2, plate: 2, drive: 3, ore: 2, tech: 1 }, dynamo: { guns: 2, plate: 2, drive: 1, ore: 3, tech: 2 } }; // how likely a computer is to pick each field, by the plant it goes for first
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
 
   class AI {
