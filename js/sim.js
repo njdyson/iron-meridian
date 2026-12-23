@@ -178,9 +178,9 @@
         case 'rally': for (const b of mine(c.ids)) if (!b.unit) b.rally = { x: c.x, y: c.y }; break;
         case 'primary': { const b = this.get(c.id); if (b && b.p === p) for (const o of this.blds) if (o.p === p && o.type === b.type) o.prime = o === b; break; }
         case 'crew': this.board(P, c.id); break;
-        case 'helm': { // how the driver holds the controls, until the next one. f: forward, s: steer, a: aim in radians, r: how far off the aim point is, g: 1 cannon or rifle, 2 machine gun, 4 scope up
+        case 'helm': { // how the driver holds the controls, until the next one. f: forward, s: steer, a: aim in radians, r: how far off the aim point is, g: 1 main gun, 2 second gun, 4 scope up, 8 sight on an aircraft
           const u = this.get(P.crew), n = v => Number.isFinite(v) ? v : 0, k = v => Math.min(1, Math.max(-1, n(v)));
-          if (u && u.crew) u.crew = { f: k(c.f), s: k(c.s), a: wrap(k(c.a / 10) * 10), r: Math.max(1, n(c.r)), g: n(c.g) & 7, v: u.crew.v, w: u.crew.w, mg: u.crew.mg }; break;
+          if (u && u.crew) Object.assign(u.crew, { f: k(c.f), s: k(c.s), a: wrap(k(c.a / 10) * 10), r: Math.max(1, n(c.r)), g: n(c.g) & 15 }); break;
         }
         case 'power': this.support(P, c.x, c.y); break;
         case 'super': this.launch(P, c.x, c.y); break;
@@ -595,12 +595,13 @@
     }
     fits(p, type) { const n = this.needs(type); if (!n) return true; const [a, b] = this.room(p, this.berths(type)); return a + n <= b; }
 
-    // ---------- a tank driven by a person, or a marksman ----------
+    // ---------- a vehicle driven by a person, or a marksman ----------
     // One for each player. Anything else as the id gets out.
     board(P, id) {
-      const was = this.get(P.crew), u = this.get(id); if (was && was.crew) { was.crew = null; this.order(was, { t: 'idle' }); } P.crew = 0;
+      const was = this.get(P.crew), u = this.get(id); if (was && was.crew) { const k = was.crew.was; was.crew = null; this.order(was, { t: k }); } P.crew = 0;
       if (!u || !u.unit || u.dead || u.p !== P.id || !CREW[u.type] || u.land > this.tick || (u.in && !this.defOf(this.get(u.in)).ports)) return;
-      this.order(u, { t: 'idle' }); u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, w: 0, mg: 0 }; P.crew = u.id; this.emit('crew', { p: P.id, id: u.id });
+      const k = u.ord.t === 'harvest' ? 'harvest' : 'idle'; this.order(u, { t: 'idle' }); u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, w: 0, mg: 0, was: k }; // was: what it goes back to
+      P.crew = u.id; this.emit('crew', { p: P.id, id: u.id });
     }
     walk(u, c, K) { // a marksman: goes where the keys say, relative to where they look, and shoots along the line of sight
       const still = u.in || u.bed > 0 || u.dug; if (u.bed > 0 || u.dug) this.settle(u); // up a tower or behind sandbags there is nowhere to walk
@@ -616,22 +617,37 @@
       const c = u.crew, D = U[u.type], K = CREW[u.type], w = W[u.w], top = D.speed * K.speed * this.players[u.p].spd * u.drag, want = c.f > 0 ? c.f * top : c.f * top * K.back;
       const near = (v, t, m) => Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m;
       c.v = near(c.v, want, (want * c.v < 0 || Math.abs(want) < Math.abs(c.v) ? K.brake : K.pull) * DT);
-      c.w = near(c.w, (c.f < 0 ? -c.s : c.s) * K.turn, 9 * DT); u.a = wrap(u.a + c.w * DT); // backing up steers like a car
+      const swing = w && !D.turret && !c.f && !c.s; // a gun fixed to the hull: standing still, the whole vehicle turns to where you look
+      c.w = swing ? Math.max(-K.turn, Math.min(K.turn, wrap(c.a - u.a) * 6)) : near(c.w, (c.f < 0 ? -c.s : c.s) * K.turn, 9 * DT); u.a = wrap(u.a + c.w * DT); // backing up steers like a car
       const x = u.x, y = u.y, ca = G.num.cos(u.a), sa = G.num.sin(u.a), d = c.v * DT; if (d) this.nudge(u, ca * d, sa * d);
       const got = (u.x - x) * ca + (u.y - y) * sa; if (Math.abs(got) < Math.abs(d) * 0.7) c.v = got / DT; // run into something: the speed is gone
       u.sp = hyp(u.x - x, u.y - y); u.goal = u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null; // on the move, friends make way
-      u.ta = turnTo(u.ta, c.a, D.turret * DT); u.tgt = 0; if (c.mg > 0) c.mg--;
-      const m = G.num.cos(u.ta), n = G.num.sin(u.ta);
-      if (c.g & 1 && u.cd <= 0) {
-        u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); u.shot = this.tick; const l = Math.min(K.range, c.r), tx = u.x + m * l, ty = u.y + n * l;
-        this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a: u.ta, tx, ty });
-        this.shots.push({ k: u.w, p: u.p, by: u.id, x: u.x, y: u.y, px: u.x, py: u.y, sx: u.x, sy: u.y, id: 0, tx, ty, dmg: w.dmg * (1 + u.rank * 0.2) * this.players[u.p].dmg, w, l, born: this.tick, air: 0, tair: 0, free: K });
-      }
-      if (c.g & 2 && c.mg <= 0) {
+      u.ta = D.turret ? turnTo(u.ta, c.a, D.turret * DT) : u.a; u.tgt = 0; if (c.mg > 0) c.mg--;
+      if (D.heal && (this.tick + u.id) % 10 === 0) this.mend(u, D.heal); if (u.type === 'harvester') this.scoop(u);
+      if (w && c.g & 1 && u.cd <= 0) this.shoot(u, c, K, w);
+      if (K.coax && c.g & 2 && c.mg <= 0) {
         const g = W.coax, a = u.ta + (this.rnd() - 0.5) * 0.05, q = this.first(u.p, u.x, u.y, u.x + G.num.cos(a) * g.range, u.y + G.num.sin(a) * g.range, 0.1); c.mg = Math.round(g.cd * TPS);
         this.emit('fire', { id: u.id, k: 'mg', x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit });
         if (q.e && this.fair(u.p, q.e)) this.strike(u, q.e, g.dmg * (1 + u.rank * 0.2) * this.players[u.p].dmg, g.head, 0);
       }
+    }
+    // Fire the main gun of a driven vehicle along its barrel, in the way that kind of gun works
+    shoot(u, c, K, w) {
+      u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); if (w.burst) { u.mag = (u.mag || w.burst) - 1; if (u.mag) u.cd = Math.round(w.gap * TPS); } u.shot = this.tick;
+      const dmg = w.dmg * (1 + u.rank * 0.2) * this.players[u.p].dmg, a = u.ta + (K.wild ? (this.rnd() - 0.5) * 2 * K.wild : 0), m = G.num.cos(a), n = G.num.sin(a);
+      if (!w.v) { // there at once. With the sight on an aircraft (g bit 8), guns that can reach one shoot over everything else
+        const air = !!w.air && !!(c.g & 8), q = this.first(u.p, u.x, u.y, u.x + m * K.range, u.y + n * K.range, air ? 0.4 : 0.1, 0, air);
+        this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a, tx: q.x, ty: q.y, tair: air, tb: q.e && !q.e.unit }); if (!q.e || !this.fair(u.p, q.e)) return;
+        if (w.stun) this.freeze(q.e, w.stun); this.strike(u, q.e, dmg, w.head, 0); return;
+      }
+      const j = w.scatter || 0, l = Math.max(w.min || 0, Math.min(K.range, c.r)), tx = u.x + m * l + (j ? (this.rnd() - 0.5) * 2 * j : 0), ty = u.y + n * l + (j ? (this.rnd() - 0.5) * 2 * j : 0);
+      this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a, tx, ty });
+      this.shots.push({ k: u.w, p: u.p, by: u.id, x: u.x, y: u.y, px: u.x, py: u.y, sx: u.x, sy: u.y, id: 0, tx, ty, dmg, w, l, born: this.tick, air: 0, tair: 0, free: w.arc ? null : K, hand: 1 });
+    }
+    // A harvester with a person at the wheel digs wherever it stands on ore. It takes its load home by itself once they get out.
+    scoop(u) {
+      const i = (u.y | 0) * N + (u.x | 0); if (Math.abs(u.crew.v) > 0.2 || u.cargo >= LOAD || !this.ore[i]) { u.dig = 0; return; }
+      u.dig = (u.dig || 0) + 1; if (u.dig % DIG) return; const got = Math.min(50, this.ore[i]); this.ore[i] -= got; this.oreVer++; u.cargo = Math.min(LOAD, u.cargo + got * (this.gem[i] ? 2 : 1));
     }
     // Like shift, but keeps the front of the hull out of walls as well as its middle.
     nudge(u, dx, dy) {
@@ -640,13 +656,14 @@
     }
     // The first thing in the way of a shell: an enemy, a building, or high ground. Trees and friends don't stop it. fat: how near counts as a hit
     // skip: the id of a building that doesn't count, for someone firing out of it
-    first(p, x0, y0, x1, y1, fat, skip) {
+    // sky: only aircraft count, and nothing on the ground is in the way
+    first(p, x0, y0, x1, y1, fat, skip, sky) {
       const dx = x1 - x0, dy = y1 - y0, l = hyp(dx, dy) || 1e-6, ux = dx / l, uy = dy / l; let best = l, e = null, wall = false;
       for (const t of this.units) {
-        if (t.dead || this.up(t) || !this.foe(p, t.p)) continue; const ax = t.x - x0, ay = t.y - y0, al = ax * ux + ay * uy, r = t.r + fat; if (al < -r || al > best + r) continue;
+        if (t.dead || this.up(t) !== !!sky || !this.foe(p, t.p)) continue; const ax = t.x - x0, ay = t.y - y0, al = ax * ux + ay * uy, r = t.r + fat; if (al < -r || al > best + r) continue;
         const ac = Math.abs(ax * uy - ay * ux); if (ac > r) continue; const at = Math.max(0, al - Math.sqrt(r * r - ac * ac)); if (at < best) { best = at; e = t; }
       }
-      for (let s = 0; s < best; s += 0.1) {
+      if (!sky) for (let s = 0; s < best; s += 0.1) {
         const x = x0 + ux * s, y = y0 + uy * s; if (x < 0 || y < 0 || x >= N || y >= N) { best = s; e = null; wall = true; break; }
         const i = (y | 0) * N + (x | 0), b = this.occ[i], t = this.map.type[i]; if (b && b !== skip) { best = s; e = this.get(b) || null; wall = true; break; } if (t === T.CLIFF) { best = s; e = null; wall = true; break; }
       }
@@ -937,7 +954,7 @@
           if (!s.w.burst) this.churn(s.tx, s.ty, s.w.splash * 0.7);
           for (const e of this.units.concat(this.blds)) {
             if (e.dead || this.up(e)) continue; const d = this.gap({ x: s.tx, y: s.ty }, e);
-            if (d < s.w.splash) this.hurt(e, s.dmg * (1 - 0.6 * d / s.w.splash) * (this.ally(s.p, e.p) ? 0.4 : 1), s.w.head, by);
+            if (d >= s.w.splash) continue; const n = s.dmg * (1 - 0.6 * d / s.w.splash) * (this.ally(s.p, e.p) ? 0.4 : 1); if (s.hand && this.foe(s.p, e.p)) this.strike(by.unit ? by : { p: s.p }, e, n, s.w.head, 0); else this.hurt(e, n, s.w.head, by);
           }
         } else if (t && !t.dead && !(s.dodge && Math.abs((t.x - s.x) * (s.ty - s.sy) - (t.y - s.y) * (s.tx - s.sx)) > 0.5 * hyp(s.tx - s.sx, s.ty - s.sy))) this.hurt(t, s.dmg, s.w.head, by);
       }
