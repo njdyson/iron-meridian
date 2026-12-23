@@ -780,7 +780,7 @@
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
         up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, mk: 0, refit: 0, field: '', job: null,
       };
-      b.pt = b.ta; if (this.canMark(p, type)) this.mark(b); if (this.canMark(p, type)) this.mark(b);
+      b.pt = b.ta; if (this.canMark(p, type)) this.mark(b);
       this.blds.push(b); this.ents.set(b.id, b);
       for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const i = (cy + y) * N + cx + x; this.occ[i] = b.id; this.ore[i] = 0; this.obs.delete(i); }
       this.reserve(); this.ver++;
