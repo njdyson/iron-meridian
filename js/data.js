@@ -77,10 +77,10 @@
       { name: 'Hard rounds', cost: 800, time: 20, tip: 'Units and defences do 5% more damage.' }, { name: 'Better sights', cost: 1200, time: 30, tip: '10% more damage.' }, { name: 'Demolition charges', cost: 1800, time: 42, req: 'lab', tip: '15% more damage, and a further 25% against buildings.' }] },
     plate: { name: 'Armour', tip: '5% less damage taken with each level', arm: 0.05, best: { heal: 1 }, lv: [
       { name: 'Thicker plates', cost: 700, time: 20, tip: 'Units take 5% less damage.' }, { name: 'Layered armour', cost: 1100, time: 30, tip: '10% less damage.' }, { name: 'Field workshops', cost: 1600, time: 42, req: 'lab', tip: '15% less damage, and vehicles slowly mend themselves away from the fighting.' }] },
-    drive: { name: 'Mobility', tip: 'Quicker and cheaper units, built sooner', spd: 0.05, make: 0.1, cheap: 0.04, lv: [
-      { name: 'Tuned engines', cost: 700, time: 18, tip: 'Units move 5% faster, are built 10% faster and cost 4% less.' }, { name: 'Assembly lines', cost: 1100, time: 27, tip: '10% faster, built 20% faster and 8% cheaper.' }, { name: 'War economy', cost: 1600, time: 38, req: 'lab', tip: '15% faster, built 30% faster and 12% cheaper.' }] },
-    ore: { name: 'Industry', tip: 'More money from ore, quicker building', ore: 0.08, raise: 0.15, best: { oil: 2 }, lv: [
-      { name: 'Better refining', cost: 800, time: 20, tip: 'Ore is worth 8% more and buildings go up 15% faster.' }, { name: 'Steelworks', cost: 1200, time: 30, tip: 'Ore 16% more, buildings 30% faster.' }, { name: 'Deep drilling', cost: 1800, time: 42, req: 'lab', tip: 'Ore 24% more, buildings 45% faster, and oil derricks pay double.' }] },
+    drive: { name: 'Mobility', tip: 'Quicker and cheaper units, built sooner', spd: 0.05, make: 0.1, cheap: 0.05, lv: [
+      { name: 'Tuned engines', cost: 700, time: 18, tip: 'Units move 5% faster, are built 10% faster and cost 5% less.' }, { name: 'Assembly lines', cost: 1100, time: 27, tip: '10% faster, built 20% faster and 10% cheaper.' }, { name: 'War economy', cost: 1600, time: 38, req: 'lab', tip: '15% faster, built 30% faster and 15% cheaper.' }] },
+    ore: { name: 'Industry', tip: 'More money from ore, quicker building', ore: 0.07, raise: 0.1, best: { oil: 2 }, lv: [
+      { name: 'Better refining', cost: 800, time: 20, tip: 'Ore is worth 7% more and buildings go up 10% faster.' }, { name: 'Steelworks', cost: 1200, time: 30, tip: 'Ore 14% more, buildings 20% faster.' }, { name: 'Deep drilling', cost: 1800, time: 42, req: 'lab', tip: 'Ore 21% more, buildings 30% faster, and oil derricks pay double.' }] },
     tech: { name: 'Technology', tip: 'Better defences and superweapons', best: { charge: 1, grid: 1.25 }, lv: [
       { name: 'Fortification', cost: 800, time: 20, tip: 'Bunkers, gun turrets and missile sites can be upgraded: more damage, health and range.' }, { name: 'Advanced weapons', cost: 1200, time: 30, tip: 'Arc towers, rocket batteries and bastion guns can be upgraded too.' }, { name: 'Overcharge', cost: 1800, time: 42, req: 'lab', tip: 'Your support powers and missile charge half as fast again, and power plants make 25% more.' }] },
   };
@@ -90,7 +90,7 @@
     arc: { name: 'Storm tower', lv: 2, dmg: 1.25, range: 1.2 }, battery: { name: 'Salvo battery', lv: 2, dmg: 1.25, range: 1.2 }, bastion: { name: 'Siege bastion', lv: 2, dmg: 1.25, range: 1.2 },
     bunker: { name: 'Heavy bunker', lv: 1, dmg: 1.2, range: 1 }, turret: { name: 'Heavy turret', lv: 1, dmg: 1.2, range: 1 }, sam: { name: 'Heavy missile site', lv: 1, dmg: 1.2, range: 1.5 },
   };
-  const REFIT = { hp: 1.25, price: 0.35, time: 8 };
+  const REFIT = { hp: 1.2, price: 0.35, time: 8 };
 
   // speed cells/s, r = collision radius, turn = radians/s
   const U = {
