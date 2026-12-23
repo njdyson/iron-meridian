@@ -1,7 +1,7 @@
 // Driving a vehicle or walking a soldier yourself: the camera, the controls, and what is drawn over the picture.
 // Someone on foot has `foot` in CREW: always seen from the eyes, with the weapon brought up to the eye to see further (cam.zoom), and maybe up a tower or in a house (cam.at).
 // Only a marksman looks through a scope (cam.glass). In a vehicle the view turns along with the hull when the driver steers (crew.tow), and the body rocks on its springs (sprung).
-// The rules are in sim.js (board, helm, ram, walk, use, glide). This file only turns keys and mouse into commands, once a tick, and shows the result.
+// The rules are in sim.js (board, helm, ram, walk, use, leave, glide). This file only turns keys and mouse into commands, once a tick, and shows the result.
 (function (G) {
   const { U, B, W, CREW, TPS } = G.data, { N, T } = G.map, { hyp, wrap } = G.simUtil, V3 = THREE.Vector3, $ = id => document.getElementById(id);
   // Where the driver's eyes are in the inside view: forward from the middle of what turns, up, and to the right. Everything else sits just over the top of its model
@@ -18,7 +18,7 @@
     dismount() { const c = this.ride; if (!c) return; this.ride = null; G.shared.uRide.value = 0; const k = this.cam; k.near = 1; k.far = 220; k.fov = 30; k.updateProjectionMatrix(); if (this.world) { this.world.px = 1e9; this.world.outdoors(false); } this.look(c.x, c.z); },
     saddle(al, dt) {
       const c = this.ride, w = this.world, u = this.sim.get(c.id), k = this.cam;
-      if (u) { c.x = u.px + (u.x - u.px) * al; c.z = u.py + (u.y - u.py) * al; const f = this.floor(u, c.x, c.z); c.y = c.y === undefined ? f : c.y + (f - c.y) * Math.min(1, dt * 14); c.ta = u.pt + wrap(u.ta - u.pt) * al; if (!c.foot && u.crew) { const w = u.crew.tow - u.crew.tw * (1 - al); if (c.tow !== undefined) c.yaw = wrap(c.yaw + w - c.tow); c.tow = w; } }
+      if (u) { c.x = u.px + (u.x - u.px) * al; c.z = u.py + (u.y - u.py) * al; const b = u.in && this.sim.get(u.in), f = b && b.type === 'house' ? this.world.raw(b.x, b.y) : this.floor(u, c.x, c.z); c.y = c.y === undefined ? f : c.y + (f - c.y) * Math.min(1, dt * 14); c.ta = u.pt + wrap(u.ta - u.pt) * al; if (!c.foot && u.crew) { const w = u.crew.tow - u.crew.tw * (1 - al); if (c.tow !== undefined) c.yaw = wrap(c.yaw + w - c.tow); c.tow = w; } }
       if (u) { c.at = u.in; this.sprung(c, u, al, dt); const fov = c.foot ? 2 * Math.atan(Math.tan(26 * Math.PI / 180) / (c.z1 = (c.z1 || 1) * Math.pow(c.zoom / (c.z1 || 1), Math.min(1, dt * 14)))) * 180 / Math.PI : 52 + 5 * c.go * c.go; if (Math.abs(k.fov - fov) > 0.01) { k.fov = fov; k.updateProjectionMatrix(); } }
       if (c.foot) { this.stand(c, u, dt); return; }
       c.kick = (c.kick || 0) * Math.exp(-dt * 9); const j = () => (Math.random() - 0.5) * Math.min(0.12, this.fx.shake * 0.5), lean = Math.cos(c.yaw - c.hull), p = c.pitch + c.kick * 0.012 + (c.fp ? c.nose * lean * 0.7 : 0), cp = Math.cos(p), dx = Math.cos(c.yaw) * cp, dy = Math.sin(p), dz = Math.sin(c.yaw) * cp, o = k.position;
@@ -40,7 +40,7 @@
     // On foot: the camera is the soldier's eye. It sways a little, more on the move, which only matters through the scope
     stand(c, u, dt) {
       const k = this.cam, o = k.position, T = this.t, go = u ? Math.min(1, u.sp / 0.05) : 0, scoped = c.zoom > 1.4, sw = u ? (scoped ? 0.0016 + go * 0.012 : go * 0.006) : 0; c.kick = (c.kick || 0) * Math.exp(-dt * 6); c.step = (c.step || 0) + dt * go * 9;
-      const e = c.at ? this.sim.get(c.at) : null, want = u ? (e ? this.perch(u) + (e.w > 1 ? 0.55 : 0.68) : scoped && !go ? 0.56 : 0.72) : 0.15; c.eye = c.eye === undefined ? want : c.eye + (want - c.eye) * Math.min(1, dt * (u ? 7 : 3));
+      const e = c.at ? this.sim.get(c.at) : null, want = u ? (e ? e.type === 'house' ? G.models.ROOM.floor + 0.68 : this.perch(u) + (e.w > 1 ? 0.55 : 0.68) : scoped && !go ? 0.56 : 0.72) : 0.15; c.eye = c.eye === undefined ? want : c.eye + (want - c.eye) * Math.min(1, dt * (u ? 7 : 3));
       const yaw = c.yaw + Math.sin(T * 0.9) * sw + Math.sin(T * 2.1) * sw * 0.4, p = c.pitch + Math.sin(T * 1.3 + 1) * sw + c.kick * 0.03 / Math.sqrt(c.zoom), cp = Math.cos(p), dx = Math.cos(yaw) * cp, dy = Math.sin(p), dz = Math.sin(yaw) * cp;
       o.set(c.x, c.y + c.eye + Math.abs(Math.sin(c.step)) * 0.018 * go, c.z); k.lookAt(o.x + dx, o.y + dy, o.z + dz); k.updateMatrixWorld(); this.around(c, o, scoped ? 11 : 6);
     },
@@ -60,6 +60,12 @@
     front(x, z, k) { const c = this.ride, dx = x - c.x, dz = z - c.z, d = hyp(dx, dz); return d < FAR + k && (d < 9 + k || dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw) > d * 0.35); },
     crowds(u, x, z) { const c = this.ride, o = this.cam.position; if (c.foot) return u.id === c.id; return u.id !== c.id && !c.fp && hyp(x - o.x, z - o.z) < c.free * 0.8 && hyp(x - c.x, z - c.z) < c.free + 0.6; }, // a friend standing between the camera and the tank is left out of the picture
     fine(x, z) { const d = hyp(x - this.ride.x, z - this.ride.z) / (this.ride.foot ? this.ride.zoom : 1), s = this.crowd || this.lv > 0 ? 0.6 : 1; this.near = d < 9 * s; this.far = d > 20 * s; },
+    // From inside a house: how far along the line of sight one of its own walls is, or 0 if it goes out through a window
+    indoor(o, v) {
+      const b = this.ride.at && this.sim.get(this.ride.at); if (!b || b.type !== 'house') return 0; const R = G.models.ROOM, X = b.w / 2 - R.out, Z = b.h / 2 - R.out, tx = v.x ? (b.x + Math.sign(v.x) * X - o.x) / v.x : 1e9, tz = v.z ? (b.y + Math.sign(v.z) * Z - o.z) / v.z : 1e9, t = Math.min(tx, tz);
+      const out = d => { const q = t + d / Math.max(1e-6, Math.abs(tx < tz ? v.x : v.z)), y = o.y + v.y * q - this.world.raw(b.x, b.y), a = tx < tz ? o.z + v.z * q - b.cy : o.x + v.x * q - b.cx; return y > R.sill + 0.01 && y < R.head - 0.02 && Math.abs(a - Math.floor(a) - 0.5) < R.win / 2 - 0.02; };
+      return out(-0.06) && out(0) && out(0.1) ? 0 : Math.max(0.05, t); // walls are thick, so an opening is narrower at a slant
+    },
     // Where the middle of the screen points: the nearest unit, building or ground under it
     sight(me) {
       const o = this.cam.position, v = new V3(0, 0, -1).transformDirection(this.cam.matrixWorld), h = hyp(v.x, v.z) || 1e-6; let end = FAR, e = null;
@@ -68,6 +74,7 @@
         const f = this.floor(u, u.x, u.y) + this.alt(u), y = o.y + v.y * t; if (y > f - 0.12 && y < f + this.models[u.type].top + 0.12) { end = t; e = u; }
       }
       let t = 0.3; for (; t < end; t += 0.12) { const x = o.x + v.x * t, y = o.y + v.y * t, z = o.z + v.z * t; if (x < 0 || z < 0 || x >= N || z >= N) break; if (hyp(x - this.ride.x, z - this.ride.z) < 0.9) continue; if (y < Math.max(-0.34, this.world.at(x, z))) { e = null; break; } const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); if (b && b.id !== this.ride.at && this.seen(b) && y < this.kind(b).top) { e = b; break; } }
+      const wall = this.indoor(o, v); if (wall) return { x: o.x + v.x * wall, y: o.y + v.y * wall, z: o.z + v.z * wall, e: null, wall: 1 };
       t = Math.min(t, end); return { x: o.x + v.x * t, y: o.y + v.y * t, z: o.z + v.z * t, e };
     },
   });
@@ -108,7 +115,8 @@
   let P = null; // what ui.js gives us: view, cmd, sim, me, note, canvas, pause, gone, live
   const keys = {}, R = { on: false }, KEY = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
   const foot = () => !!cam && !!cam.foot;
-  let cam = null, guns = 0, last = '', hits = [], hurts = [], hp = 0, dead = 0, aim = null, held = false, since = 0, wasReady = true, keepDist = 27, edge = 0;
+  let cam = null, guns = 0, tap = 0, // tap: a key pressed since the last tick, even if it is up again already
+    last = '', hits = [], hurts = [], hp = 0, dead = 0, aim = null, held = false, since = 0, wasReady = true, keepDist = 27, edge = 0;
   const unit = () => { const u = cam && P.sim().get(cam.id); return u && !u.dead ? u : null; };
   R.can = u => !!u && !!u.unit && !u.dead && u.p === P.me() && !!CREW[u.type] && !(u.in && !P.sim().defOf(P.sim().get(u.in)).ports);
   R.init = o => {
@@ -124,12 +132,13 @@
   function turn(x, y) { if (Math.abs(x) > 400 || Math.abs(y) > 400) return; const k = 0.0022 * (cam.foot ? 0.8 / Math.pow(cam.zoom, 0.9) : cam.fp ? 0.8 : 1); cam.yaw = wrap(cam.yaw + x * k); cam.pitch = Math.max(cam.foot ? -1.2 : -0.75, Math.min(cam.sky ? 1 : 0.4, cam.pitch - y * k)); } // some browsers report one huge jump when the mouse is caught
   const zoom = z => { const m = CREW[cam.type].zoom; cam.zoom = z < 1.35 ? 1 : Math.min(m, Math.max(Math.min(m, 1.8), z)); if (cam.zoom > 1) cam.last = cam.zoom; }; // under about twice, the scope comes down
   const swap = () => { if (cam.foot) { const z = cam.zoom > 1 ? 1 : cam.last || 4, l = cam.last; zoom(z); if (z === 1) cam.last = l; G.audio.play('click', 0.3); return; } cam.fp = !cam.fp; if (!cam.fp) cam.dist = 3.6; };
+  const hints = u => { const room = u.in && P.sim().get(u.in).type === 'house'; $('ride-keys').innerHTML = (cam.foot ? [!(u.in && !room) && ['W A S D', 'walk'], ['Mouse', u.w ? 'aim' : 'look'], u.w && ['Left', SHOT[u.w] || 'shoot'], ['Right', cam.glass ? 'scope' : u.w ? 'aim closely' : 'look closer'], cam.glass && ['Wheel', 'zoom'], u.in ? ['E', room ? 'go out' : 'climb down'] : ['E', u.type === 'engineer' ? 'go inside, mend a bridge' : 'go inside'], u.type === 'medic' && ['Stand near', 'heals'], ['Esc', 'leave']].filter(Boolean) : [['W A S D', 'drive'], ['Mouse', u.w ? 'aim' : 'look'], u.w && ['Left', SHOT[u.w] || 'fire'], CREW[u.type].coax && ['Right', 'machine gun'], U[u.type].ore && ['Stop on ore', 'digs'], U[u.type].seats && ['U', 'everyone out'], ['V', 'inside or behind'], ['Esc', 'get out']].filter(Boolean)).map(q => (q[0] === 'W A S D' ? 'WASD'.split('') : [q[0]]).map(t => `<kbd>${t}</kbd>`).join('') + ' ' + q[1]).join(' '); };
   R.lock = () => { try { const q = P.canvas.requestPointerLock(); if (q && q.catch) q.catch(() => { /* not allowed here, or too soon after Esc: the plain mouse still steers, and the next click tries again */ }); } catch (e) { /* same */ } };
   R.enter = id => {
     const u = P.sim().get(id); if (!R.can(u)) return false; const v = P.view, fresh = !R.on; if (fresh) keepDist = v.tdist;
     P.cmd({ t: 'crew', id }); if (cam && !cam.foot !== !CREW[u.type].foot) cam = null; if (!fresh) v.ride = null;
-    cam = Object.assign(cam || { fp: !!CREW[u.type].foot || u.type === 'buggy', dist: 3.6, last: 4 }, { id, type: u.type, lob: !!(u.w && W[u.w].arc), sky: !!(u.w && W[u.w].air), foot: !!CREW[u.type].foot, glass: u.type === 'marks', tow: undefined, acc: 0, v0: 0, hull: u.a, go: 0, nose: 0, tip: 0, sp: [0, 0], zoom: 1, up: 0, door: null, at: u.in, eye: undefined, yaw: u.a, pitch: -0.12, kick: 0, x: u.x, y: undefined, z: u.y, ta: u.ta, free: 0 }); R.on = true; R.id = id; dead = 0; since = 0; last = ''; hits = []; hurts = []; hp = u.hp; wasReady = true;
-    document.body.classList.add('ride'); R.lock(); v.sel.clear(); if (fresh) v.mount(cam); else v.ride = cam; $('ride-keys').innerHTML = (cam.foot ? [!cam.at && ['W A S D', 'walk'], ['Mouse', u.w ? 'aim' : 'look'], u.w && ['Left', SHOT[u.w] || 'shoot'], ['Right', cam.glass ? 'scope' : u.w ? 'aim closely' : 'look closer'], cam.glass && ['Wheel', 'zoom'], !cam.at && u.type === 'engineer' && ['Hold E', 'go into a building, mend a bridge'], !cam.at && u.type === 'spy' && ['Hold E', 'go into a building'], u.type === 'medic' && ['Stand near', 'heals'], ['Esc', 'leave']].filter(Boolean) : [['W A S D', 'drive'], ['Mouse', u.w ? 'aim' : 'look'], u.w && ['Left', SHOT[u.w] || 'fire'], CREW[u.type].coax && ['Right', 'machine gun'], U[u.type].ore && ['Stop on ore', 'digs'], U[u.type].seats && ['U', 'everyone out'], ['V', 'inside or behind'], ['Esc', 'get out']].filter(Boolean)).map(q => (q[0] === 'W A S D' ? 'WASD'.split('') : [q[0]]).map(t => `<kbd>${t}</kbd>`).join('') + ' ' + q[1]).join(' '); P.changed(); $('ride').hidden = false; $('ride-dead').hidden = true; G.audio.engine(!cam.foot); return true;
+    cam = Object.assign(cam || { fp: !!CREW[u.type].foot || u.type === 'buggy', dist: 3.6, last: 4 }, { id, type: u.type, lob: !!(u.w && W[u.w].arc), sky: !!(u.w && W[u.w].air), foot: !!CREW[u.type].foot, glass: u.type === 'marks', was: u.in, dark: 0, tow: undefined, acc: 0, v0: 0, hull: u.a, go: 0, nose: 0, tip: 0, sp: [0, 0], zoom: 1, up: 0, door: null, at: u.in, eye: undefined, yaw: u.a, pitch: -0.12, kick: 0, x: u.x, y: undefined, z: u.y, ta: u.ta, free: 0 }); R.on = true; R.id = id; dead = 0; since = 0; last = ''; hits = []; hurts = []; hp = u.hp; wasReady = true;
+    document.body.classList.add('ride'); R.lock(); v.sel.clear(); if (fresh) v.mount(cam); else v.ride = cam; hints(u); P.changed(); $('ride').hidden = false; $('ride-dead').hidden = true; G.audio.engine(!cam.foot); return true;
   };
   R.stop = () => { // back to the view from above, without touching the battle
     if (!R.on) return; R.on = false; guns = 0; for (const k in keys) keys[k] = 0; const v = P.view, id = cam.id; v.dismount(); v.dist = v.tdist = Math.max(12, keepDist); document.body.classList.remove('ride'); $('ride').hidden = true; G.audio.engine(false); if (document.pointerLockElement) document.exitPointerLock(); cam = null; R.id = 0; P.changed(id);
@@ -137,14 +146,17 @@
   R.leave = () => { if (!R.on) return; if (!dead) P.cmd({ t: 'crew', id: 0 }); R.stop(); };
   R.key = e => { // true if the key was ours
     if (!R.on) return false; const k = KEY[e.code]; if (e.code !== 'F5' && !e.ctrlKey && !e.metaKey) e.preventDefault(); if (k) { keys[k] = 1; return true; } if (e.repeat) return true;
-    if (e.code === 'Escape') { R.leave(); } else if (e.code === 'KeyV' || (cam.foot && e.code.startsWith('Shift'))) swap(); else if (e.code === 'Space') guns |= 1; else if (e.code === 'KeyE' && cam.foot) guns |= 16; else if (e.code === 'KeyU' && !cam.foot && unit() && unit().men.length) { P.cmd({ t: 'unload', ids: [cam.id] }); G.audio.play('order', 0.6); } else if (e.code === 'KeyP') { P.pause(); } return true;
+    if (e.code === 'Escape') { R.leave(); } else if (e.code === 'KeyV' || (cam.foot && e.code.startsWith('Shift'))) swap(); else if (e.code === 'Space') guns |= 1; else if (e.code === 'KeyE' && cam.foot) { guns |= 16; tap = 16; } else if (e.code === 'KeyU' && !cam.foot && unit() && unit().men.length) { P.cmd({ t: 'unload', ids: [cam.id] }); G.audio.play('order', 0.6); } else if (e.code === 'KeyP') { P.pause(); } return true;
   };
   // Once before every tick: how the controls stand, if anything has changed
   R.tick = () => {
     if (!R.on) return; const u = unit(); if (!u) return; if (++since < 3) return; if (!u.crew) { if (since > 6) R.stop(); return; }
-    if (u.crew && !cam.foot) { cam.acc = (u.crew.v - cam.v0) * TPS; cam.v0 = u.crew.v; } if (cam.foot && !u.in) { const b = P.sim().near(u); cam.door = b ? { n: b.type === 'bridge' ? 'bridge' : B[b.type].name.toLowerCase(), t: b.type === 'bridge' ? 'mend' : u.type === 'spy' ? 'slip into' : P.sim().ally(u.p, b.p) || b.ruin ? 'repair' : 'capture', f: b.type === 'bridge' ? b.hp / b.max : 0, gone: b.type !== 'bridge' } : null; }
+    if (u.crew && !cam.foot) { cam.acc = (u.crew.v - cam.v0) * TPS; cam.v0 = u.crew.v; } if (cam.foot) { // what E would do here, and a moment of dark on the way in or out
+      const q = u.in ? null : P.sim().near(u), b = q && q.b; cam.door = q ? { n: q.how === 'mend' ? 'bridge' : P.sim().defOf(b).name.toLowerCase(), t: q.how === 'mend' ? 'mend' : q.how === 'load' ? b.type === 'house' ? 'go into' : 'climb' : u.type === 'spy' ? 'slip into' : P.sim().ally(u.p, b.p) || b.ruin ? 'repair' : 'capture', key: q.how === 'load' ? 'E' : 'Hold E', f: q.how === 'mend' ? b.hp / b.max : 0, gone: q.how === 'enter' } : null;
+      if ((cam.was || 0) !== u.in) { cam.was = u.in; cam.dark = 1; cam.eye = cam.y = undefined; G.audio.play('thud', 0.35); hints(u); }
+    }
     if (aim) { const a = wrap(Math.atan2(aim.z - u.y, aim.x - u.x) + (cam.foot || cam.tow === undefined ? 0 : u.crew.tow - cam.tow)), // the view is still catching up with the hull's last turn
-      r = hyp(aim.x - u.x, aim.z - u.y); const c = { t: 'helm', f: (keys.f || 0) - (keys.b || 0), s: (keys.r || 0) - (keys.l || 0), a: Math.round(a * 500) / 500, r: Math.round(Math.min(r + 0.3, 30) * 5) / 5, g: guns | (cam.foot && cam.zoom > 1 ? 4 : 0) | (cam.sky && aim.e && aim.e.unit && P.sim().up(aim.e) ? 8 : 0) }; const s = JSON.stringify(c); if (s !== last) { last = s; P.cmd(c); } }
+      r = hyp(aim.x - u.x, aim.z - u.y); const c = { t: 'helm', f: (keys.f || 0) - (keys.b || 0), s: (keys.r || 0) - (keys.l || 0), a: Math.round(a * 500) / 500, r: Math.round(Math.min(r + 0.3, 30) * 5) / 5, g: (aim.wall ? guns & ~1 : guns) | tap | (cam.foot && cam.zoom > 1 ? 4 : 0) | (cam.sky && aim.e && aim.e.unit && P.sim().up(aim.e) ? 8 : 0) }; const s = JSON.stringify(c); tap = 0; if (s !== last) { last = s; P.cmd(c); } }
     if (u.hp < hp - 0.5) { const f = P.sim().get(u.foe); hurts.push({ a: f ? Math.atan2(f.y - u.y, f.x - u.x) : null, t: 0, n: hp - u.hp }); P.view.fx.shake = Math.max(P.view.fx.shake, Math.min(0.5, (hp - u.hp) * 0.006)); if (hurts.length > 6) hurts.shift(); } hp = u.hp;
     if (cam.foot && CREW[u.type].cd > 1.6 && u.cd === Math.round(TPS * 1.1)) G.audio.play('load', 0.35); const ready = u.cd <= 0; if (ready && !wasReady && !cam.foot && CREW[u.type].cd > 1) G.audio.play('load', 0.5); wasReady = ready;
   };
@@ -172,12 +184,13 @@
   R.hud = (x, dt) => {
     const v = P.view, w = v.w, h = v.h, k = Math.min(1.5, Math.max(0.8, h / 900)), u = unit(), sim = P.sim(), me = P.me(); if (!cam) return; const cx = w / 2, cy = h / 2;
     const text = (t, X, Y, s, c, al = 'center') => { x.font = `600 ${Math.round(s * k)}px ${FONT}`; x.textAlign = al; x.lineWidth = 3 * k; x.strokeStyle = '#0b100fcc'; x.strokeText(t, X, Y); x.fillStyle = c; x.fillText(t, X, Y); }, line = (c, lw, f) => { x.lineCap = 'round'; for (const [q, s] of [[lw + 2.5, '#0b100fb0'], [lw, c]]) { x.lineWidth = q * k; x.strokeStyle = s; x.beginPath(); f(); x.stroke(); } };
-    if (!u) return; const lens = cam.glass && cam.zoom > 1.4; if (lens) glass(x, w, h, k);
+    if (!u) return; if (cam.dark > 0) { x.fillStyle = `rgba(8,10,9,${Math.min(1, cam.dark * 1.3)})`; x.fillRect(0, 0, w, h); cam.dark -= dt * 3; } const lens = cam.glass && cam.zoom > 1.4; if (lens) glass(x, w, h, k);
     const K = CREW[u.type], gun = u.w ? W[u.w] : null, full = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)), load = gun ? 1 - Math.min(1, Math.max(0, u.cd) / full) : 1, foe = aim && aim.e && sim.foe(me, aim.e.p) ? aim.e : null, rng = aim ? hyp(aim.x - u.x, aim.z - u.y) : 99, reach = (K.range || 0) * (u.in && sim.get(u.in) ? sim.defOf(sim.get(u.in)).high || 1 : 1), close = !!gun && rng < (gun.min || 0), inR = rng <= reach + 0.6 && !close;
     // where the gun really points: it follows the mouse as fast as the turret turns
     if (cam.foot) { if (load < 1) { x.globalAlpha = 0.9; line('#f2bd45', 3, () => x.arc(cx, cy, 24 * k, -RIGHT, -RIGHT + 6.283 * load)); x.globalAlpha = 1; } } else if (aim && gun) { const r = gun.arc ? Math.max(gun.min || 0, Math.min(rng, reach)) : Math.max(2, Math.min(rng, 30)), g = v.project(cam.x + Math.cos(cam.ta) * r, aim.y, cam.z + Math.sin(cam.ta) * r), off = g.ok ? hyp(g.x - cx, g.y - cy) : 1e9; if (g.ok && off < w) { const X = off < 5 ? cx : g.x, Y = off < 5 ? cy : g.y, c = load >= 1 ? '#a8ee6a' : '#f2bd45'; x.globalAlpha = 0.45; line('#fff', 1.5, () => x.arc(X, Y, 17 * k, 0, 7)); x.globalAlpha = 1; line(c, 3, () => x.arc(X, Y, 17 * k, -RIGHT, -RIGHT + 6.283 * load)); } }
-    if (cam.door) { text(`Hold E to ${cam.door.t} the ${cam.door.n}` + (cam.door.f ? ` (${Math.floor(cam.door.f * 100)}%)` : ''), cx, cy + 100 * k, 20, '#f8cd5a'); }
-    const cc = foe ? inR ? '#ff6a50' : '#f2bd45' : '#fff'; if (!lens) line(cc, 2, () => { for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { x.moveTo(cx + a * 5 * k, cy + b * 5 * k); x.lineTo(cx + a * 11 * k, cy + b * 11 * k); } });
+    if (cam.door) { text(`${cam.door.key} to ${cam.door.t} the ${cam.door.n}` + (cam.door.f ? ` (${Math.floor(cam.door.f * 100)}%)` : ''), cx, cy + 100 * k, 20, '#f8cd5a'); }
+    if (aim && aim.wall && guns & 1) text('Aim through a window', cx, cy + 40 * k, 18, '#ffd9cf');
+    const cc = aim && aim.wall ? '#ffffff60' : foe ? inR ? '#ff6a50' : '#f2bd45' : '#fff'; if (!lens) line(cc, 2, () => { for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { x.moveTo(cx + a * 5 * k, cy + b * 5 * k); x.lineTo(cx + a * 11 * k, cy + b * 11 * k); } });
     if (foe) { const f = Math.max(0, foe.hp / foe.max), W_ = 110 * k, Y = cy - 62 * k; text((U[foe.type] || B[foe.type]).name + (inR || !gun ? '' : close ? ', too close' : ', too far'), cx, Y, 17, '#ffd9cf'); x.fillStyle = '#0b100fd0'; x.fillRect(cx - W_ / 2 - 1, Y + 7 * k, W_ + 2, 7 * k); x.fillStyle = '#ee4b32'; x.fillRect(cx - W_ / 2, Y + 8 * k, W_ * f, 5 * k); }
     let row = 0; for (const s of hits) { s.t += dt; if (s.t > 1.6) continue; const a = Math.min(1, (1.6 - s.t) * 2.5); x.globalAlpha = a; if (s.t < 0.3) { const d = (13 + s.t * 20) * k, l = 9 * k; line(s.dead ? '#ff5a40' : '#fff', 2.5, () => { for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { x.moveTo(cx + i * d, cy + j * d); x.lineTo(cx + i * (d + l), cy + j * (d + l)); } }); } text(s.where === 'over' ? s.name + ' run over' : s.dead ? s.name + (s.inf ? ' down' : ' destroyed') : `${s.where ? s.where[0].toUpperCase() + s.where.slice(1) + ' hit' : 'Hit'} ${s.n}`, cx, cy + (64 + row++ * 22) * k, 18, s.dead ? '#ff9d86' : s.where === 'rear' ? '#f8cd5a' : '#fff'); } x.globalAlpha = 1; hits = hits.filter(s => s.t < 1.6);
     for (const s of hurts) { s.t += dt; if (s.a === null || s.t > 1.2) continue; const b = wrap(s.a - cam.yaw) - RIGHT; x.globalAlpha = Math.max(0, 1 - s.t / 1.2); line('#ff4a30', 7, () => x.arc(cx, cy, 120 * k, b - 0.22, b + 0.22)); } x.globalAlpha = 1; hurts = hurts.filter(s => s.t < 1.2);

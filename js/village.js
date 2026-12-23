@@ -84,6 +84,22 @@
   function sails() {
     const p = P().cyl(0, 0, 0, 0.09, 0.09, 0.1, WOOD, { ax: 'z', s: 8 }); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4, c = Math.cos(a), s = Math.sin(a); p.box(c * 0.5, s * 0.5 - 0.02, 0, 0.98, 0.04, 0.035, WOOD, { rz: a, b: 0 }); p.box(c * 0.6 - s * 0.1, s * 0.6 + c * 0.1 - 0.09, 0.005, 0.72, 0.18, 0.014, st() === 1 ? 0xe2cfa4 : 0xe6dfcd, { rz: a, b: 0 }); for (let k = 0; k < 4; k++) p.box(c * (0.3 + k * 0.2) - s * 0.1, s * (0.3 + k * 0.2) + c * 0.1 - 0.1, 0.016, 0.02, 0.2, 0.014, WOOD, { rz: a, b: 0 }); } return p.done();
   }
+  // The one room a soldier walked by a person sees from inside, for a house of w by d cells. Every cell of a wall has an opening, and ride.js asks the same numbers what is in the way.
+  // out: how far the inside of a wall is from the edge of the house. sill and head: bottom and top of an opening, win: how wide. The floor is at floor and the ceiling at top.
+  const ROOM = M.ROOM = { out: 0.12, floor: 0.04, sill: 0.42, head: 1.0, win: 0.7, top: 1.22 };
+  M.room = (w, d) => {
+    const p = P(), s = st(), R = ROOM, W2 = w / 2 - R.out, D2 = d / 2 - R.out, wall = [0xcfc6b2, 0xd2b48a, 0x8a6a48][s], trim = s === 1 ? WOOD : s ? 0x5a4230 : 0x8b7a62, t = 0.1;
+    p.box(0, R.floor - 0.12, 0, w, 0.1, d, 0x4a3826, { b: 0 }); const n = Math.round(w * 5); for (let i = 0; i < n; i++) p.box(-w / 2 + (i + 0.5) * w / n, R.floor - 0.03, 0, w / n - 0.012, 0.03, d - 0.05, i % 3 ? 0x6d543a : 0x7a5f42, { b: 0 });
+    p.box(0, R.top, 0, w, 0.06, d, s ? 0x6a5138 : 0xb9b09c, { b: 0 }); for (let x = -W2 + 0.35; x < W2; x += 0.62) p.box(x, R.top - 0.08, 0, 0.09, 0.09, d - 0.1, WOOD, { b: 0 });
+    for (const [L, off, k] of [[w, D2, 0], [d, W2, 1]]) for (const e of [-1, 1]) {
+      const put = (a, y, len, h, out, thick, col, o) => k ? p.box(e * (off + out), y, a, thick, h, len, col, Object.assign({ b: 0 }, o)) : p.box(a, y, e * (off + out), len, h, thick, col, Object.assign({ b: 0 }, o));
+      put(0, 0, L, R.sill, t / 2, t, wall); put(0, R.head, L, R.top - R.head, t / 2, t, wall); put(0, R.floor, L - 0.1, 0.07, -0.012, 0.024, trim);
+      for (let i = 0; i <= L; i++) { const g = 1 - R.win, a = i === 0 ? -L / 2 + g / 4 : i === L ? L / 2 - g / 4 : i - L / 2; put(a, R.sill, i % L ? g : g / 2, R.head - R.sill, t / 2, t, wall); }
+      for (let i = 0; i < L; i++) { const a = i + 0.5 - L / 2, h = R.head - R.sill; put(a, R.sill - 0.03, R.win + 0.06, 0.035, 0, 0.17, trim); put(a, R.head - 0.02, R.win + 0.04, 0.04, 0, 0.13, trim); for (const q of [-1, 1]) put(a + q * (R.win / 2 - 0.005), R.sill, 0.03, h, 0, 0.13, trim); }
+    }
+    p.box(-W2 + 0.13, R.floor, -D2 + 0.13, 0.22, 0.2, 0.22, 0x7a6040, { b: 0.01 }); if (w > 1) p.cyl(W2 - 0.14, R.floor, -D2 + 0.14, 0.1, 0.1, 0.27, 0x6f5238, { s: 10 }).box(-W2 + 0.14, R.floor, D2 - 0.16, 0.24, 0.13, 0.28, 0x8a7a58, { b: 0.03 });
+    return p.done();
+  };
   const TOP = [1.15, 1.6, 1.9, 0.8, 1.5, 2.2, 1.5, 2.1];
   G.data.HOMES.forEach((d, k) => { M.make['house' + k] = () => def([{ g: HOME[k]().done() }].concat(k === 7 ? [{ g: sails(), y: 1.62, z: 0.6, turn: 0.45 }] : []), TOP[k]); });
   M.make.house = M.make.house0; // stands for any of them where only a rough size is needed

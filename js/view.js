@@ -148,7 +148,8 @@
         if (!this.seen(b) || !near(b.x, b.y, 4)) continue;
         const h = w.raw(b.x, b.y), up = Math.min(1, b.up + (b.up < 1 ? al * 0.03 : 0)), top = this.kind(b).top, e = 1 - (1 - up) * (1 - up);
         const an = this.state(b.id, live), hp = b.ruin ? 1 : b.hp / b.max;
-        const home = b.type === 'house'; if (this.ride && this.ride.fp && this.ride.at === b.id) continue; // seen from inside
+        const home = b.type === 'house'; if (home && this.ride && this.ride.fp && this.ride.at === b.id) { this.indoors(b, h, al, live, dt); continue; } // seen from inside
+        if (this.ride && this.ride.at === b.id && this.ride.glass && this.ride.zoom > 1.4) continue; // the lamp and the flagpole would fill the scope
         if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
         this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false, b.mk ? 1.1 : 1), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
         if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.kind(b).top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6), this.color(p), 0, 0); }
@@ -185,7 +186,9 @@
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) this.laying(this.plot.cells, this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12], 0.85); if (this.todo && this.todo.length) this.laying(this.todo, [0.95, 0.85, 0.45], 0.4);
       if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
       if (this.ride) this.arms(this.ride);
-      this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd) || this.world.fresh; this.world.fresh = false; this.r.render(this.scene, this.cam);
+      this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd) || this.world.fresh; this.world.fresh = false;
+      this.r.info.render.frame++; // three sends new positions once per frame number, and would skip them in every frame without a shadow pass
+      this.r.render(this.scene, this.cam);
     }
     // Jets roll into their turns, lift their nose as they climb, and leave a hot glow behind them.
     bank(u, an, a, M, dt, x, y, z) {
@@ -286,8 +289,12 @@
     }
     perch(u) { const e = u && u.in && this.sim.get(u.in); return e ? this.kind(e).floor || 0 : 0; } // how far up a soldier inside something stands
     // Soldiers up a tower, or on anything else whose model has a floor to stand on
+    indoors(b, h, al, live, dt) { // the room round someone playing a soldier in a house, with whoever else is in there
+      const R = this.rooms || (this.rooms = {}), k = b.w + 'x' + b.h + G.models.style; this.push(R[k] || (R[k] = G.models.room(b.w, b.h)), this.base(b.x, h, b.y, 0), NEUTRAL, 0, 0); this.crew(b, h + G.models.ROOM.floor, al, live, dt);
+    }
     crew(b, h, al, live, dt) {
       const s = this.sim; for (const u of b.men) {
+        if (this.ride && (u.id === this.ride.id || (this.ride.at === b.id && hyp(u.x - this.ride.x, u.y - this.ride.z) < 0.5))) continue; // nor whoever stands right beside them
         const an = this.state(u.id, live), since = s.tick + al - (u.shot || -99), k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = 0;
         this.model(u.type, this.base(u.x, h, u.y, u.pa + wrap(u.a - u.pa) * al, false, 0.95), { ta: 0, team: this.color(u.p), recoil: Math.max(0, 1 - since / 7), walk: 0, move: 0, aim: an.aim, kneel: 0, seed: u.id, hit: 0, dmg: 0 });
       }
