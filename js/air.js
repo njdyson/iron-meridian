@@ -34,7 +34,7 @@
       const u = this.addUnit('lifter', p, b.x, b.y, atan2(y - b.y, x - b.x)); u.men = b.men; b.men = []; for (const m of u.men) m.in = u.id; u.ord = { t: 'jump', x, y }; u.home = b.id; b.plane = u.id; this.height(u, 0); u.fs = 'go'; this.emit('jet', { p, x: b.x, y: b.y });
     },
     lift(u) {
-      const o = u.ord, top = U.lifter.speed * this.players[u.p].spd, x0 = u.x, y0 = u.y; u.goal = null;
+      const o = u.ord, top = U.lifter.speed * this.players[u.p].spd * u.kit.quick, x0 = u.x, y0 = u.y; u.goal = null;
       if (u.fs === 'go') { if (this.steer(u, o.x, o.y, top) < 1.6) { u.fs = 'out'; o.n = 0; this.emit('jump', { p: u.p, x: o.x, y: o.y, n: u.men.length }); } }
       else if (u.fs === 'out') { // one after another, spread round the spot
         this.glideOn(u, near(u.v, top * 0.6, 6 * DT));
@@ -63,7 +63,7 @@
     // ---------- flying a jet ----------
     // fs: park, out (onto the runway), roll (gathering speed), air, back (to where the landing starts), final (coming down), in (to its place)
     jet(u) {
-      const D = U.jet, P = this.players[u.p], top = D.speed * P.spd, w = W[u.w], o = u.ord, b = this.base(u); if (!u.fs) u.fs = 'air';
+      const D = U.jet, P = this.players[u.p], top = D.speed * P.spd * u.kit.quick, w = W[u.w], o = u.ord, b = this.base(u); if (!u.fs) u.fs = 'air';
       if (!b && u.fs !== 'air' && u.fs !== 'roll') u.fs = u.alt > 0 ? 'air' : 'roll'; // the runway was sold or captured
       u.goal = null; const L = b && this.way(b), x0 = u.x, y0 = u.y;
       switch (u.fs) {

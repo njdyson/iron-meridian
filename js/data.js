@@ -67,8 +67,8 @@
     rush: { name: 'Flank speed', time: 200, r: 5.5, last: 25, tip: 'For 25 seconds everyone of yours in an area moves half as fast again and fires a quarter faster.' },
     pulse: { name: 'Pulse', time: 180, r: 4.5, stun: 10, tip: 'Freezes enemy vehicles and defences in an area for 10 seconds.' },
   };
-  // Research. Five fields of three levels each, and a player may open only FIELDS of them in a battle, so this is a choice of strategy.
-  // A research centre gives itself to one field with its first project and then works through the levels (js/study.js).
+  // Research. Five fields of three levels each. A research centre is given its field when it is ordered and works through the levels (js/study.js). With FIELDS centres at most,
+  // this is a choice of strategy. If the centre falls, so does what it learned, and the next one can take another field, from the bottom. Units keep what they have.
   // Everything else about a field is a share for each level: dmg more damage, arm less damage taken, spd faster units, make faster training, cheap cheaper units,
   // ore more from each load, raise faster construction. best is what the last level adds on top. req: also needed for that level.
   const FIELDS = 2;
@@ -79,8 +79,8 @@
       { name: 'Thicker plates', cost: 700, time: 20, tip: 'Units take 5% less damage.' }, { name: 'Layered armour', cost: 1100, time: 30, tip: '10% less damage.' }, { name: 'Field workshops', cost: 1600, time: 42, req: 'lab', tip: '15% less damage, and vehicles slowly mend themselves away from the fighting.' }] },
     drive: { name: 'Mobility', tip: 'Quicker and cheaper units, built sooner', spd: 0.05, make: 0.1, cheap: 0.05, lv: [
       { name: 'Tuned engines', cost: 700, time: 18, tip: 'Units move 5% faster, are built 10% faster and cost 5% less.' }, { name: 'Assembly lines', cost: 1100, time: 27, tip: '10% faster, built 20% faster and 10% cheaper.' }, { name: 'War economy', cost: 1600, time: 38, req: 'lab', tip: '15% faster, built 30% faster and 15% cheaper.' }] },
-    ore: { name: 'Industry', tip: 'More money from ore, quicker building', ore: 0.07, raise: 0.1, best: { oil: 2 }, lv: [
-      { name: 'Better refining', cost: 800, time: 20, tip: 'Ore is worth 7% more and buildings go up 10% faster.' }, { name: 'Steelworks', cost: 1200, time: 30, tip: 'Ore 14% more, buildings 20% faster.' }, { name: 'Deep drilling', cost: 1800, time: 42, req: 'lab', tip: 'Ore 21% more, buildings 30% faster, and oil derricks pay double.' }] },
+    ore: { name: 'Industry', tip: 'More money from ore, quicker building', ore: 0.06, raise: 0.1, best: { oil: 2 }, lv: [
+      { name: 'Better refining', cost: 800, time: 20, tip: 'Ore is worth 6% more and buildings go up 10% faster.' }, { name: 'Steelworks', cost: 1200, time: 30, tip: 'Ore 12% more, buildings 20% faster.' }, { name: 'Deep drilling', cost: 1800, time: 42, req: 'lab', tip: 'Ore 18% more, buildings 30% faster, and oil derricks pay double.' }] },
     tech: { name: 'Technology', tip: 'Better defences and superweapons', best: { charge: 1, grid: 1.25 }, lv: [
       { name: 'Fortification', cost: 800, time: 20, tip: 'Bunkers, gun turrets and missile sites can be upgraded: more damage, health and range.' }, { name: 'Advanced weapons', cost: 1200, time: 30, tip: 'Arc towers, rocket batteries and bastion guns can be upgraded too.' }, { name: 'Overcharge', cost: 1800, time: 42, req: 'lab', tip: 'Your support powers and missile charge half as fast again, and power plants make 25% more.' }] },
   };
@@ -139,7 +139,7 @@
     strip: { name: 'Runway', w: 5, h: 2, hp: 1300, cost: 1800, time: 18, power: -40, sight: 7, jets: 4, q: 'bld', req: ['hq', 'airpad'], tip: 'Extends your airfield so that it can fly jets. Has places for four. Jets on the ground are lost with it.' },
     lab: { name: 'Weapons lab', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar', 'factory'], tip: 'Unlocks the best weapon of each plant you have, the missile silo, the last level of research and the design of a second plant.' },
     mill: { name: 'Ore mill', w: 2, h: 2, hp: 1000, cost: 1500, time: 16, power: -40, sight: 5, q: 'bld', req: ['hq', 'refinery', 'radar'], max: 1, tip: 'All ore you bring in is worth 20% more.' },
-    armoury: { name: 'Research centre', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 5, q: 'bld', req: ['hq', 'factory', 'radar'], max: 2, tip: 'Works out the design of an advanced plant, which opens new units, a defence and a support power. Also researches improvements that last all battle. You can have two centres.' },
+    armoury: { name: 'Research centre', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 5, q: 'bld', req: ['hq', 'factory', 'radar'], max: 2, tip: 'Works out the design of an advanced plant, which opens new units, a defence and a support power. Also researches one field of improvements, which you choose when you order it. Lose the centre and its research is gone, but units you already have keep their upgrades. You can have two centres.' },
     works: { name: 'Heavy works', w: 3, h: 3, hp: 2000, cost: 1700, time: 22, power: -60, sight: 6, design: 1, q: 'bld', req: ['hq', 'factory', 'radar'], max: 1, tip: 'Opens flame troopers, Hail launchers, bastion guns and, with a weapons lab, the Behemoth. Gives you the barrage. Vehicles take 15% less damage while it stands, but 8% longer to build.' },
     yard: { name: 'Coastal yard', w: 3, h: 2, hp: 800, cost: 1500, time: 18, power: -40, sight: 6, design: 1, q: 'bld', req: ['hq', 'factory', 'radar'], max: 1, tip: 'Opens marksmen, Skimmers that cross water, rocket batteries and, with a weapons lab, the Kestrel bomber. Gives you flank speed. Everyone moves 8% faster while it stands. Its walls are thin.' },
     dynamo: { name: 'Arc plant', w: 3, h: 3, hp: 1200, cost: 1800, time: 20, power: -200, sight: 6, design: 1, blast: { r: 5.5, dmg: 1000 }, q: 'bld', req: ['hq', 'factory', 'radar'], max: 1, tip: 'Opens coil gunners, Jammers, arc towers and, with a weapons lab, the Lancer. Gives you the pulse. Uses a great deal of power, and when it is destroyed it blows up and takes everything near it along, yours too. Leave room round it.' },
@@ -226,5 +226,5 @@
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, DESIGN, POWERS, LAY, LINE, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 19 };
+  G.data = { ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, DESIGN, POWERS, LAY, LINE, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 20 };
 })(globalThis.G = globalThis.G || {});
