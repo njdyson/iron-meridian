@@ -44,7 +44,7 @@
     silo: [`A missile flattens an area ${6 * 2} cells across, anywhere on the map`, 'It hurts your own side too', 'It lands about seven seconds after launch'],
     depot: [`Can stand up to ${B.depot.reach} cells outside your base`],
     derrick: ['$500 when you capture it', `Then about ${money(20 * PACE.oil * 30)} a minute`],
-    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one'],
+    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one', `From a cabin that hides ${Math.min(...G.data.HOMES.map(h => h.seats))} to a barn or chapel that hides ${Math.max(...G.data.HOMES.map(h => h.seats))}`],
   };
   // The groups of the guide, in order. rule: what everyone in it can do
   const inf = k => U[k].armor === 'inf', SETS = [

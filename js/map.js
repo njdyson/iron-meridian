@@ -66,6 +66,16 @@
   // The same spot as seen from each of three bases. The grid has no thirds of a turn, so these are to the nearest cell. w: width of the thing standing there
   const thirds = (o, w) => UP[3].map(([c, d]) => { const x = o.x + w / 2 - N / 2, y = o.y + w / 2 - N / 2; return Object.assign({}, o, { x: Math.round(-d * x - c * y + N / 2 - w / 2), y: Math.round(c * x - d * y + N / 2 - w / 2) }); });
 
+  // Houses come in several sizes (HOMES in data.js) and face four ways: rot 0 is down the map, then clockwise from above. A quarter turn swaps the sides.
+  // A house is { x, y, k, rot }, with x and y the top left corner. half and quart give the same house turned round the middle of the map.
+  const homeSize = o => { const d = G.data.HOMES[o.k]; return o.rot & 1 ? { w: d.h, h: d.w } : { w: d.w, h: d.h }; };
+  const halfHome = o => { const { w, h } = homeSize(o); return Object.assign({}, o, { x: N - w - o.x, y: N - h - o.y, rot: (o.rot + 2) & 3 }); };
+  const quartHome = o => { const { h } = homeSize(o); return Object.assign({}, o, { x: N - h - o.y, y: o.x, rot: (o.rot + 1) & 3 }); };
+  const thirdHomes = o => { // to the nearest cell, facing the nearest of the four ways
+    const s = homeSize(o), x = o.x + s.w / 2 - N / 2, y = o.y + s.h / 2 - N / 2; return UP[3].map(([c, d], i) => { const q = Object.assign({}, o, { rot: (o.rot + [0, 1, 3][i]) & 3 }), z = homeSize(q); q.x = Math.round(-d * x - c * y + N / 2 - z.w / 2); q.y = Math.round(c * x - d * y + N / 2 - z.h / 2); return q; });
+  };
+  const standing = o => { const s = homeSize(o); return { x: o.x + s.w / 2, y: o.y + s.h / 2, w: s.w, h: s.h, k: o.k, rot: o.rot }; }; // as it goes in a map's decor: x and y are the middle
+
   // id is one of MAPS, or a hand-made map (see custom.js), which brings its own ground and ignores the seed.
   // A generated map has a base for each player: two, three or four.
   function gen(id, seed, players = 2) {
@@ -188,22 +198,24 @@
       const amt = Math.round(300 + 500 * (1 - d / o.r));
       for (const i of copies(y * N + x)) if (type[i] === T.GROUND) { ore[i] = amt; gem[i] = o.gem ? 1 : 0; }
     }
-    // villages beside the road
-    for (const h of three ? [[59, 90], [56, 93], [71, 88], [73, 91], [61, 96], [54, 97]] : four ? [[33, 84], [30, 87], [36, 81], [41, 95], [39, 98], [44, 98]] : [[52, 70], [55, 67], [49, 73.5], [57, 73], [60, 70.5], [76, 94], [80, 96], [75, 98]]) {
-      const x = Math.round(h[0]), y = Math.round(h[1]);
-      const spots = pie ? lay({ x, y }, 2, quarter.box).map(q => [q.x, q.y]) : [[x, y], [N - x - 2, N - y - 2]];
-      const ok = spots.every(([a, b]) => [0, 1].every(dy => [0, 1].every(dx => {
-        const i = (b + dy) * N + a + dx; return type[i] === T.GROUND && !ore[i] && roadD(a + dx + 0.5, b + dy + 0.5) > 1.9;
-      })));
-      if (!ok) continue;
-      const k = Math.floor(r() * 3);
-      spots.forEach(([a, b], s) => {
-        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) type[(b + dy) * N + a + dx] = T.HOUSE;
-        decor.push({ x: a + 1, y: b + 1, k, rot: pie ? s : s * 2 });
-      });
+    // Villages beside the road: a place, and what stands there in the order it finds room. Big things first, close to the road and facing it.
+    // Two clear cells are kept round everything, so a village never closes the way for a column of tanks.
+    const twins = o => three ? thirdHomes(o) : four ? [o, quartHome(o), quartHome(quartHome(o)), quartHome(quartHome(quartHome(o)))] : [o, halfHome(o)], taken = new Uint8Array(N * N);
+    for (const [vx, vy, far, L] of three ? [[57, 93, 9, [5, 6, 1, 0, 2, 3]], [73, 91, 8, [4, 7, 0, 3]]] : four ? [[33, 84, 9, [5, 6, 1, 0, 3]], [41, 97, 8, [4, 7, 2, 3]]] : [[55, 71, 10, [5, 6, 1, 0, 2, 0, 3, 3]], [77, 95, 9, [4, 7, 1, 0, 3]]]) for (const kind of L) {
+      let best = null, bs = 1e9; const k = kind < 3 && r() < 0.4 ? Math.floor(r() * 3) : kind;
+      for (let t = 0; t < 60; t++) {
+        const a = r() * 6.283, l = Math.sqrt(r()) * far, X = vx + G.num.cos(a) * l, Y = vy + G.num.sin(a) * l, e = 1.5, gx = roadD(X - e, Y) - roadD(X + e, Y), gy = roadD(X, Y - e) - roadD(X, Y + e); // the way to the road
+        const o = { k, rot: Math.abs(gx) > Math.abs(gy) ? (gx > 0 ? 3 : 1) : gy > 0 ? 0 : 2 }, s = homeSize(o); o.x = Math.round(X - s.w / 2); o.y = Math.round(Y - s.h / 2);
+        const all = twins(o), q = roadD(o.x + s.w / 2, o.y + s.h / 2), v = l * 0.35 + (k === 4 || k === 7 ? Math.abs(q - 6) * 0.6 : q) + r() * 1.5; if (v >= bs) continue;
+        const fits = all.every(h => { const z = homeSize(h); for (let y = h.y - 2; y < h.y + z.h + 2; y++) for (let x = h.x - 2; x < h.x + z.w + 2; x++) {
+          if (x < 2 || y < 2 || x >= N - 2 || y >= N - 2) return false; const i = y * N + x, on = x >= h.x && y >= h.y && x < h.x + z.w && y < h.y + z.h; if (type[i] !== T.GROUND || taken[i] || (on && (ore[i] || roadD(x + 0.5, y + 0.5) < 1.7))) return false;
+        } return clear.every(c => { const dx = Math.max(h.x - c.x, 0, c.x - h.x - z.w), dy = Math.max(h.y - c.y, 0, c.y - h.y - z.h); return dx * dx + dy * dy > c.r * c.r; }); });
+        const apart = fits && all.every((h, i) => all.every((g, j) => { const a = homeSize(h), b = homeSize(g); return j <= i || h.x + a.w + 1 < g.x || g.x + b.w + 1 < h.x || h.y + a.h + 1 < g.y || g.y + b.h + 1 < h.y; })); if (apart) { best = all; bs = v; }
+      }
+      if (best) for (const h of best) { const z = homeSize(h); for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) { const i = (h.y + y) * N + h.x + x; type[i] = T.HOUSE; taken[i] = 1; } decor.push(standing(h)); }
     }
     // trees
-    const nearHouse = (x, y) => decor.some(d => Math.abs(d.x - x) < 2.5 && Math.abs(d.y - y) < 2.5);
+    const nearHouse = (x, y) => decor.some(d => Math.abs(d.x - x) < d.w / 2 + 1.5 && Math.abs(d.y - y) < d.h / 2 + 1.5);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const i = y * N + x, cx = x + 0.5, cy = y + 0.5;
       if (type[i] !== T.GROUND || ore[i] || (four ? !first(i) : !three && i > N * N / 2)) continue;
@@ -242,5 +254,5 @@
     return got / tot > 0.97;
   }
 
-  G.map = { quarter, turned, gen, nameOf, along, across, angle, deckCells, rng, valueNoise, smooth, MAPS, T, N };
+  G.map = { homeSize, halfHome, quartHome, standing, quarter, turned, gen, nameOf, along, across, angle, deckCells, rng, valueNoise, smooth, MAPS, T, N };
 })(globalThis.G = globalThis.G || {});
