@@ -9,7 +9,7 @@
   class AI {
     constructor(sim, P) {
       this.s = sim; this.P = P; this.d = DIFF[P.ai];
-      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.held = new Set(); this.trip = null; this.tripAt = 0; this.jumpAt = 0; this.squad = null; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
+      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.held = new Set(); this.cut = null; this.trip = null; this.tripAt = 0; this.jumpAt = 0; this.squad = null; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
     }
     get home() { const s = this.s.map.starts[this.P.start], hq = this.s.blds.find(b => b.p === this.P.id && b.type === 'hq'); return hq || { x: s.x, y: s.y }; }
     foe(e) { return this.s.foe(this.P.id, e.p); }
@@ -148,7 +148,8 @@
       }
       if (q.inf.length < 1 && this.n('barracks')) {
         const free = s.blds.some(b => b.type === 'derrick' && !s.ally(id, b.p)), dig = d.tier > 1 && this.n('refinery') && this.n('factory') && P.credits > 1200;
-        if ((free || dig) && this.n('engineer') < (s.get(this.sap) ? 1 : 0) + (free || !s.get(this.sap) ? 1 : 0) && s.tick > 90 * TPS && P.credits > 900 && s.rnd() < 0.2) this.cmd({ t: 'build', type: 'engineer' });
+        if (this.cut && this.n('engineer') < 3 && P.credits > 500) this.cmd({ t: 'build', type: 'engineer' }); // a bridge to mend
+        else if ((free || dig) && this.n('engineer') < (s.get(this.sap) ? 1 : 0) + (free || !s.get(this.sap) ? 1 : 0) && s.tick > 90 * TPS && P.credits > 900 && s.rnd() < 0.2) this.cmd({ t: 'build', type: 'engineer' });
         else if (d.tier > 1 && this.spies < 3 && !this.n('spy') && P.credits > 2000 && s.allowed(id, 'spy') && s.rnd() < 0.05) { this.spies++; this.cmd({ t: 'build', type: 'spy' }); }
         else if ((!saving || P.credits > 2600) && P.credits > 700 && this.foot() < 24 && s.rnd() < d.mix) {
           const l = [['rifle', 3], ['rocket', 2]]; for (const [k, w] of [['flame', 1.3], ['marks', 1.2], ['coil', 2]]) if (s.allowed(id, k)) l.push([k, w]); if (s.allowed(id, 'medic') && this.foot() > 7 && this.n('medic') < 2) l.push(['medic', 1.5]);
@@ -185,7 +186,7 @@
         const g = this.muster(), ids = home.filter(u => u.ord.t === 'idle' && hyp(u.x - g.x, u.y - g.y) > 8).map(u => u.id);
         if (ids.length) this.cmd({ t: 'move', ids, x: g.x, y: g.y });
       }
-      if (s.tick > this.next && home.length >= this.size) {
+      if (s.tick > this.next && home.length >= this.size && !this.cut) { // with the bridges down, wait for them
         const go = home.length > this.size + 8 ? home.slice(0, home.length - 4) : home; // nearly everyone goes: half an army only gets beaten
         for (const u of go) this.wave.add(u.id);
         const t = this.target(); if (t) this.gather(go, t);
@@ -287,6 +288,12 @@
       if (b) this.cmd({ t: 'enter', ids: [u.id], id: b.id });
     }
 
+    // With no way left over land to the enemy it is after, the nearest broken bridge it can get to, or null. Computers mend bridges but never shoot them down
+    broken() {
+      const { s, P } = this, L = s.spans.filter(b => b.dead); if (!L.length || this.prey < 0) return null; const h = this.home, reg = s.regionOf(h), q = s.map.starts[s.players[this.prey].start], c = s.nearest(q.x, q.y, 0); if (c < 0 || s.region[c] === reg) return null;
+      let best = null, bs = 1e9; for (const b of L) { const e = s.bank(h, b); if (!e) continue; const v = hyp(e.x - h.x, e.y - h.y); if (v < bs) { bs = v; best = b; } } return best;
+    }
+
     // Two soldiers with nothing to do move into a house on the way to the base. Not up the watchtowers: with computers doing that, battles took 6 minutes longer and more of them never ended (test/plants.js).
     garrison() {
       const { s, P } = this, spare = s.units.filter(u => u.p === P.id && u.armor === 'inf' && u.w && !u.dead && u.ord.t === 'idle' && !this.wave.has(u.id)); if (spare.length < 7 || s.tick - (this.al ? this.al.at : -999) < 200) return;
@@ -301,11 +308,12 @@
     }
 
     chores() {
-      const { s, P } = this; this.posts(); if (P.tech.tech && P.credits > 1500) { const b = s.blds.find(b => s.canRefit(P.id, b)); if (b) this.cmd({ t: 'upgrade', ids: [b.id] }); }
+      const { s, P } = this; this.posts(); this.cut = this.broken(); if (P.tech.tech && P.credits > 1500) { const b = s.blds.find(b => s.canRefit(P.id, b)); if (b) this.cmd({ t: 'upgrade', ids: [b.id] }); }
       for (const b of s.blds) if (b.p === P.id && !b.fix && b.hp < b.max * 0.75 && P.credits > 400) this.cmd({ t: 'repair', id: b.id });
       for (const u of s.units) if (u.p === P.id) {
         if (ORE[u.type] && u.ord.t === 'idle') this.cmd({ t: 'harvest', ids: [u.id] });
         if (u.type === 'spy' && u.ord.t === 'idle') this.spying(u);
+        if (this.cut && u.type === 'engineer' && u.ord.t !== 'mend' && !u.in) { this.cmd({ t: 'mend', ids: [u.id], id: this.cut.id }); continue; }
         if (u.type === 'engineer' && u.ord.t === 'idle' && this.d.tier > 1 && s.tick > 150 * TPS && !s.get(this.sap)) this.sap = u.id; // one stays home to dig in
         if (u.id === this.sap) { if (u.ord.t === 'idle' && P.credits > 900) this.dig(u); } else if (u.type === 'engineer' && u.ord.t === 'idle') {
           let b = null, bd = 1e9; for (const q of s.blds) if (q.type === 'derrick' && !s.ally(P.id, q.p)) { const v = hyp(q.x - u.x, q.y - u.y) + (q.p >= 0 ? 40 : 0); if (v < bd) { bd = v; b = q; } }
