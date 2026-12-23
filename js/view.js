@@ -223,11 +223,11 @@
     }
 
     // How far things reach. With several selected, one line goes round all of them together. fire: weapons, else sight
-    ring(list, fire) {
-      const g = this.fx.gnd, w = this.world, c = fire ? [1, 0.55, 0.15] : [0.5, 0.8, 1], step = Math.max(0.45, this.dist * 0.022), size = Math.max(0.16, this.dist * 0.009);
+    ring(list, fire) { // firing range is orange drops pointing outwards, sight is blue dashes: different shapes, so they are never mixed up
+      const g = this.fx.gnd, w = this.world, c = fire ? [1, 0.5, 0.1] : [0.5, 0.8, 1], step = Math.max(0.45, this.dist * 0.022) * (fire ? 2.6 : 1), size = Math.max(0.16, this.dist * 0.009) * (fire ? 3.4 : 1);
       for (const a of list) { const n = Math.max(12, Math.round(a.r * 6.283 / step)); for (let i = 0; i < n; i++) {
         if (!fire && i % 4 > 1) continue; const t = i / n * 6.283, x = a.x + Math.cos(t) * a.r, z = a.z + Math.sin(t) * a.r; if (x < 0.1 || z < 0.1 || x > N - 0.1 || z > N - 0.1 || Math.abs(x - this.x) + Math.abs(z - this.z) > this.focus.r * 2.6 || list.some(b => b !== a && (x - b.x) * (x - b.x) + (z - b.z) * (z - b.z) < b.r * b.r - 0.01)) continue;
-        g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, size, 0, 0, ...c, 0.95, 0.5);
+        g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, size, fire ? t : 0, fire ? 9 : 0, ...c, 0.95, fire ? 0 : 0.5);
       } }
     }
     ranges(al) {
