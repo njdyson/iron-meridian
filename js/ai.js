@@ -9,7 +9,7 @@
   class AI {
     constructor(sim, P) {
       this.s = sim; this.P = P; this.d = DIFF[P.ai];
-      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.trip = null; this.tripAt = 0; this.jumpAt = 0; this.squad = null; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
+      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.held = new Set(); this.trip = null; this.tripAt = 0; this.jumpAt = 0; this.squad = null; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
     }
     get home() { const s = this.s.map.starts[this.P.start], hq = this.s.blds.find(b => b.p === this.P.id && b.type === 'hq'); return hq || { x: s.x, y: s.y }; }
     foe(e) { return this.s.foe(this.P.id, e.p); }
@@ -40,9 +40,9 @@
       const { s, P, d } = this, q = P.q, sec = s.tick / TPS / PACE.bld;
       if (q.bld && q.bld.ready) this.place('bld');
       if (q.def && q.def.ready) this.place('def');
-      if (!q.bld) { const t = this.want(sec); if (t) this.cmd({ t: 'build', type: t }); }
+      if (!q.bld) { const t = this.want(sec); if (t) this.cmd(t === 'armoury' ? { t: 'build', type: t, k: this.aims().find(k => s.cannot(P.id, k) === 'none') } : { t: 'build', type: t }); }
       if (this.n('armoury')) { const k = this.goal(); if (k && !s.undrawn(P.id, k) && P.credits > (P.drawn ? 5500 : 900)) this.cmd({ t: 'study', k }); }
-      if (this.n('armoury') && d.tier > 1 && P.designs.length && this.n(P.designs[0]) && P.credits > 1700) { const k = this.aims().find(k => !s.cannot(P.id, k)); if (k) this.cmd({ t: 'study', k }); }
+      if (this.n('armoury') && d.tier > 1 && P.plants.length && P.credits > 1700) { const k = this.aims().find(k => !s.cannot(P.id, k)); if (k) this.cmd({ t: 'study', k }); }
       if (!q.def && this.n('refinery') && this.n('factory') && !this.thrift) {
         const have = ['bunker', 'turret', 'arc', 'sam', 'battery', 'bastion'].reduce((a, t) => a + this.n(t), 0);
         const air = s.units.some(u => u.fly && this.foe(u));
@@ -58,14 +58,16 @@
     }
     // Which plant to work towards: any of the three to begin with, and much later, with money to spare, a second. Never the third.
     goal() {
-      const { s, P, d } = this; if (!this.first) this.first = Object.keys(PLANTS)[Math.floor(s.rnd() * 3)]; if (!P.designs.length) return this.first;
-      if (P.drawn > 1 || P.designs.length > 1 || d.tier < 2 || s.tick < 900 * PACE.bld * TPS || !this.n('lab')) return ''; const L = Object.keys(PLANTS).filter(k => !P.designs.includes(k)); return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
+      const { s, P, d } = this; if (!this.first) this.first = Object.keys(PLANTS)[Math.floor(s.rnd() * 3)]; if (!P.designs.length && !P.plants.length) return this.first;
+      if (P.drawn > 1 || P.designs.length > 1 || d.tier < 2 || s.tick < 900 * PACE.bld * TPS || !this.n('lab')) return ''; const L = Object.keys(PLANTS).filter(k => s.undrawn(P.id, k) !== 'done'); return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
     }
-    // Two fields of research for the whole battle, picked when it first matters. The first plant leans one way or another, but any pair can come up.
+    // Two fields of research, picked when it first matters. The first plant leans one way or another, but any pair can come up.
     aims() {
-      if (!this.plan) { const L = Object.assign({}, LEAN[this.P.designs[0]]); this.plan = []; while (this.plan.length < FIELDS) { let r = this.s.rnd() * Object.values(L).reduce((a, b) => a + b, 0), k = ''; for (const q in L) { k = q; if ((r -= L[q]) <= 0) break; } this.plan.push(k); delete L[k]; } }
-      return this.plan;
+      this.goal(); if (!this.plan) { this.plan = []; while (this.plan.length < FIELDS) this.plan.push(this.lean()); } this.pivot(); return this.plan;
     }
+    lean() { const L = Object.assign({}, LEAN[this.first]); for (const k of this.plan) delete L[k]; let r = this.s.rnd() * Object.values(L).reduce((a, b) => a + b, 0), k = ''; for (const q in L) { k = q; if ((r -= L[q]) <= 0) break; } return k; }
+    // When a centre is lost with its field, try something else: the rival has just shown how to stop the last idea
+    pivot() { this.plan.forEach((k, i) => { if (this.P.fields.includes(k)) this.held.add(k); else if (this.held.delete(k)) this.plan[i] = this.lean(); }); }
     want(sec) {
       const { P, d, s } = this, n = t => this.n(t), spare = P.supply - P.drain;
       if (!n('hq')) return null;
@@ -84,7 +86,7 @@
         if (!n('lab') && sec > 330 && P.credits > 1200) return spare < 90 ? 'power' : 'lab';
         if (!n('airpad') && sec > 400 && P.credits > 1200) return 'airpad';
         if (n('refinery') < d.ref && sec > 300) return 'refinery';
-        if (n('armoury') < 2 && sec > 560 && this.plan && P.tech[this.plan[0]] && P.credits > 2600) return spare < 40 ? 'power' : 'armoury';
+        if (n('armoury') < 2 && sec > 560 && Object.keys(P.tech).length && P.credits > 2600) return spare < 40 ? 'power' : 'armoury';
         if (!n('strip') && this.jets < 5 && n('lab') && n('airpad') && sec > 520 && P.credits > 2600 && s.allowed(P.id, 'strip')) return spare < 50 ? 'power' : 'strip';
         if (n('lab') && !n('silo') && spare < 150) return 'power';
       }
@@ -163,7 +165,7 @@
     alarm(t, by) { if (!this.wave.has(t.id)) this.al = { x: by.x, y: by.y, at: this.s.tick }; }
     target() {
       const { s, P } = this, h = this.home, prey = this.prey; let best = null, bs = 1e9;
-      const w = { refinery: -14, power: -8, hq: -4, factory: -6, works: -8, yard: -12, dynamo: -12 };
+      const w = { refinery: -14, power: -8, hq: -4, factory: -6, armoury: -8, works: -8, yard: -12, dynamo: -12 };
       for (const b of s.blds) if (this.foe(b) && !b.dead) { const v = hyp(b.x - h.x, b.y - h.y) + (w[b.type] || 0) + s.rnd() * 12 + (b.p === prey ? 0 : 45); if (v < bs) { bs = v; best = b; } }
       if (!best) for (const u of s.units) if (this.foe(u)) best = u;
       return best;
@@ -258,7 +260,7 @@
       const { s, P } = this, all = s.units.filter(u => u.p === P.id && U[u.type].jet && !u.dead), J = all.filter(u => u.fs === 'park' && !u.rearm && u.ord.t === 'idle' && u.hp > u.max * 0.5); if (!J.length || J.length < Math.min(2, all.length)) return;
       const h = this.home, trouble = this.al && s.tick - this.al.at < 100; let best = null, bs = 0.55; const w = [...this.wave].map(i => s.get(i)).filter(Boolean), hot = e => !e.unit && e.wp && w.some(u => hyp(u.x - e.x, u.y - e.y) < 14); // defences in the way of an attack come first
       const see = e => e.unit ? s.sees(P.id, e) && !s.hid(P.id, e) : e.seen >> P.id & 1; for (const L of [s.units, s.blds]) for (const e of L) if (!e.dead && this.foe(e) && e.armor !== 'inf' && see(e)) {
-        const c = (U[e.type] || B[e.type]).cost / 1000, v = c * Math.min(1, J.length * 300 / e.hp) * (ORE[e.type] || e.type === 'howitzer' ? 1.5 : 1) * (trouble && hyp(e.x - h.x, e.y - h.y) < 24 ? 2 : 1) * (hot(e) ? 3 : 1) - this.guard(e, true) * 0.7; if (v > bs) { bs = v; best = e; }
+        const c = (U[e.type] || B[e.type]).cost / 1000, v = c * Math.min(1, J.length * 300 / e.hp) * (ORE[e.type] || e.type === 'howitzer' || e.type === 'armoury' ? 1.5 : 1) * (trouble && hyp(e.x - h.x, e.y - h.y) < 24 ? 2 : 1) * (hot(e) ? 3 : 1) - this.guard(e, true) * 0.7; if (v > bs) { bs = v; best = e; }
       }
       if (best) this.cmd({ t: 'attack', ids: J.map(u => u.id), id: best.id });
     }
@@ -293,7 +295,7 @@
       const men = this.army().filter(u => u.armor === 'inf' && u.w && !u.dug && !u.bed && !this.post.has(u.id) && u.ord.t === 'idle' && !u.tgt && !this.wave.has(u.id) && hyp(u.x - b.x, u.y - b.y) < 25).slice(0, B.airpad.seats); if (men.length < 6) return;
       this.squad = { at: b.id, ids: men.map(u => u.id), until: s.tick + 40 * TPS }; this.cmd({ t: 'load', ids: men.map(u => u.id), id: b.id });
     }
-    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, strip: 6, airpad: 4, works: 4, yard: 6, dynamo: 6 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
+    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, armoury: 5, strip: 6, airpad: 4, works: 4, yard: 6, dynamo: 6 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
     spying(u) { // into the building it is likeliest to reach that has something worth taking
       const { s, P } = this; let b = null, bs = 1e9; for (const q of s.blds) if (this.foe(q) && (q.seen >> P.id & 1)) { const l = s.loot(P.id, q); if (!l) continue; let v = hyp(q.x - u.x, q.y - u.y) * 0.5 + { plan: 0, tech: 5, dark: 25, vets: 5, cash: 12, peek: 30, silo: 0 }[l.k] + s.rnd() * 10; for (const e of s.blds) if (e.p === q.p && SPY.see[e.type] && hyp(e.x - q.x, e.y - q.y) < SPY.see[e.type]) v += 12; if (v < bs) { bs = v; b = q; } }
       if (b) this.cmd({ t: 'enter', ids: [u.id], id: b.id });

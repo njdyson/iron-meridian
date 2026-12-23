@@ -6,7 +6,7 @@
   const AT = {
     hq: [1, 2, 'Puts up buildings'], power: [1, 3, 'Makes power'], barracks: [2, 2, 'Trains soldiers'], refinery: [2, 4, 'Turns ore into money'],
     factory: [3, 2, 'Builds vehicles'], radar: [3, 4, 'Shows the map'], depot: [3, 5, 'Mends vehicles, even far from home'],
-    armoury: [4, 2, 'Designs plants and does research'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens the strongest weapons'], airpad: [4, 5, 'Aircraft and paratroopers'],
+    armoury: [4, 2, 'Designs plants, studies one field'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens the strongest weapons'], airpad: [4, 5, 'Aircraft and paratroopers'],
     works: [5, 1, ''], yard: [5, 2, ''], dynamo: [5, 3, ''], silo: [5, 4, 'One huge missile, again and again'], strip: [5, 5, 'Jets that strike and come home'],
   };
   const MADE = { inf: 'barracks', veh: 'factory', air: 'airpad' }, needsOf = k => B[k].design ? ['armoury'] : B[k].req; // a plant's design comes from a research centre

@@ -28,9 +28,9 @@
     infiltrate(u, b) {
       const l = this.loot(u.p, b), P = this.players[u.p], Q = this.players[b.p];
       switch (l.k) {
-        case 'plan': for (const c of this.centres(u.p)) if (c.job && c.job.k === l.what) this.quit(c); P.designs.push(l.what); break;
+        case 'plan': for (const c of this.centres(u.p)) if (c.job && c.job.k === l.what) this.quit(c); P.plans.push(l.what); this.power(); break;
         case 'vets': P.vets[l.what] = 1; break;
-        case 'tech': this.learn(P, l.what, (P.tech[l.what] || 0) + 1); for (const c of this.centres(u.p)) if (c.job && c.job.k === l.what) this.quit(c, true); break; // whatever we were working on there, we now have
+        case 'tech': this.learn(P, l.what, (P.tech[l.what] || 0) + 1); for (const c of this.centres(u.p)) if (c.job && c.job.k === l.what) this.quit(c); break; // whatever we were working on there, we now have
         case 'cash': Q.credits -= l.what; P.credits += l.what; break;
         case 'dark': Q.dark = this.tick - this.tick % 5 + l.what * TPS; this.power(); break;
         case 'peek': P.peek[b.p] = this.tick + l.what * TPS; break;

@@ -17,7 +17,7 @@
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 1536; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) { this.models[k] = G.models.make[k](); }
-      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.studG = [0, G.models.studs(1), G.models.studs(2)]; this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
+      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.badgeG = {}; for (const k in G.data.X) this.badgeG[k] = G.models.badge[k](); this.studG = [0, G.models.studs(1), G.models.studs(2)]; this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
@@ -150,6 +150,7 @@
         if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
         this.model(home ? 'house' + b.k : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false, b.mk ? 1.1 : 1), { ta: b.pt + wrap(b.ta - b.pt) * al, team: this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.type === 'silo' && b.p >= 0 ? s.players[b.p].sup / (G.data.SUPER_TIME * TPS) : 0 });
         if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.models['house' + b.k].top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6), this.color(p), 0, 0); }
+        if (b.field) this.push(this.badgeG[b.field], this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), this.color(b.p), 0, 0);
         if (b.mk) this.push(this.studG[b.w], this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), this.color(b.p), 0, 0);
         an.a += dt;
         if (up < 1) { const o = this.o; o.position.set(b.x, h, b.y); o.rotation.set(0, 0, 0); o.scale.set(b.w - 0.1, Math.min(1, 1.6 * (1 - up) + 0.25) * (top * 0.8 + 0.1), b.h - 0.1); o.updateMatrix(); this.push(this.scafG, o.matrix, NEUTRAL, 0, 0); if (Math.random() < dt * 5) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + e * top, b.y + b.h * 0.45, 3, 1, [0.7, 0.85, 1]); if (an.a > 0.05) { an.a = 0; const q = Math.random() * 6.3; fx.smoke(b.x + Math.cos(q) * b.w * 0.55, h + 0.1, b.y + Math.sin(q) * b.h * 0.55, 1, 0.5, 0.8, 0.5, 0.25); } continue; }
@@ -254,7 +255,7 @@
     ghosts() { // building about to be placed
       const { type, x, y, ok, r = 0 } = this.ghost, D = B[type], d = this.sim.span(type, r), g = this.fx.gnd, w = this.world, h = w.raw(x + d.w / 2, y + d.h / 2);
       for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) g.put(x + i + 0.5, h + 0.14, y + j + 0.5, 1, 0, 6, ok ? 0.45 : 1, ok ? 1 : 0.2, ok ? 0.4 : 0.12, 0.85, 0.2);
-      if (ok) this.model(type, this.base(x + d.w / 2, h + 0.06, y + d.h / 2, r * Math.PI / 2), { ta: -0.7, team: this.color(this.viewer), hit: 0.05, seed: 0 });
+      if (ok) this.model(type, this.base(x + d.w / 2, h + 0.06, y + d.h / 2, r * Math.PI / 2), { ta: -0.7, team: this.color(this.viewer), hit: 0.05, seed: 0 }); { const k = type === 'armoury' && this.viewer >= 0 && this.sim.ordered(this.viewer); if (ok && k) this.push(this.badgeG[k], this.base(x + d.w / 2, h + 0.06, y + d.h / 2, 0), this.color(this.viewer), 0.05, 0); }
       if (D.spin) { // arrows out of the door
         const e = { x: x + d.w / 2, y: y + d.h / 2, w: d.w, h: d.h, r4: r }, c = ok ? [0.6, 1, 0.5] : [1, 0.35, 0.2], dot = (out, side, s) => { const p = this.sim.before(e, out, side); g.put(p.x, w.at(p.x, p.y) + 0.12, p.y, s, 0, 0, ...c, 0.95, 0.5); };
         for (let k = 0; k < 3; k++) { const o = 0.6 + k * 0.7 + this.t * 0.8 % 0.7; for (let j = -3; j <= 3; j++) dot(o - Math.abs(j) * 0.13, j * 0.15, 0.24); }
