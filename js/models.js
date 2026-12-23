@@ -340,9 +340,10 @@
   }
   function pebble(c) { const g = new THREE.IcosahedronGeometry(1, 0); g.scale(1, 0.6, 0.8); return P().add(g, 0, 0.2, 0, c).done(true); }
   function boulder(c, k) { const g = new THREE.IcosahedronGeometry(0.42, 1), a = g.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const h = Math.sin(a[i] * 9 + k) * Math.cos(a[i + 2] * 11 + k * 2) * 0.12 + 0.95; a[i] *= h; a[i + 1] *= h * 0.8; a[i + 2] *= h; } g.computeVertexNormals(); return P().add(g, 0, 0.16, 0, c).done(); }
+  // Ore and gems lie low and dull on purpose, below a soldier's knee, so that a battle on top of them can still be read
   function crystal(gem) {
-    const cs = gem ? [0x36c3b4, 0x6fe3d2, 0x2a9bb0] : [0xe0a52c, 0xf2c75a, 0xb87a1c], p = P();
-    [[0, 0, 0.13, 0.5, 0, 0], [0.2, 0.1, 0.1, 0.34, 0.35, -0.4], [-0.2, 0.08, 0.1, 0.36, 0.3, 0.45], [0.06, -0.22, 0.09, 0.3, -0.5, 0], [-0.12, 0.26, 0.08, 0.24, 0.5, 0.2], [0.26, -0.16, 0.07, 0.22, -0.4, -0.5]].forEach((q, i) => { p.cyl(q[0], -0.03, q[1], q[2] * 0.8, q[2], q[3] * 0.7, cs[i % 3], { s: 5, rx: q[4], rz: q[5], g: gem ? 0.35 : 0.14 }); const v = new THREE.Vector3(0, q[3] * 0.7, 0).applyEuler(new THREE.Euler(q[4], 0, q[5])); p.cyl(q[0] + v.x, v.y - 0.03, q[1] + v.z, q[2], 0.004, q[3] * 0.4, cs[(i + 1) % 3], { s: 5, rx: q[4], rz: q[5], g: gem ? 0.35 : 0.14 }); }); return p.done();
+    const cs = gem ? [0x25908a, 0x48b0a4, 0x1f7088] : [0xb07c1c, 0xcf9c34, 0x8a5c12], g = gem ? 0.1 : 0.04, p = P();
+    [[0, 0, 0.13, 0.5, 0, 0], [0.2, 0.1, 0.1, 0.34, 0.35, -0.4], [-0.2, 0.08, 0.1, 0.36, 0.3, 0.45], [0.06, -0.22, 0.09, 0.3, -0.5, 0], [-0.12, 0.26, 0.08, 0.24, 0.5, 0.2], [0.26, -0.16, 0.07, 0.22, -0.4, -0.5]].forEach((q, i) => { q[3] *= 0.56; p.cyl(q[0], -0.03, q[1], q[2] * 0.8, q[2], q[3] * 0.7, cs[i % 3], { s: 5, rx: q[4], rz: q[5], g }); const v = new THREE.Vector3(0, q[3] * 0.7, 0).applyEuler(new THREE.Euler(q[4], 0, q[5])); p.cyl(q[0] + v.x, v.y - 0.03, q[1] + v.z, q[2], 0.004, q[3] * 0.4, cs[(i + 1) % 3], { s: 5, rx: q[4], rz: q[5], g }); }); return p.done();
   }
   function house(k, snow) {
     const wall = [0xd8c9a6, 0xb9a083, 0xcab79c][k], roof = snow ? 0xe9eff0 : [0x9c4a35, 0x5d6b70, 0x7d5a3c][k], p = P();

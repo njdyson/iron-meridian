@@ -319,7 +319,7 @@
       this.oreSets = [0, 1].map(k => {
         const cells = this.sim.oreCells.filter(i => (this.sim.gem[i] ? 1 : 0) === k); if (!cells.length) return null;
         const r = G.map.rng(9 + k), L = []; for (const i of cells) for (let q = 0; q < 2; q++) L.push([i % N + 0.25 + (q ? 0.5 : 0) * 1 + (r() - 0.5) * 0.35, 0, ((i / N) | 0) + 0.5 + (r() - 0.5) * 0.75, 1, r() * 6.3]);
-        const m = this.inst(G.models.crystal(k), L, solid({ mat: { specular: 0xb0a080, shininess: 60 } })); m.castShadow = false; return { m, L, cells };
+        const m = this.inst(G.models.crystal(k), L, solid({ mat: { specular: 0x3a3428, shininess: 40 } })); m.castShadow = false; return { m, L, cells };
       });
       this.oreVer = 0; this.syncOre();
     }
