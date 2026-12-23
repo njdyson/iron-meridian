@@ -37,7 +37,7 @@
     sam: { dmg: 70, cd: 1.3, range: 10.5, head: 'rocket', v: 15, air: 1, airOnly: 1 },
     flame: { dmg: 17, cd: 0.25, range: 2.8, head: 'fire', v: 0 },
     snipe: { dmg: 130, cd: 2.5, range: 8.5, head: 'snipe', v: 0 },
-    coil: { dmg: 75, cd: 1.8, range: 4.2, head: 'arc', v: 0 },
+    coil: { dmg: 75, cd: 1.8, range: 4.8, head: 'arc', v: 0 },
     hail: { dmg: 42, cd: 5.5, range: 10, min: 3.5, head: 'he', v: 11, splash: 1.1, arc: 1, burst: 6, gap: 0.2, scatter: 1 },
     skim: { dmg: 58, cd: 1.6, range: 5.8, head: 'shell', v: 20 },
     bomb: { dmg: 260, cd: 0.8, range: 1, head: 'he', v: 5, splash: 1.8 },
@@ -81,7 +81,7 @@
     spy: { name: 'Spy', cost: 800, time: 10, hp: 90, armor: 'inf', speed: 1.9, r: 0.23, sight: 7, q: 'inf', req: ['barracks', 'radar'], tip: 'Passes for one of the enemy\'s own riflemen. Slip into a rival building to steal plans, money or secrets, and is used up doing it. Watchtowers, scout cars and engineers see through the disguise.' },
     flame: { name: 'Flame trooper', cost: 400, time: 7, hp: 165, armor: 'inf', speed: 1.8, r: 0.23, sight: 6, w: 'flame', q: 'inf', fac: 'league', req: ['barracks', 'factory'], tip: 'Burns infantry and buildings up close. Poor against tanks.' },
     marks: { name: 'Marksman', cost: 450, time: 8, hp: 90, armor: 'inf', speed: 1.8, r: 0.23, sight: 9, w: 'snipe', q: 'inf', fac: 'coast', req: ['barracks', 'factory'], tip: 'Kills a soldier with one shot from far away. Useless against vehicles.' },
-    coil: { name: 'Coil gunner', cost: 450, time: 8, hp: 200, armor: 'inf', speed: 1.6, r: 0.23, sight: 6, w: 'coil', q: 'inf', fac: 'volta', req: ['barracks', 'factory'], tip: 'Short-range lightning that hurts everything on the ground.' },
+    coil: { name: 'Coil gunner', cost: 450, time: 8, hp: 240, armor: 'inf', speed: 1.6, r: 0.23, sight: 6, w: 'coil', q: 'inf', fac: 'volta', req: ['barracks', 'factory'], tip: 'Short-range lightning that hurts everything on the ground.' },
     harvester: { name: 'Harvester', cost: 1400, time: 14, hp: 1000, armor: 'heavy', speed: 2.3, r: 0.6, sight: 4, q: 'veh', req: ['factory', 'refinery'], turn: 3, crush: 1, tip: 'Collects ore and brings it to a refinery.' },
     buggy: { name: 'Scout car', cost: 600, time: 8, hp: 310, armor: 'light', speed: 4.6, r: 0.5, sight: 9, w: 'mg', q: 'veh', req: ['factory'], turn: 5, turret: 6, tip: 'Fast scout with a machine gun. Shreds infantry.' },
     tank: { name: 'Battle tank', cost: 800, time: 12, hp: 430, armor: 'heavy', speed: 2.9, r: 0.55, sight: 7, w: 'cannon', q: 'veh', req: ['factory'], turn: 3.4, turret: 3.5, crush: 1, tip: 'The backbone of an army. Runs over infantry.' },
@@ -89,11 +89,11 @@
     flak: { name: 'Flak truck', cost: 600, time: 9, hp: 300, armor: 'light', speed: 3.6, r: 0.55, sight: 8, w: 'flak', q: 'veh', req: ['factory'], turn: 4, turret: 6, tip: 'Rapid fire against aircraft and infantry.' },
     fixer: { name: 'Repair truck', cost: 800, time: 11, hp: 320, armor: 'light', speed: 3, r: 0.55, sight: 5, q: 'veh', req: ['factory', 'radar'], turn: 3.6, heal: { inf: 0, r: 3.5, rate: 16 }, tip: 'Repairs vehicles standing nearby, slowly while they are under fire. Unarmed.' },
     hail: { name: 'Hail launcher', cost: 1000, time: 14, hp: 240, armor: 'light', speed: 2.8, r: 0.58, sight: 7, w: 'hail', q: 'veh', fac: 'league', req: ['factory', 'radar'], turn: 3, tip: 'Six rockets at a time over a wide area. Breaks up crowds.' },
-    skim: { name: 'Skimmer', cost: 900, time: 13, hp: 400, armor: 'light', speed: 3.9, r: 0.55, sight: 8, w: 'skim', q: 'veh', fac: 'coast', req: ['factory', 'radar'], turn: 3.8, turret: 4, hover: 1, tip: 'Hover tank. Crosses water, so it can attack from any side.' },
+    skim: { name: 'Skimmer', cost: 900, time: 13, hp: 450, armor: 'light', speed: 3.9, r: 0.55, sight: 8, w: 'skim', q: 'veh', fac: 'coast', req: ['factory', 'radar'], turn: 3.8, turret: 4, hover: 1, tip: 'Hover tank. Crosses water, so it can attack from any side.' },
     jam: { name: 'Jammer', cost: 850, time: 12, hp: 270, armor: 'light', speed: 3.3, r: 0.5, sight: 8, w: 'jam', q: 'veh', fac: 'volta', req: ['factory', 'radar'], turn: 4, turret: 5, tip: 'Freezes a vehicle or defence for a moment. Cannot touch infantry or aircraft.' },
     howitzer: { name: 'Howitzer', cost: 1200, time: 16, hp: 240, armor: 'light', speed: 2.1, r: 0.55, sight: 7, w: 'howitzer', q: 'veh', req: ['factory', 'radar'], turn: 2.6, tip: 'Outranges every defence. Cannot hit anything close.' },
     heavy: { name: 'Behemoth', cost: 1750, room: 2, time: 21, hp: 1050, armor: 'heavy', speed: 1.9, r: 0.68, sight: 7, w: 'twin', q: 'veh', fac: 'league', req: ['factory', 'lab'], turn: 2.2, turret: 2.6, crush: 1, tip: 'Twin guns and very thick armour. Takes two places in a depot.' },
-    lance: { name: 'Lancer', cost: 1600, room: 2, time: 20, hp: 560, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', fac: 'volta', req: ['factory', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim. Takes two places in a depot.' },
+    lance: { name: 'Lancer', cost: 1600, room: 2, time: 20, hp: 720, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', fac: 'volta', req: ['factory', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim. Takes two places in a depot.' },
     mcv: { name: 'Mobile HQ', cost: 3000, time: 32, hp: 1000, armor: 'heavy', speed: 1.8, r: 0.65, sight: 6, q: 'veh', req: ['factory', 'radar'], turn: 2.4, crush: 1, tip: 'Unpacks into a new headquarters. Select it and press D.' },
     gunship: { name: 'Gunship', cost: 1200, time: 16, hp: 310, armor: 'air', speed: 5, r: 0.65, sight: 8, w: 'pods', q: 'air', req: ['airpad'], turn: 4, fly: 1, tip: 'Flies over everything. Only rockets, flak and missile sites can touch it.' },
     heron: { name: 'Heron', cost: 900, time: 12, hp: 380, armor: 'air', speed: 4.6, r: 0.75, sight: 7, q: 'air', req: ['airpad'], turn: 3.5, fly: 1, lands: 1, seats: 8, spill: 1, tip: 'Transport helicopter. Carries eight soldiers over rivers and cliffs, and lands wherever you send it. Unarmed, and if it is shot down they are lost with it.' },
@@ -184,5 +184,5 @@
   for (const k in X) X[k].time = Math.round(X[k].time * PACE.up);
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
-  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, SPY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 13 };
+  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, SPY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 14 };
 })(globalThis.G = globalThis.G || {});
