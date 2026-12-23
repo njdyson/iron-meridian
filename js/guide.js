@@ -54,8 +54,17 @@
     ['Defences', Object.keys(B).filter(k => B[k].w1 || k === 'tower'), ['Built beside your base, a captured oil derrick or a repair bay, but never off another defence.', `Technology research upgrades all but the watchtower: ${pc(REFIT.hp - 1)} more health, more damage and more range.`]],
     ['Buildings', Object.keys(B).filter(k => !B[k].w1 && k !== 'tower'), ['Built close to the ones you have.', 'An engineer who gets inside an enemy building captures it.', 'Fixing a damaged one costs money. Selling one gives some back.']],
   ];
-  const ARMOR = { inf: 'Soldier', light: 'Light armour', heavy: 'Heavy armour', air: 'Aircraft' }, FOES = [['inf', 'Soldiers'], ['light', 'Light vehicles'], ['heavy', 'Heavy vehicles'], ['bldg', 'Buildings'], ['air', 'Aircraft']];
-  const through = (w, f) => f === 'air' ? w.air ? WARHEAD[w.head].air : 0 : w.airOnly || (w.stun && f === 'inf') ? 0 : WARHEAD[w.head][f];
+  const ARMOR = { inf: 'Soldier', light: 'Light armour', heavy: 'Heavy armour', air: 'Aircraft' };
+  // What a weapon does to one common target of each kind: damage a shot, shots until it is destroyed and the seconds that takes, or null if it can't hit it.
+  // For someone without upgrades against someone without upgrades or cover, with every shot on target. Reload times are rounded to ticks, as in Sim.fire
+  const FOES = ['rifle', 'buggy', 'tank', 'power', 'gunship'], TPS = G.data.TPS;
+  function kill(w, k) {
+    const d = def(k), air = d.armor === 'air'; if (air ? !w.air : w.airOnly || (w.stun && (d.armor === 'inf' || (B[k] && !d.w1)))) return null;
+    const dmg = w.dmg * WARHEAD[w.head][B[k] ? 'bldg' : d.armor], shots = Math.ceil(d.hp / dmg - 1e-9), cd = Math.max(w.cd < 0.3 ? 4 : 1, Math.round(w.cd * TPS)), gaps = shots - 1, full = w.burst ? Math.floor(gaps / w.burst) : gaps;
+    return { dmg, shots, sec: (full * cd + (w.burst ? (gaps - full) * Math.round(w.gap * TPS) : 0)) / TPS };
+  }
+  const near = n => n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n)), last = s => !s ? 'at once' : s < 59.5 ? near(s) + ' s' : clock(Math.round(s));
+  const hits = (w, ammo) => `<table class="hits"><thead><tr><th>To destroy a</th><th>Damage a shot</th><th>Shots</th><th>Time</th></tr></thead><tbody>${FOES.map(k => { const v = kill(w, k); return `<tr${v ? '' : ' class="nil"'}><th>${def(k).name}</th>${v ? `<td>${near(v.dmg)}</td><td>${v.shots}</td><td>${ammo && v.shots > ammo ? Math.ceil(v.shots / ammo) + ' trips' : last(v.sec)}</td>` : '<td colspan="3">cannot hit it</td>'}</tr>`; }).join('')}</tbody></table>`;
 
   // Where the buildings of the tree stand, [column, row]: twelve half-columns on a wide screen, four on a phone. One that is missing here is left out of the picture only
   const WIDE = { hq: [6, 1], power: [6, 2], barracks: [3, 3], refinery: [8, 3], factory: [3, 4], radar: [8, 4], depot: [11, 4], armoury: [3, 5], lab: [7, 5], mill: [9, 5], airpad: [11, 5], works: [1, 6], yard: [3, 6], dynamo: [5, 6], silo: [7, 6], atom: [9, 6], strip: [11, 6] };
@@ -70,7 +79,7 @@
     if (d.power) f.push(['Power', d.power > 0 ? `makes ${d.power}` : `uses ${-d.power}`]); if (d.seats) f.push(['Holds', `${d.seats} soldiers`]); if (d.room) f.push(['Room', `counts as ${d.room} vehicles`]); if (d.time) f.push([B[k] ? 'Built in' : 'Made in', clock(d.time)]); if (d.max) f.push(['Limit', d.max === 1 ? 'one' : String(d.max)]);
     const free = d.neutral || k === 'lifter', L = MORE[k] || [], m = MK[k];
     return `<article id="gd-${k}" class="${d.design ? 'plant' : ''}"><header>${pic(k)}<div><h4>${d.name}</h4><b>${free ? 'Not for sale' : money(d.cost)}</b>${plant ? `<em>${B[plant].name}</em>` : ''}</div></header><p>${d.tip}</p>${L.length || m ? `<ul>${L.concat(m ? `Upgrades to a ${m.name.toLowerCase()} for ${money(m.price)}, with level ${m.lv} of Technology` : []).map(t => `<li>${t}</li>`).join('')}</ul>` : ''}`
-      + (w ? `<div class="hits" aria-label="How much of its damage gets through">${FOES.map(([f, t]) => { const v = through(w, f); return `<span class="${v ? '' : 'nil'}"><i style="--v:${Math.min(1, v / 1.5)}"></i>${t}<b>${v ? pc(v) : 'none'}</b></span>`; }).join('')}</div>` : '')
+      + (w ? hits(w, d.ammo) : '')
       + `<dl>${f.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${n.length || d.design ? `<p class="need"><b>Needs</b> ${d.design ? 'its design from a research centre' : names(n)}</p>` : ''}${opens.length ? `<p class="need"><b>Opens</b> ${names(opens)}</p>` : ''}</article>`;
   }
 
@@ -81,7 +90,7 @@
     el.innerHTML = `<nav class="gd-nav" aria-label="Parts of the guide">${tabs.map(t => `<button data-go="${id(t)}">${t}</button>`).join('')}</nav>
       <section id="${id(tabs[0])}"><p class="gd-lead">Everyone starts with a headquarters and can reach everything. The big choice is which of the three advanced plants to open first: the first design costs ${money(DESIGN[0].cost)}, a second ${money(DESIGN[1].cost)} and a third ${money(DESIGN[2].cost)}. <span>Pick a building to see what it does.</span></p>
         <div class="gd-tree"><div class="gd-map"><svg aria-hidden="true"></svg>${Object.keys(T.AT).filter(k => WIDE[k]).map(k => `<button class="gd-node${PLANTS[k] ? ' plant' : ''}" data-k="${k}">${pic(k)}<b>${B[k].name}</b><span>${T.opens(k).filter(o => T.home[o]).map(o => pic(o)).join('')}</span></button>`).join('')}</div><aside class="gd-tell" aria-live="polite"></aside></div></section>
-      ${SETS.map(([t, L, rule]) => `<section id="${id(t)}"><h3>${t}</h3><ul class="rule">${rule.map(r => `<li>${r}</li>`).join('')}</ul>${t === 'Soldiers' ? '<p class="gd-key">The bars show how much of a weapon\'s damage gets through to each kind of target. 100% is all of it.</p>' : ''}<div class="gd-cards">${L.map(entry).join('')}</div></section>`).join('')}
+      ${SETS.map(([t, L, rule]) => `<section id="${id(t)}"><h3>${t}</h3><ul class="rule">${rule.map(r => `<li>${r}</li>`).join('')}</ul>${L.some(k => def(k).w || def(k).w1) ? '<p class="gd-key">The tables show one attacker against one undamaged target, with every shot hitting and no upgrades on either side.</p>' : ''}<div class="gd-cards">${L.map(entry).join('')}</div></section>`).join('')}
       <section id="gs-research"><h3>Research</h3><ul class="rule"><li>Each research centre studies one field, chosen when you order it, and you can have two centres.</li><li>Lose a centre and its research is gone, but units you already have keep their upgrades.</li><li>The last level of each field needs a weapons lab.</li></ul><div class="gd-cards gd-fields">${Object.values(X).map(f => `<article><h4>${f.name}</h4><ol>${f.lv.map(l => `<li><b>${l.name}</b> <i>${money(l.cost)}</i><br>${l.tip}</li>`).join('')}</ol></article>`).join('')}</div></section>
       <section id="gs-spies"><h3>Spies</h3><ul class="rule"><li>A spy looks like one of your rival's own riflemen. Right-click a building to slip inside. It is used up doing it.</li><li>If there is nothing to steal, it brings money instead, where there is any.</li></ul><div class="loot">${LOOT.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div></section>
       <section id="gs-missiles"><h3>Missiles and veterans</h3><ul class="rule"><li>A missile costs ${money(MISSILE.cost)} and takes about ${Math.round(MISSILE.time / 60)} minutes in a missile silo. You can hold one for each war factory. Press F to launch.</li><li>Units and soldiers that destroy enough are promoted twice. Each promotion gives 20% more damage and 15% less damage taken. The second also makes them fire faster and slowly heal.</li></ul></section>`;
@@ -112,5 +121,5 @@
     const d = x.getImageData(0, 0, w, h).data; let a = w, b = h, e = 0, f = 0; for (let k = 3, n = 0; k < d.length; k += 4, n++) if (d[k] > 20) { const X = n % w, Y = n / w | 0; a = Math.min(a, X); e = Math.max(e, X); b = Math.min(b, Y); f = Math.max(f, Y); }
     if (e < a) return src; c.width = e - a + 1; c.height = f - b + 1; x.drawImage(i, -a, -b); return c.toDataURL(type, 0.86);
   }
-  G.guide = { mount, trim };
+  G.guide = { mount, trim, kill, FOES };
 })(globalThis.G = globalThis.G || {});
