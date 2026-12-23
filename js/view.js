@@ -223,7 +223,7 @@
     }
 
     // How far things reach. With several selected, one line goes round all of them together. fire: weapons, else sight
-    ring(list, fire) { // firing range is orange drops pointing outwards, sight is blue dashes: different shapes, so they are never mixed up
+    ring(list, fire) { // blue dashes for sight. fire: a ring of small orange drops, for what reaches every way at once
       const g = this.fx.gnd, w = this.world, c = fire ? [1, 0.5, 0.1] : [0.5, 0.8, 1], step = Math.max(0.45, this.dist * 0.022) * (fire ? 2.6 : 1), size = Math.max(0.16, this.dist * 0.009) * (fire ? 3.4 : 1);
       for (const a of list) { const n = Math.max(12, Math.round(a.r * 6.283 / step)); for (let i = 0; i < n; i++) {
         if (!fire && i % 4 > 1) continue; const t = i / n * 6.283, x = a.x + Math.cos(t) * a.r, z = a.z + Math.sin(t) * a.r; if (x < 0.1 || z < 0.1 || x > N - 0.1 || z > N - 0.1 || Math.abs(x - this.x) + Math.abs(z - this.z) > this.focus.r * 2.6 || list.some(b => b !== a && (x - b.x) * (x - b.x) + (z - b.z) * (z - b.z) < b.r * b.r - 0.01)) continue;
@@ -232,7 +232,10 @@
     }
     ranges(al) {
       if (this.ride || !this.sel.size || this.sel.size > 40) return; const { W } = G.data, s = this.sim, L = [...this.sel].map(i => s.get(i)).filter(e => e && !e.dead && this.holder(e) >= 0 && this.seen(e)), at = (e, r) => ({ x: e.unit ? e.px + (e.x - e.px) * al : e.x, z: e.unit ? e.py + (e.y - e.py) * al : e.y, r });
-      const gun = e => e.men.length && s.defOf(e).ports && this.holder(e) >= 0 ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : e.unit ? W[e.w] : s.arm(e); this.ring(L.filter(gun).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; if (!e.unit && B[e.type].blast) this.ring([at(e, B[e.type].blast.r)], true); this.ring([at(e, e.type === 'house' ? Math.max(...e.men.map(u => U[u.type].sight)) : e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
+      const gun = e => e.men.length && s.defOf(e).ports && this.holder(e) >= 0 ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : e.unit ? W[e.w] : s.arm(e); const G1 = L.filter(gun);
+      // A gun that has to turn gets one large drop, pointing where it points. Only what fires every way at once has a ring: arc towers, and soldiers at windows
+      const aims = e => !e.men.length && (e.unit || B[e.type].turret); for (const e of G1) if (aims(e)) { const p = at(e, 0), w = gun(e); this.fx.drops.put(p.x, p.z, e.pt + wrap(e.ta - e.pt) * al, w.range, w.min || 0, this.world); }
+      this.ring(G1.filter(e => !aims(e)).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; if (!e.unit && B[e.type].blast) this.ring([at(e, B[e.type].blast.r)], true); this.ring([at(e, e.type === 'house' ? Math.max(...e.men.map(u => U[u.type].sight)) : e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
     }
 
     // Damage and repairs on bridges. The bridge itself, standing or broken, is part of the scenery: World.syncSpans
