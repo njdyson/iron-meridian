@@ -1,8 +1,9 @@
 // Computer opponent. It plays by the player's rules: same prices, same
 // prerequisites, and it only aims at things its own units can see.
 (function (G) {
-  const { ORE, TPS, PACE, U, B, X, SPY, FAC, POWERS, LAY, DIFF, SUPER_TIME } = G.data;
+  const { ORE, TPS, PACE, U, B, X, FIELDS, MK, SPY, FAC, POWERS, LAY, DIFF, SUPER_TIME } = G.data;
   const { N } = G.map;
+  const LEAN = { league: { guns: 3, plate: 3, drive: 1, ore: 2, tech: 2 }, coast: { guns: 2, plate: 1, drive: 3, ore: 3, tech: 1 }, volta: { guns: 2, plate: 2, drive: 1, ore: 2, tech: 3 } }; // how likely a computer of each side is to pick each field
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
 
   class AI {
@@ -40,7 +41,7 @@
       if (q.bld && q.bld.ready) this.place('bld');
       if (q.def && q.def.ready) this.place('def');
       if (!q.bld) { const t = this.want(sec); if (t) this.cmd({ t: 'build', type: t }); }
-      if (!q.up && this.n('armoury') && P.credits > 2200) { const t = Object.keys(X).find(k => s.allowed(P.id, k)); if (t) this.cmd({ t: 'build', type: t }); }
+      if (this.n('armoury') && P.credits > 1700) { const k = this.aims().find(k => !s.cannot(P.id, k)); if (k) this.cmd({ t: 'study', k }); }
       if (!q.def && this.n('refinery') && this.n('factory') && !this.thrift) {
         const have = ['bunker', 'turret', 'arc', 'sam', 'battery', 'bastion'].reduce((a, t) => a + this.n(t), 0);
         const air = s.units.some(u => u.fly && this.foe(u));
@@ -48,11 +49,16 @@
         if (air && this.n('sam') < Math.min(3, d.def / 3) && s.allowed(P.id, 'sam')) this.cmd({ t: 'build', type: 'sam' });
         else if (d.tier > 1 && P.credits > 5500 && s.allowed(P.id, 'silo') && spare > 130) this.cmd({ t: 'build', type: 'silo' });
         else if (this.n('tower') < Math.min(2, d.tier) && sec > 170 && P.credits > 700 && s.allowed(P.id, 'tower')) this.cmd({ t: 'build', type: 'tower' }); // sees trouble coming
-        else if (have < Math.min(d.def, sec / (d.def > 5 ? 60 : 130)) && P.credits > 900) {
+        else if (have < Math.min(d.def + (P.tech.tech ? 1 : 0), sec / (d.def > 5 ? 60 : 130)) && P.credits > 900) {
           const best = { league: 'bastion', coast: 'battery', volta: 'arc' }[P.fac], t = d.tier > 1 && s.allowed(P.id, best) && spare > 90 && s.rnd() < 0.5 ? best : s.rnd() < 0.5 ? 'bunker' : 'turret';
           if (t === 'bunker' || spare > 20) this.cmd({ t: 'build', type: t });
         }
       }
+    }
+    // Two fields of research for the whole battle, picked when it first matters. Each side leans its own way, but any pair can come up.
+    aims() {
+      if (!this.plan) { const L = Object.assign({}, LEAN[this.P.fac]); this.plan = []; while (this.plan.length < FIELDS) { let r = this.s.rnd() * Object.values(L).reduce((a, b) => a + b, 0), k = ''; for (const q in L) { k = q; if ((r -= L[q]) <= 0) break; } this.plan.push(k); delete L[k]; } }
+      return this.plan;
     }
     want(sec) {
       const { P, d, s } = this, n = t => this.n(t), spare = P.supply - P.drain;
@@ -70,7 +76,7 @@
         if (!n('lab') && sec > 330 && P.credits > 1200) return spare < 90 ? 'power' : 'lab';
         if (!n('airpad') && sec > 400 && P.credits > 1200) return 'airpad';
         if (n('refinery') < d.ref && sec > 300) return 'refinery';
-        if (!n('armoury') && sec > 420 && P.credits > 1800) return spare < 40 ? 'power' : 'armoury';
+        if (n('armoury') < (sec > 560 && this.plan && P.tech[this.plan[0]] ? 2 : 1) && sec > 420 && P.credits > (n('armoury') ? 2600 : 1800)) return spare < 40 ? 'power' : 'armoury';
         if (!n('strip') && this.jets < 5 && n('lab') && n('airpad') && sec > 520 && P.credits > 2600 && s.allowed(P.id, 'strip')) return spare < 50 ? 'power' : 'strip';
         if (n('lab') && !n('silo') && spare < 150) return 'power';
       }
@@ -297,7 +303,7 @@
     }
 
     chores() {
-      const { s, P } = this; this.posts();
+      const { s, P } = this; this.posts(); if (P.tech.tech && P.credits > 1500) { const b = s.blds.find(b => s.canRefit(P.id, b)); if (b) this.cmd({ t: 'upgrade', ids: [b.id] }); }
       for (const b of s.blds) if (b.p === P.id && !b.fix && b.hp < b.max * 0.75 && P.credits > 400) this.cmd({ t: 'repair', id: b.id });
       for (const u of s.units) if (u.p === P.id) {
         if (ORE[u.type] && u.ord.t === 'idle') this.cmd({ t: 'harvest', ids: [u.id] });

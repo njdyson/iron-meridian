@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { ORE, TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, FAC, POWERS, LAY, LINE, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -53,10 +53,10 @@
         return {
           mates, start: seats[i], // mates: one bit for each player on this side, this one included
           id: i, name: p.name, color: p.color, ai: p.ai || null, fac: FAC[p.fac] ? p.fac : 'league', alive: true,
-          tech: {}, plans: {}, vets: {}, dark: 0, peek: [], pw: 0, mill: false, dmg: 1, arm: 1, spd: FAC[FAC[p.fac] ? p.fac : 'league'].speed,
+          tech: {}, fields: [], raze: 1, heal: 0, make: 1, cheap: 0, ore: 1, raise: 1, oil: 1, grid: 1, over: 0, plans: {}, vets: {}, dark: 0, peek: [], pw: 0, mill: false, dmg: 1, arm: 1, spd: FAC[FAC[p.fac] ? p.fac : 'league'].speed,
           credits: o.credits, supply: 0, drain: 0, low: false, radar: false,
           rate: d ? d.rate : 1, income: d ? d.income : 1,
-          q: { bld: null, def: null, up: null, inf: [], veh: [], air: [] },
+          q: { bld: null, def: null, inf: [], veh: [], air: [] },
           expl: new Uint8Array(NN), vis: new Uint8Array(NN),
           sup: 0, crew: 0, stat: { built: 0, lost: 0, killed: 0, razed: 0, mined: 0, spent: 0 }, brain: null,
         };
@@ -163,6 +163,9 @@
         case 'deploy': for (const u of mine(c.ids)) if (u.type === 'mcv') this.deploy(u); break;
         case 'build': this.enqueue(P, c.type); break;
         case 'cancel': this.dequeue(P, c.type); break;
+        case 'study': this.study(p, c.k); break;
+        case 'drop': for (const b of this.centres(p)) if (b.job && b.job.k === c.k) this.quit(b); break;
+        case 'upgrade': for (const b of mine(c.ids)) this.refit(b); break;
         case 'place': {
           const k = B[c.type] && B[c.type].q, q = k && P.q[k];
           if (!q || q.type !== c.type || !q.ready) break;
@@ -775,9 +778,9 @@
       const d = Object.assign({}, B[type], this.span(type, r4));
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
-        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0,
+        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, mk: 0, refit: 0, field: '', job: null,
       };
-      b.pt = b.ta;
+      b.pt = b.ta; if (this.canMark(p, type)) this.mark(b);
       this.blds.push(b); this.ents.set(b.id, b);
       for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const i = (cy + y) * N + cx + x; this.occ[i] = b.id; this.ore[i] = 0; this.obs.delete(i); }
       this.reserve(); this.ver++;
@@ -823,21 +826,21 @@
     }
     has(p, type) { for (const b of this.blds) if (b.p === p && b.type === type && !b.dead && b.up >= 1) return true; return false; }
     count(p, type) { let n = 0; for (const e of (U[type] ? this.units : this.blds)) if (e.p === p && e.type === type && !e.dead) n++; if (U[type]) for (const e of this.inside()) if (e.p === p && e.type === type && !e.dead) n++; return n; }
-    allowed(p, type) { const d = U[type] || B[type] || X[type], P = this.players[p]; return !(d.fac && d.fac !== P.fac && !P.plans[type]) && !P.tech[type] && d.req.every(r => this.has(p, r)) && !(d.max && this.count(p, type) >= d.max); }
+    allowed(p, type) { const d = U[type] || B[type], P = this.players[p]; return !(d.fac && d.fac !== P.fac && !P.plans[type]) && d.req.every(r => this.has(p, r)) && !(d.max && this.count(p, type) >= d.max); }
     enqueue(P, type) {
-      const d = U[type] || B[type] || X[type]; if (!d || !d.q || !this.allowed(P.id, type)) return;
+      const d = U[type] || B[type]; if (!d || !d.q || !this.allowed(P.id, type)) return;
       if (!U[type]) { if (!P.q[d.q]) P.q[d.q] = { type, prog: 0, paid: 0, ready: false }; return; }
       const q = P.q[d.q]; if (q.length < 30) q.push({ type, prog: 0, paid: 0 });
     }
     dequeue(P, type) {
-      const d = U[type] || B[type] || X[type]; if (!d || !d.q) return;
+      const d = U[type] || B[type]; if (!d || !d.q) return;
       if (!U[type]) { const q = P.q[d.q]; if (q && q.type === type) { P.credits += q.paid; P.q[d.q] = null; } return; }
       const q = P.q[d.q]; for (let i = q.length - 1; i >= 0; i--) if (q[i].type === type) { P.credits += q[i].paid; q.splice(i, 1); return; }
     }
     produce(P) {
       const slow = P.low ? Math.max(0.4, P.supply / P.drain) : 1 + (FAC[P.fac].boost || 0) * Math.min(1, (P.supply - P.drain) / 250);
-      const advance = (it, d, n) => {
-        const k = Math.min(1 - it.prog, DT / d.time * slow * P.rate * (1 + 0.4 * Math.min(3, n - 1)));
+      const advance = (it, d, n, quick = 1) => { // quick: how much faster research makes it
+        const k = Math.min(1 - it.prog, DT / d.time * slow * quick * P.rate * (1 + 0.4 * Math.min(3, n - 1)));
         const due = Math.min(d.cost - it.paid, Math.ceil(d.cost * (it.prog + k)) - it.paid);
         it.wait = due > P.credits;
         if (it.wait) return false;
@@ -847,19 +850,15 @@
       for (const k of ['bld', 'def']) {
         const it = P.q[k]; if (!it || it.ready) continue;
         if (!this.has(P.id, 'hq')) { P.credits += it.paid; P.q[k] = null; continue; }
-        if (advance(it, B[it.type], this.count(P.id, 'hq'))) { it.ready = true; this.emit('ready', { p: P.id, type: it.type }); }
+        if (advance(it, B[it.type], this.count(P.id, 'hq'), P.raise)) { it.ready = true; this.emit('ready', { p: P.id, type: it.type }); }
       }
-      const up = P.q.up;
-      if (up) {
-        if (!this.has(P.id, 'armoury')) { P.credits += up.paid; P.q.up = null; }
-        else if (advance(up, X[up.type], 1)) { P.q.up = null; this.learn(P, up.type); this.emit('tech', { p: P.id, type: up.type }); }
-      }
+      for (const b of this.centres(P.id)) if (b.job && advance(b.job, X[b.job.k].lv[b.job.lv - 1], 1)) { const { k, lv } = b.job; b.job = null; this.learn(P, k, lv); this.emit('tech', { p: P.id, k, lv }); }
       for (const [k, home] of [['inf', 'barracks'], ['veh', 'factory'], ['air', 'airpad']]) {
         const q = P.q[k]; if (!q.length) continue; const D = U[q[0].type];
         const from = this.blds.filter(b => b.p === P.id && b.type === (D.from || home) && !b.dead && b.up >= 1);
         if (!from.length || !this.allowed(P.id, q[0].type)) { if (!from.length && k !== 'air') { for (const it of q) P.credits += it.paid; q.length = 0; } else { P.credits += q[0].paid; q.shift(); } continue; }
         q[0].full = !this.fits(P.id, q[0].type); if (q[0].full) continue; // waits until there is room
-        if (!advance(q[0], U[q[0].type], from.length)) continue;
+        if (!advance(q[0], { cost: this.price(P.id, q[0].type), time: D.time }, from.length, P.make)) continue;
         const it = q.shift(), b = this.outlet(P.id, D.from || home);
         const door = this.before(b, -0.4), u = this.addUnit(it.type, P.id, k === 'air' ? b.x : door.x, k === 'air' ? b.y : door.y, door.a);
         P.stat.built++; if (P.vets[k]) { u.rank = 1; u.xp = D.cost * 2.5; }
@@ -876,11 +875,10 @@
     }
     // Where new units of a kind come out: the building made primary, or the oldest
     outlet(p, type) { let a = null; for (const b of this.blds) if (b.p === p && b.type === type && !b.dead && b.up >= 1) { if (b.prime) return b; a = a || b; } return a; }
-    learn(P, k) { P.tech[k] = 1; P.dmg = P.tech.guns ? 1.15 : 1; P.arm = P.tech.plate ? 0.85 : 1; P.spd = FAC[P.fac].speed * (P.tech.drive ? 1.12 : 1); }
     power() {
       for (const P of this.players) {
         let s = 0, d = 0, radar = false; P.mill = false;
-        for (const b of this.blds) if (b.p === P.id && !b.dead) { const w = B[b.type].power * (b.type === 'power' ? FAC[P.fac].power : 1); if (b.type === 'mill' && b.up >= 1) P.mill = true; if (w > 0) s += Math.round(w * (0.5 + 0.5 * b.hp / b.max)); else d -= w; if (b.type === 'radar' && b.up >= 1) radar = true; }
+        for (const b of this.blds) if (b.p === P.id && !b.dead) { const w = B[b.type].power * (b.type === 'power' ? FAC[P.fac].power * P.grid : 1); if (b.type === 'mill' && b.up >= 1) P.mill = true; if (w > 0) s += Math.round(w * (0.5 + 0.5 * b.hp / b.max)); else d -= w; if (b.type === 'radar' && b.up >= 1) radar = true; }
         if (P.dark > this.tick) s = 0; // a spy has been at the power plants
         const was = P.low; P.supply = s; P.drain = d; P.low = d > s; P.radar = radar && !P.low;
         if (P.low && !was) this.emit('low', { p: P.id });
@@ -938,7 +936,7 @@
     freeze(t, sec) { if (t.stun && this.tick < t.stun + 30 || t.armor === 'inf' || t.fly || (!t.unit && !t.wp)) return false; t.stun = this.tick + Math.round(sec * TPS); return true; }
 
     // ---------- support powers ----------
-    charge(P) { const full = POWERS[FAC[P.fac].support].time * TPS; if (P.radar && P.pw < full && ++P.pw === full) this.emit('powerready', { p: P.id }); }
+    charge(P) { const full = POWERS[FAC[P.fac].support].time * TPS; for (let i = this.extra(P); i >= 0; i--) if (P.radar && P.pw < full && ++P.pw === full) this.emit('powerready', { p: P.id }); }
     // Can P use its support power here? It has to be a place you can see now.
     canSupport(P, x, y) { const k = FAC[P.fac].support, i = (y | 0) * N + (x | 0); return P.radar && P.pw >= POWERS[k].time * TPS && x >= 0 && y >= 0 && x < N && y < N && !!P.vis[i]; }
     support(P, x, y) {
@@ -999,9 +997,8 @@
     hurt(t, dmg, head, by) {
       if (t.dead) return; if (t.type === 'spy') this.expose(t);
       if (head === 'snipe' && !t.unit && t.men.length && B[t.type].ports) { this.hurt(t.men[Math.floor(this.rnd() * t.men.length)], dmg * 0.5, head, by); return; } // a marksman picks off the people inside, not the walls
-      const m = head === 'none' ? 1 : WARHEAD[head][t.armor];
-      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1) * (t.crew ? CREW[t.type].take : 1) * (t.bed >= 1 ? BED.take : 1);
-      const bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
+      const m = head === 'none' ? 1 : WARHEAD[head][t.armor], bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
+      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : bp >= 0 ? this.players[bp].raze : 1) * (t.crew ? CREW[t.type].take : 1) * (t.bed >= 1 ? BED.take : 1);
       const tp = this.who(t); if (tp >= 0 && !this.ally(tp, bp)) {
         if (this.tick - t.hit > 40) this.emit('attacked', { p: tp, x: t.x, y: t.y, id: t.id, unit: t.unit, type: t.type });
         t.hit = this.tick; t.foe = by && by.x !== undefined ? by.in || by.id : 0;
@@ -1025,7 +1022,7 @@
       else { this.emit('bdie', { type: t.type, p: t.p, x: t.x, y: t.y, w: t.w, h: t.h }); if (t.type === 'strip') for (const u of this.units) if (u.home === t.id && u.low && !u.dead) { u.hp = 0; this.kill(u, by); } this.raze(t, by); }
     }
     raze(b, by) { // take a building off the map
-      b.dead = 1;
+      this.quit(b); b.dead = 1;
       for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) this.occ[(b.cy + y) * N + b.cx + x] = 0;
       this.reserve(); this.ver++; this.power(); if (b.men.length) this.spill(b, by);
     }
@@ -1063,6 +1060,7 @@
       if (u.stun > this.tick || u.land > this.tick) { u.sp = 0; if (u.crew) u.crew.v = u.crew.w = 0; return; }
       if (u.cd > 0) u.cd -= u.rush > this.tick && this.tick % 4 === 0 && u.cd > 1 ? 2 : 1;
       if (u.rank > 1 && u.hp < u.max && this.tick % 10 === 0) u.hp = Math.min(u.max, u.hp + u.max * 0.006 * PACE.mend);
+      if (D.q === 'veh' && u.hp < u.max && this.players[u.p].heal && (this.tick + u.id) % 20 === 0 && this.tick - u.hit > 200) u.hp = Math.min(u.max, u.hp + u.max * 0.01 * this.players[u.p].heal);
       if (u.out) { u.goal = u.goal || { x: u.out.x, y: u.out.y, k: 0 }; this.drive(u); return; }
       if (u.crew) { this.helm(u); return; }
       if (o.t === 'service') { this.service(u, o); if (ORE[u.type] && u.ord === o) { this.drive(u); if (D.turret) u.ta = u.a; return; } if (u.ord !== o) return; }
@@ -1141,7 +1139,7 @@
       if (u.type === 'spy') { if (this.canSpy(u.p, b)) { u.dead = 1; u.gone = 1; this.infiltrate(u, b); } else this.order(u, { t: 'idle' }); return; }
       u.dead = 1; u.gone = 1;
       if (this.ally(u.p, b.p)) { b.hp = b.max; b.fix = false; this.power(); this.emit('fixed', { p: u.p, x: b.x, y: b.y }); return; }
-      if (b.men.length) this.unload(b); const old = b.p; b.p = u.p; b.rally = null; b.prime = false; b.fix = false; b.tgt = 0; b.seen |= this.players[u.p].mates;
+      if (b.men.length) this.unload(b); this.quit(b); b.field = ''; b.refit = 0; const old = b.p; b.p = u.p; b.rally = null; b.prime = false; b.fix = false; b.tgt = 0; b.seen |= this.players[u.p].mates;
       if (b.type === 'derrick') this.players[u.p].credits += 500;
       this.power(); this.emit('capture', { p: u.p, old, type: b.type, x: b.x, y: b.y });
     }
@@ -1199,7 +1197,7 @@
         }
         case 'unload': {
           { const r = this.get(u.ref); u.ghost = 1; u.a = turnTo(u.a, r && r.type === 'refinery' ? OUT[r.r4] : Math.PI / 2, 4 * DT); }
-          const k = Math.min(u.cargo, 20); u.cargo -= k; const P = this.players[u.p], v = Math.round(k * P.income * (P.mill ? 1.2 : 1)); P.credits += v; P.stat.mined += v;
+          const k = Math.min(u.cargo, 20); u.cargo -= k; const P = this.players[u.p], v = Math.round(k * P.income * (P.mill ? 1.2 : 1) * P.ore); P.credits += v; P.stat.mined += v;
           if (u.cargo <= 0) { const r = this.get(u.ref); if (r && r.dock === u.id) r.dock = 0; u.ref = 0; u.hs = 'seek'; u.cell = -1; }
           break;
         }
@@ -1214,10 +1212,11 @@
         if (P.credits >= c) { P.credits -= c; b.hp = Math.min(b.max, b.hp + hp); if (b.hp >= b.max) { b.fix = false; this.power(); } }
       }
       if (b.type === 'depot' && b.p >= 0 && (this.tick + b.id) % 10 === 0) this.mendAll(b);
-      if (b.type === 'derrick' && b.p >= 0 && this.tick % 40 === 0) { this.players[b.p].credits += 20 * PACE.oil; this.players[b.p].stat.mined += 20 * PACE.oil; }
-      if (b.type === 'silo') { const P = this.players[b.p]; if (!P.low && P.sup < SUPER_TIME * TPS) { P.sup++; if (P.sup === SUPER_TIME * TPS) this.emit('superready', { p: b.p }); } }
+      if (b.type === 'derrick' && b.p >= 0 && this.tick % 40 === 0) { const n = 20 * PACE.oil * this.players[b.p].oil; this.players[b.p].credits += n; this.players[b.p].stat.mined += n; }
+      if (b.type === 'silo') { const P = this.players[b.p]; for (let i = this.extra(P); i >= 0; i--) if (!P.low && P.sup < SUPER_TIME * TPS) { P.sup++; if (P.sup === SUPER_TIME * TPS) this.emit('superready', { p: b.p }); } }
+      if (b.refit && --b.refit === 0) { this.mark(b); this.emit('refit', { p: b.p, type: b.type, x: b.x, y: b.y, id: b.id }); }
       if (!b.wp || b.p < 0 || b.stun > this.tick) return;
-      const w = W[b.wp]; if (b.cd > 0) b.cd--;
+      const w = this.arm(b); if (b.cd > 0) b.cd--;
       b.off = b.wp !== 'bunker' && this.players[b.p].low; if (b.off && b.wp !== 'turret') return;
       let t = b.tgt ? this.valid(b, w, b.tgt) : null;
       if (t && this.gap(b, t) > this.reach(w, t)) t = null;
@@ -1266,7 +1265,7 @@
     sum() {
       let h = this.tick; const mix = v => { h = (Math.imul(h ^ (v | 0), 16777619) + 12345) | 0; };
       for (const u of this.units.concat(this.inside())) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); mix(u.in); }
-      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); } for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
+      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.mk); if (b.job) mix(b.job.prog * 1e6); } for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
       return h;
     }
   }
