@@ -28,7 +28,7 @@
     // this.truce: the tick at which it ends, or 0. this.zone: whose ground each cell is, by the lowest number of the players on that side
     swear(min) {
       if (!min) return; this.truce = Math.round(min * 60 * TPS); this.bases = bases(this.map.starts, this.players.map(P => ({ start: P.start, side: this.players.findIndex(q => P.mates >> q.id & 1) })));
-      this.zone = shares(this.bases); this.lines = border(this.bases); // lines: for the page this.shores(); this.ver++;
+      this.zone = shares(this.bases); this.lines = border(this.bases); this.shores(); this.ver++; // lines: for the page
     },
     fence() { for (let i = 0; i < NN; i++) if (this.zone[i] < 0) this.block[i] = this.blockH[i] = 1; }, // nobody drives, sails or walks onto the strip, which is too wide to slip through
     within(p, x, y) { if (!this.truce) return true; const z = x >= 0 && y >= 0 && x < N && y < N ? this.zone[(y | 0) * N + (x | 0)] : -1; return z >= 0 && this.ally(p, z); },
