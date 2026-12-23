@@ -128,7 +128,8 @@
         else if (P.credits > (thrift ? 2600 : 500)) {
           const l = [['tank', 5], ['buggy', 1], ['flak', s.units.some(u => u.fly && this.foe(u)) ? 4 : 0.7]];
           const seen = s.units.some(u => this.foe(u) && U[u.type].armor !== 'inf' && s.sees(id, u));
-          for (const [k, w] of [['howitzer', 1.2], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
+          const guns = s.blds.filter(b => this.foe(b) && b.wp && !b.dead && b.seen & P.mates).length; // artillery is the answer to a base full of guns
+          for (const [k, w] of [['howitzer', 1.2 + Math.min(4, guns * 0.5)], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
           if (d.tier > 1 && s.tick > 300 * TPS && this.n('carrier') + this.n('heron') < 1 && this.rides < 3 && this.foot() > 6) l.push(['carrier', 1.5]);
           if (s.allowed(id, 'fixer') && this.army().length > 9 && this.n('fixer') < 2) l.push(['fixer', 3]);
           const fit = l.filter(q => s.fits(id, q[0])); if (fit.length && (d.mix === 1 || s.rnd() < d.mix)) this.cmd({ t: 'build', type: pick(fit) });
@@ -230,7 +231,7 @@
       const { s, P } = this, k = FAC[P.fac].support, d = POWERS[k]; if (!P.radar || P.pw < d.time * TPS) return;
       let best = null, bs = 1100;
       if (k === 'rush') { // when a good part of an attack is in the fight
-        const L = s.units.filter(u => this.wave.has(u.id) && !u.dead && !u.fly && s.sees(P.id, u)); bs = 5; for (const e of L) if (e.tgt) { const v = L.filter(f => hyp(f.x - e.x, f.y - e.y) < d.r).length; if (v > bs) { bs = v; best = e; } }
+        const L = s.units.filter(u => this.wave.has(u.id) && !u.dead && !u.fly && s.sees(P.id, u)); bs = 3; for (const e of L) if (e.tgt) { const v = L.filter(f => hyp(f.x - e.x, f.y - e.y) < d.r).length; if (v > bs) { bs = v; best = e; } }
       } else {
         const L = s.units.filter(u => this.foe(u) && !u.fly && !u.dead && s.sees(P.id, u)).concat(s.blds.filter(b => this.foe(b) && s.sees(P.id, b)));
         const worth = e => k === 'pulse' ? (e.armor === 'inf' || (!e.unit && !e.wp) ? 0 : (U[e.type] || B[e.type]).cost) : (U[e.type] || B[e.type]).cost * (e.unit ? 1 : 0.5);

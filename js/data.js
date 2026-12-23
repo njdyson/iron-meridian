@@ -5,7 +5,7 @@
   // How fast everything goes, all in one place. The tables below hold plain numbers that compare one thing with another,
   // and are multiplied by these once at load. More than 1 is more of it: longer times, more seconds between shots.
   // hit and cd together set how long a fight lasts: about cd / hit times as long as with both at 1.
-  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 6, power: 1.6, dig: 5, oil: 0.5, raze: 1.7 };
+  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 6, power: 1.6, dig: 5, oil: 0.5, raze: 1.7, hold: 1.3 };
 
   // damage multiplier by target armour
   const WARHEAD = {
@@ -75,10 +75,10 @@
       { name: 'Hard rounds', cost: 800, time: 20, tip: 'Units and defences do 5% more damage.' }, { name: 'Better sights', cost: 1200, time: 30, tip: '10% more damage.' }, { name: 'Demolition charges', cost: 1800, time: 42, req: 'lab', tip: '15% more damage, and a further 25% against buildings.' }] },
     plate: { name: 'Armour', tip: '5% less damage taken with each level', arm: 0.05, best: { heal: 1 }, lv: [
       { name: 'Thicker plates', cost: 700, time: 20, tip: 'Units take 5% less damage.' }, { name: 'Layered armour', cost: 1100, time: 30, tip: '10% less damage.' }, { name: 'Field workshops', cost: 1600, time: 42, req: 'lab', tip: '15% less damage, and vehicles slowly mend themselves away from the fighting.' }] },
-    drive: { name: 'Mobility', tip: 'Quicker and cheaper units, built sooner', spd: 0.05, make: 0.1, cheap: 0.04, lv: [
-      { name: 'Tuned engines', cost: 700, time: 18, tip: 'Units move 5% faster, are built 10% faster and cost 4% less.' }, { name: 'Assembly lines', cost: 1100, time: 27, tip: '10% faster, built 20% faster and 8% cheaper.' }, { name: 'War economy', cost: 1600, time: 38, req: 'lab', tip: '15% faster, built 30% faster and 12% cheaper.' }] },
-    ore: { name: 'Industry', tip: 'More money from ore, quicker building', ore: 0.08, raise: 0.15, best: { oil: 2 }, lv: [
-      { name: 'Better refining', cost: 800, time: 20, tip: 'Ore is worth 8% more and buildings go up 15% faster.' }, { name: 'Steelworks', cost: 1200, time: 30, tip: 'Ore 16% more, buildings 30% faster.' }, { name: 'Deep drilling', cost: 1800, time: 42, req: 'lab', tip: 'Ore 24% more, buildings 45% faster, and oil derricks pay double.' }] },
+    drive: { name: 'Mobility', tip: 'Quicker and cheaper units, built sooner', spd: 0.05, make: 0.1, cheap: 0.05, lv: [
+      { name: 'Tuned engines', cost: 700, time: 18, tip: 'Units move 5% faster, are built 10% faster and cost 5% less.' }, { name: 'Assembly lines', cost: 1100, time: 27, tip: '10% faster, built 20% faster and 10% cheaper.' }, { name: 'War economy', cost: 1600, time: 38, req: 'lab', tip: '15% faster, built 30% faster and 15% cheaper.' }] },
+    ore: { name: 'Industry', tip: 'More money from ore, quicker building', ore: 0.07, raise: 0.1, best: { oil: 2 }, lv: [
+      { name: 'Better refining', cost: 800, time: 20, tip: 'Ore is worth 7% more and buildings go up 10% faster.' }, { name: 'Steelworks', cost: 1200, time: 30, tip: 'Ore 14% more, buildings 20% faster.' }, { name: 'Deep drilling', cost: 1800, time: 42, req: 'lab', tip: 'Ore 21% more, buildings 30% faster, and oil derricks pay double.' }] },
     tech: { name: 'Technology', tip: 'Better defences and superweapons', best: { charge: 1, grid: 1.25 }, lv: [
       { name: 'Advanced weapons', cost: 800, time: 20, tip: 'Your side\'s own defence can be upgraded: more damage, health and range.' }, { name: 'Fortification', cost: 1200, time: 30, tip: 'Bunkers, gun turrets and missile sites can be upgraded too.' }, { name: 'Overcharge', cost: 1800, time: 42, req: 'lab', tip: 'Your support power and missile charge half as fast again, and power plants make 25% more.' }] },
   };
@@ -88,7 +88,7 @@
     arc: { name: 'Storm tower', lv: 1, dmg: 1.25, range: 1.2 }, battery: { name: 'Salvo battery', lv: 1, dmg: 1.25, range: 1.2 }, bastion: { name: 'Siege bastion', lv: 1, dmg: 1.25, range: 1.2 },
     bunker: { name: 'Heavy bunker', lv: 2, dmg: 1.2, range: 1 }, turret: { name: 'Heavy turret', lv: 2, dmg: 1.2, range: 1 }, sam: { name: 'Heavy missile site', lv: 2, dmg: 1.2, range: 1.5 },
   };
-  const REFIT = { hp: 1.25, price: 0.35, time: 8 };
+  const REFIT = { hp: 1.2, price: 0.35, time: 8 };
 
   // speed cells/s, r = collision radius, turn = radians/s
   const U = {
@@ -99,7 +99,7 @@
     spy: { name: 'Spy', cost: 800, time: 10, hp: 90, armor: 'inf', speed: 1.9, r: 0.23, sight: 7, q: 'inf', req: ['barracks', 'radar'], tip: 'Passes for one of the enemy\'s own riflemen. Slip into a rival building to steal plans, money or secrets, and is used up doing it. Watchtowers, scout cars and engineers see through the disguise.' },
     flame: { name: 'Flame trooper', cost: 400, time: 7, hp: 165, armor: 'inf', speed: 1.8, r: 0.23, sight: 6, w: 'flame', q: 'inf', fac: 'league', req: ['barracks', 'factory'], tip: 'Burns infantry and buildings up close. Poor against tanks.' },
     marks: { name: 'Marksman', cost: 450, time: 8, hp: 90, armor: 'inf', speed: 1.8, r: 0.23, sight: 9, w: 'snipe', q: 'inf', fac: 'coast', req: ['barracks', 'factory'], tip: 'Kills a soldier with one shot from far away. Useless against vehicles.' },
-    coil: { name: 'Coil gunner', cost: 450, time: 8, hp: 240, armor: 'inf', speed: 1.6, r: 0.23, sight: 6, w: 'coil', q: 'inf', fac: 'volta', req: ['barracks', 'factory'], tip: 'Short-range lightning that hurts everything on the ground.' },
+    coil: { name: 'Coil gunner', cost: 450, time: 8, hp: 250, armor: 'inf', speed: 1.6, r: 0.23, sight: 6, w: 'coil', q: 'inf', fac: 'volta', req: ['barracks', 'factory'], tip: 'Short-range lightning that hurts everything on the ground.' },
     harvester: { name: 'Harvester', cost: 1400, time: 14, hp: 1000, armor: 'heavy', speed: 2.3, r: 0.6, sight: 4, q: 'veh', req: ['factory', 'refinery'], turn: 3, crush: 1, ore: 1, tip: 'Collects ore and brings it to a refinery.' },
     miner: { name: 'Armed harvester', cost: 2200, time: 19, hp: 1700, armor: 'heavy', speed: 2.1, r: 0.6, sight: 6, w: 'roof', q: 'veh', req: ['factory', 'refinery', 'mill'], turn: 2.8, turret: 5, crush: 1, ore: 1, tip: 'A harvester with thick plates and a machine gun, which fires by itself while it works. Sees off soldiers and scout cars, but not tanks.' },
     buggy: { name: 'Scout car', cost: 600, time: 8, hp: 310, armor: 'light', speed: 4.6, r: 0.5, sight: 9, w: 'mg', q: 'veh', req: ['factory'], turn: 5, turret: 6, tip: 'Fast scout with a machine gun. Shreds infantry.' },
@@ -108,11 +108,11 @@
     flak: { name: 'Flak truck', cost: 600, time: 9, hp: 300, armor: 'light', speed: 3.6, r: 0.55, sight: 8, w: 'flak', q: 'veh', req: ['factory'], turn: 4, turret: 6, tip: 'Rapid fire against aircraft and infantry.' },
     fixer: { name: 'Repair truck', cost: 800, time: 11, hp: 320, armor: 'light', speed: 3, r: 0.55, sight: 5, q: 'veh', req: ['factory', 'radar'], turn: 3.6, heal: { inf: 0, r: 3.5, rate: 16 }, tip: 'Repairs vehicles standing nearby, slowly while they are under fire. Unarmed.' },
     hail: { name: 'Hail launcher', cost: 1000, time: 14, hp: 240, armor: 'light', speed: 2.8, r: 0.58, sight: 7, w: 'hail', q: 'veh', fac: 'league', req: ['factory', 'radar'], turn: 3, tip: 'Six rockets at a time over a wide area. Breaks up crowds.' },
-    skim: { name: 'Skimmer', cost: 900, time: 13, hp: 450, armor: 'light', speed: 3.9, r: 0.55, sight: 8, w: 'skim', q: 'veh', fac: 'coast', req: ['factory', 'radar'], turn: 3.8, turret: 4, hover: 1, tip: 'Hover tank. Crosses water, so it can attack from any side.' },
+    skim: { name: 'Skimmer', cost: 900, time: 13, hp: 490, armor: 'light', speed: 3.9, r: 0.55, sight: 8, w: 'skim', q: 'veh', fac: 'coast', req: ['factory', 'radar'], turn: 3.8, turret: 4, hover: 1, tip: 'Hover tank. Crosses water, so it can attack from any side.' },
     jam: { name: 'Jammer', cost: 850, time: 12, hp: 270, armor: 'light', speed: 3.3, r: 0.5, sight: 8, w: 'jam', q: 'veh', fac: 'volta', req: ['factory', 'radar'], turn: 4, turret: 5, tip: 'Freezes a vehicle or defence for a moment. Cannot touch infantry or aircraft.' },
     howitzer: { name: 'Howitzer', cost: 1200, time: 16, hp: 240, armor: 'light', speed: 2.1, r: 0.55, sight: 7, w: 'howitzer', q: 'veh', req: ['factory', 'radar'], turn: 2.6, tip: 'Outranges every defence. Cannot hit anything close.' },
     heavy: { name: 'Behemoth', cost: 1750, room: 2, time: 21, hp: 1050, armor: 'heavy', speed: 1.9, r: 0.68, sight: 7, w: 'twin', q: 'veh', fac: 'league', req: ['factory', 'lab'], turn: 2.2, turret: 2.6, crush: 1, tip: 'Twin guns and very thick armour. Counts as two vehicles.' },
-    lance: { name: 'Lancer', cost: 1600, room: 2, time: 20, hp: 720, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', fac: 'volta', req: ['factory', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim. Counts as two vehicles.' },
+    lance: { name: 'Lancer', cost: 1600, room: 2, time: 20, hp: 780, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', fac: 'volta', req: ['factory', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim. Counts as two vehicles.' },
     mcv: { name: 'Mobile HQ', cost: 3000, time: 32, hp: 1000, armor: 'heavy', speed: 1.8, r: 0.65, sight: 6, q: 'veh', req: ['factory', 'radar'], turn: 2.4, crush: 1, tip: 'Unpacks into a new headquarters. Select it and press D.' },
     gunship: { name: 'Gunship', cost: 1200, time: 16, hp: 310, armor: 'air', speed: 5, r: 0.65, sight: 8, w: 'pods', q: 'air', req: ['airpad'], turn: 4, fly: 1, tip: 'Flies over everything. Only rockets, flak and missile sites can touch it.' },
     heron: { name: 'Heron', cost: 900, time: 12, hp: 380, armor: 'air', speed: 4.6, r: 0.75, sight: 7, q: 'air', req: ['airpad'], turn: 3.5, fly: 1, lands: 1, seats: 8, spill: 1, tip: 'Transport helicopter. Carries eight soldiers over rivers and cliffs, and lands wherever you send it. Unarmed, and if it is shot down they are lost with it.' },
@@ -142,8 +142,8 @@
     bunker: { name: 'Bunker', w: 1, h: 1, hp: 700, cost: 500, time: 8, power: 0, sight: 7, w1: 'bunker', turret: 7, q: 'def', req: ['hq', 'barracks'], tip: 'Machine guns that stop infantry. Needs no power.' },
     turret: { name: 'Gun turret', w: 1, h: 1, hp: 850, cost: 700, time: 10, power: -15, sight: 8, w1: 'turret', turret: 3, q: 'def', req: ['hq', 'barracks'], tip: 'Anti-tank gun.' },
     sam: { name: 'Missile site', w: 1, h: 1, hp: 700, cost: 800, time: 11, power: -25, sight: 10, w1: 'sam', turret: 5, q: 'def', req: ['hq', 'radar'], tip: 'Shoots down aircraft. Cannot hit ground targets.' },
-    arc: { name: 'Arc tower', w: 1, h: 1, hp: 900, cost: 1500, time: 16, power: -70, sight: 8, w1: 'arc', turret: 0, q: 'def', fac: 'volta', req: ['hq', 'radar'], tip: 'Devastating lightning. Goes dead without power.' },
-    battery: { name: 'Rocket battery', w: 1, h: 1, hp: 750, cost: 1000, time: 12, power: -30, sight: 9, w1: 'battery', turret: 4, q: 'def', fac: 'coast', req: ['hq', 'radar'], tip: 'Rockets for both aircraft and vehicles.' },
+    arc: { name: 'Arc tower', w: 1, h: 1, hp: 1000, cost: 1500, time: 16, power: -70, sight: 8, w1: 'arc', turret: 0, q: 'def', fac: 'volta', req: ['hq', 'radar'], tip: 'Devastating lightning. Goes dead without power.' },
+    battery: { name: 'Rocket battery', w: 1, h: 1, hp: 900, cost: 1000, time: 12, power: -30, sight: 9, w1: 'battery', turret: 4, q: 'def', fac: 'coast', req: ['hq', 'radar'], tip: 'Rockets for both aircraft and vehicles.' },
     bastion: { name: 'Bastion gun', w: 2, h: 2, hp: 1600, cost: 1700, time: 18, power: -50, sight: 9, w1: 'bastion', turret: 1.6, q: 'def', fac: 'league', req: ['hq', 'radar'], tip: 'A fortress gun with very long range. Slow, and helpless up close.' },
     silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 5000, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Launches one huge missile every six and a half minutes.' },
     depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], max: 4, reach: 25, tip: 'Repairs any vehicle that stands beside it, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
@@ -215,7 +215,7 @@
   for (const k in WARHEAD) WARHEAD[k].bldg = r2(WARHEAD[k].bldg * PACE.raze); // so a fight that is won ends in a base that falls, not a stalemate
   for (const k in W) { const w = W[k]; w.dmg = r2(w.dmg * (once[k] || PACE.hit)); w.cd = r2(w.cd * (k === 'snipe' ? PACE.cd / PACE.hit : PACE.cd)); if (w.stun) w.stun = r2(w.stun * PACE.cd); }
   for (const k in U) { const u = U[k]; u.speed = r2(u.speed * PACE.move); u.time = Math.round(u.time * PACE[u.q]); if (u.turn) u.turn = r2(u.turn * PACE.turn); if (u.turret) u.turret = r2(u.turret * PACE.turn); if (u.heal) u.heal.rate = r2(u.heal.rate * PACE.mend); }
-  for (const k in B) { const b = B[k]; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
+  for (const k in B) { const b = B[k]; if (b.w1 || k === 'tower') b.hp = Math.round(b.hp * PACE.hold / 10) * 10; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
   for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); if (c.cd) c.cd = r2(c.cd * PACE.cd); }
   for (const k in X) for (const l of X[k].lv) l.time = Math.round(l.time * PACE.up);
   REFIT.time = Math.round(REFIT.time * PACE.def);
@@ -223,5 +223,5 @@
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, FAC, POWERS, LAY, LINE, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 17 };
+  G.data = { ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, FAC, POWERS, LAY, LINE, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 18 };
 })(globalThis.G = globalThis.G || {});
