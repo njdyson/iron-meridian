@@ -12,10 +12,7 @@ const TMP = require('path').join(require('os').tmpdir(), 'p-');
   const at = (x, y) => p.evaluate(([x, y]) => { const v = G.debug.view, q = v.project(x, v.world.at(x, y) + 0.2, y); return [q.x, q.y]; }, [x, y]);
   await p.goto('file://' + __dirname + '/../index.html?still'); await p.waitForTimeout(300);
   await p.waitForFunction(() => [...document.querySelectorAll('#maps canvas')].every(c => c.width > 130), null, { timeout: 30000 }); await shot('title'); ok('nine maps, and no battle running behind them', await p.locator('#maps button').count() === 9 && await D('!G.debug.sim'));
-  // the preview: computers fight on the chosen ground, and starting from there plays that same ground
-  await p.click('#map-caldera'); const pre = () => D('G.debug.mode'); await p.click('#btn-watch'); await p.waitForFunction(() => G.debug.mode === 'watch', null, { timeout: 60000 }); await go(20); await shot('watch'); ok('computers fight on the chosen map', await D(`G.debug.sim.map.id==='caldera'&&G.debug.sim.players.every(q=>q.ai)&&G.debug.view.viewer===-1`)); const seen = await D('G.debug.sim.o.seed');
-  await p.mouse.move(600, 300); await p.mouse.down(); await p.mouse.move(500, 280, { steps: 3 }); await p.mouse.up(); ok('dragging takes over the camera', await p.locator('#w-follow').isVisible()); await p.click('#w-play'); await go(2); ok('play the map you were watching', await pre() === 'play' && await D('G.debug.sim.o.seed') === seen && await D('!G.debug.sim.players[0].ai')); await p.keyboard.press('Escape'); await p.waitForTimeout(100); await p.click('#p-quit'); ok('back to the setup screen', await pre() === 'menu');
-  await p.click('#btn-watch'); await p.waitForFunction(() => G.debug.mode === 'watch', null, { timeout: 60000 }); await p.keyboard.press('Escape'); ok('esc leaves the preview', await pre() === 'menu'); await p.click('#map-bridges');
+  ok('only the map and the battle to choose', !await p.locator('#btn-watch, #btn-drive, #btn-snipe').count());
   await p.click('#btn-how'); await p.waitForTimeout(100); await shot('how'); await p.click('#how-close');
   // the large map: open, zoom, drag, change map, new layout, and the battle uses the layout shown
   const pic = () => D(`document.getElementById('big').toDataURL().length+document.getElementById('big').toDataURL().slice(-4000)`), open = () => D(`document.getElementById('mapview').open`);

@@ -1,4 +1,4 @@
-// Soldiers up a tower and in a house, and looking through a marksman's scope, on the real page with real keys and mouse. node test/garrison.js [map] [quick] . quick leaves out the sniper's quick start. Pictures go to the temp folder.
+// Soldiers up a tower and in a house, and looking through a marksman's scope, on the real page with real keys and mouse. node test/garrison.js [map] . Pictures go to the temp folder.
 const { chromium } = require(process.env.PW || 'playwright'); const TMP = process.env.OUT || require('path').join(require('os').tmpdir(), 'garrison-'), map = process.argv[2] || 'bridges';
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } }); let bad = 0; p.setDefaultTimeout(8000);
@@ -23,9 +23,6 @@ const { chromium } = require(process.env.PW || 'playwright'); const TMP = proces
   if (h) {
     await go(6); await p.mouse.click(...await at(h.a[1], h.a[2], 0.4), { button: 'right' }); await go(80); ok('soldiers go into a house', await D(`G.debug.sim.get(${h.a[0]}).men.length===3`)); await D(`G.debug.sel.clear();G.debug.sel.add(${h.a[0]})`); await go(3, 200); await shot('house');
     await D(`(()=>{const v=G.debug.view;v.look(${h.d[1]},${h.d[2]});G.debug.sel.clear();G.debug.sel.add(${h.d[0]});G.debug.sim.get(${h.d[0]}).spot=0})()`); await go(3, 200); ok('nothing gives away an enemy hiding in one', /Room for 5/.test(await p.locator('#info p').textContent()) && await D(`G.debug.view.holder(G.debug.sim.get(${h.d[0]}))<0`)); await D(`(()=>{const s=G.debug.sim,b=s.get(${h.d[0]}),c=s.nearest(b.x+3.6,b.y+3,0),u=s.addUnit('tank',0,c%128+0.5,(c/128|0)+0.5,0);u.w=null})()`); await go(70); ok('until they shoot', await D(`G.debug.view.holder(G.debug.sim.get(${h.d[0]}))===1`) && /Enemy soldiers/.test(await p.locator('#info p').textContent())); await shot('ambush');
-  }
-  if (process.argv[3] !== 'quick') {
-    await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(100); await p.click('#p-quit'); await p.click('#btn-snipe'); await p.waitForFunction(() => G.debug.mode === 'play', null, { timeout: 90000 }); for (let i = 0; i < 90 && !(await D('G.ride.on')); i++) await go(40); ok('the quick start puts you behind a scope', await D('G.ride.on&&G.debug.view.ride.foot')); await go(10); await shot('drill');
   }
   console.log(bad ? bad + ' problems' : 'all good'); await b.close();
 })();

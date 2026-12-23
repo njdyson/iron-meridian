@@ -32,28 +32,23 @@
 
 <main id="title">
   <section id="field" aria-label="Battlefield">
-    <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button></header>
+    <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button><button id="btn-maps">Map editor</button></header>
     <div id="resume" hidden><button id="btn-resume">Resume last battle</button><small></small></div>
     <div id="chosen">
       <button id="btn-map" title="Look closer" aria-label="Look closer at the map"><canvas id="pic"></canvas></button>
-      <div>
-        <h2 id="map-name"></h2>
-        <p id="blurb"></p>
-        <ul id="facts" class="facts"></ul>
-        <div class="acts"><button id="btn-zoom">Look closer</button><button id="btn-new" title="Same kind of map, with everything in new places">New layout</button><button id="btn-watch" title="Computers fight on this map while you look round">Watch a battle here</button><button id="btn-drive" title="Straight into a tank, in a battle already under way. Needs a keyboard and mouse">Drive a tank here</button><button id="btn-snipe" title="Look through a marksman's scope, in a battle already under way. Needs a keyboard and mouse">Be a sniper here</button></div>
-      </div>
+      <div class="name"><h2 id="map-name"></h2><p id="blurb"></p></div>
+      <ul id="facts" class="facts"></ul>
+      <div class="acts"><button id="btn-zoom">Look closer</button><button id="btn-new" title="Same kind of map, with everything in new places">New layout</button></div>
     </div>
-    <div class="split"><h2>Choose a map</h2><button id="btn-maps">Map editor</button></div>
-    <div id="maps" class="cards"></div>
+    <div id="maps" class="cards" aria-label="Choose a map"></div>
   </section>
   <section id="setup" aria-label="Battle settings">
-    <h2>Kind of battle</h2><div id="kinds" class="seg four"></div><p id="kind-tip"></p>
+    <h2>Kind of battle</h2><div id="kinds" class="seg four"></div>
     <h2>Players</h2><div id="seats" class="seats"></div>
     <h2>Your side</h2><div id="facs" class="seg"></div><div id="side-tip" class="about"></div>
     <div class="foot"><button id="btn-go" class="go">Start battle</button><button id="btn-net" class="go alt" hidden>Play friends online</button><button id="btn-back" class="go alt" hidden>Rejoin your online battle</button></div>
   </section>
 </main>
-<div id="watch" hidden><button id="w-back">Back</button><span id="w-say"></span><button id="w-follow" hidden>Follow the fighting</button><button id="w-play" class="go">Play this map</button></div>
 <dialog id="how">
   <h2>How to play</h2>
   <ul>
