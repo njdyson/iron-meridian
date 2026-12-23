@@ -40,6 +40,9 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Never let graphics settings affect the simulation.
 - Drawing cost: scenery is drawn only near the camera (`World.cull`) and the ground in 64 squares. The ground covers most pixels, so its colour is mixed once at load into one picture (`World.bake`) and only read back each frame: add ground detail to the bake, not to the per-frame shader. Materials are Phong and Lambert, not Standard, for the same reason.
 - `World.lie` works out what the ground lies under for that picture: soft shade at the foot of cliffs, trees and houses, forest floor, and how far it is to the middle of a road (for the wheel ruts). It costs about 20 ms at load and nothing after. Trodden earth round buildings is one flat mark each (tile 8 in `fx.js`), since buildings come and go.
+- Steep ground has a material of its own (`STEEP`, `cover` in `World.ground`): the baked picture smears down a cliff, so those faces get their rock per pixel. Keep its reads as `textureLod` with the level worked out by hand: the same thing with `textureGrad` made a big fight 20% slower to draw in software. River beds use the plain one.
+- Smoke and fire puffs are heaps of billows lit from above, so smoke is drawn nearly upright (`FX.add`). They are bigger than plain blurs were, so a blast uses fewer of them.
+- Free ways to add variety: colours in the corners of a model (`Part.add` gives glass its sheen and solids a slight difference; `bridge` paints a whole road), and `solid({ vary: 1 })`, which gives each tree its own shade.
 - In the ground and solid shaders, put a `//` comment only at the end of a line: they are template strings, and joining lines turns code into comment.
 - `uPlain` is 1 when things are small on screen: units and buildings then skip their finest wear. It must be 0 for icons and from a tank.
 - Don't add drifting cloud shadows: dim ground already means "out of sight".

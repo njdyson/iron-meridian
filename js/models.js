@@ -4,7 +4,7 @@
 (function (G) {
   const C = {
     steel: 0x7f8a8c, dark: 0x3c4245, black: 0x1e2122, olive: 0x7d8060, conc: 0xb4ad9c, conc2: 0x8f897b, cream: 0xe4d9bd,
-    rust: 0x8d5a3b, brass: 0xc39a4a, wood: 0x7a5a3a, glass: 0x3a6470, skin: 0xd9a47c, white: 0xf0ece0, red: 0xc23a26, sand: 0xb39d70, team: 0xdcdcdc,
+    rust: 0x8d5a3b, brass: 0xc39a4a, wood: 0x7a5a3a, glass: 0x35525c, skin: 0xd9a47c, white: 0xf0ece0, red: 0xc23a26, sand: 0xb39d70, team: 0xdcdcdc,
     drab: 0x7a775c, drab2: 0x605e47, trouser: 0x736950, web: 0x565640, glove: 0x3a3128,
   };
 
@@ -22,8 +22,12 @@
       m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)); g.applyMatrix4(m);
       const P = g.attributes.position.array, Nn = g.attributes.normal.array, c = new THREE.Color(col);
       for (let i = 0; i < P.length; i++) { this.p.push(P[i]); this.n.push(Nn[i]); }
-      for (let i = 0; i < P.length / 3; i++) { const z = raw ? Math.abs(raw[i * 3 + 2]) : 0, e = z > 0.15 && z < 0.95 ? 1.5 : 1; this.c.push(c.r * e, c.g * e, c.b * e); // bevels catch the light, which draws a crisp line round every edge
-        this.m.push(o.t || 0, o.g || 0, P[i * 3 + 1]); }
+      // Panes of glass are dark at the foot and catch the sky towards one upper corner. Everything else differs a little in shade from its neighbours, so that nothing looks stamped from one sheet.
+      const pane = col === C.glass, k = o.t < 0 ? 1 : pane ? 0 : 1 + (((Math.sin(x * 12.9 + y * 78.2 + z * 37.7 + this.p.length) * 43758.5) % 1) * 0.07); let lo = 0, up = 1, le = 0, wi = 1;
+      if (pane) { let hi = -1e9, ri = -1e9; lo = le = 1e9; for (let i = 0; i < P.length; i += 3) { lo = Math.min(lo, P[i + 1]); hi = Math.max(hi, P[i + 1]); const s = P[i] + P[i + 2]; le = Math.min(le, s); ri = Math.max(ri, s); } up = hi - lo || 1; wi = ri - le || 1; }
+      const tone = i => { if (!pane) return k; const v = (P[i * 3 + 1] - lo) / up, w = (P[i * 3] + P[i * 3 + 2] - le) / wi; return 0.42 + 1.1 * v * (0.35 + 0.95 * w); };
+      for (let i = 0; i < P.length / 3; i++) { const z = raw ? Math.abs(raw[i * 3 + 2]) : 0, e = (z > 0.15 && z < 0.95 ? 1.5 : 1) * tone(i); this.c.push(c.r * e, c.g * e, c.b * e); // bevels catch the light, which draws a crisp line round every edge
+        this.m.push(o.t || 0, (o.g || 0) * (pane ? 0.45 : 1), P[i * 3 + 1]); }
       return this;
     }
     // box with a bevelled edge; y is the bottom
@@ -366,7 +370,14 @@
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return P().add(g, 0, 0, 0, theme === 'desert' ? 0x9a7f4c : theme === 'snow' ? 0x8a8468 : 0x77803c).done(true);
   }
   function pebble(c) { const g = new THREE.IcosahedronGeometry(1, 0); g.scale(1, 0.6, 0.8); return P().add(g, 0, 0.2, 0, c).done(true); }
-  function boulder(c, k) { const g = new THREE.IcosahedronGeometry(0.42, 1), a = g.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const h = Math.sin(a[i] * 9 + k) * Math.cos(a[i + 2] * 11 + k * 2) * 0.12 + 0.95; a[i] *= h; a[i + 1] *= h * 0.8; a[i + 2] *= h; } g.computeVertexNormals(); return P().add(g, 0, 0.16, 0, c).done(); }
+  function boulder(c, k) { // broken stones: a rough ball with flat faces cut off it, and a smaller one leaning on its side
+    const r = G.map.rng(40 + k), p = P(), stone = (x, y, z, R, detail, cuts) => {
+      const g = new THREE.IcosahedronGeometry(1, detail), a = g.attributes.position.array, face = []; for (let i = 0; i < cuts; i++) { const t = i * 2.4 + r(), v = -0.35 + 1.35 * (i + 0.5) / cuts, h = Math.sqrt(1 - v * v); face.push([Math.cos(t) * h, v, Math.sin(t) * h, 0.6 + r() * 0.2]); }
+      for (let i = 0; i < a.length; i += 3) { for (const f of face) { const q = a[i] * f[0] + a[i + 1] * f[1] + a[i + 2] * f[2] - f[3]; if (q > 0) { a[i] -= f[0] * q; a[i + 1] -= f[1] * q; a[i + 2] -= f[2] * q; } } a[i] *= R * 1.25; a[i + 1] *= R * 0.95; a[i + 2] *= R; }
+      const m = g; m.rotateY(r() * 6.3); m.computeVertexNormals(); const at = p.c.length; p.add(m, x, y, z, c); for (let i = at; i < p.c.length; i += 9) { const f = 0.82 + r() * 0.3 + 0.16 * Math.max(0, p.n[i + 1]); for (let q = 0; q < 9; q++) p.c[i + q] *= f; }
+    }; stone(-0.04, 0.17, 0, 0.42, 1, 9); stone(0.34, 0.05, 0.22, 0.2, 0, 5);
+    const q = P(); for (let i = 0; i < p.p.length; i += 9) { if (Math.max(p.p[i + 1], p.p[i + 4], p.p[i + 7]) < 0.02) continue; for (const k of ['p', 'n', 'c', 'm']) for (let j = 0; j < 9; j++) q[k].push(p[k][i + j]); } return q.done(); // faces wholly under the ground are never seen
+  }
   // Ore and gems lie low and dull on purpose, below a soldier's knee, so that a battle on top of them can still be read
   function crystal(gem) {
     const cs = gem ? [0x25908a, 0x48b0a4, 0x1f7088] : [0xb07c1c, 0xcf9c34, 0x8a5c12], g = gem ? 0.1 : 0.04, p = P();
@@ -374,10 +385,20 @@
   }
   const flag = () => P().cyl(0, -0.3, 0, 0.022, 0.016, 0.95, C.dark, { s: 6 }).box(0.17, 0.4, 0, 0.32, 0.2, 0.015, C.team, { t: 1, b: 0 }).done();
   function bridge(len, w) {
-    const p = P().box(0, -0.12, 0, len, 0.16, w, C.conc2).box(0, 0.03, 0, len, 0.03, w * 0.82, 0x57534c, { b: 0 }), n = Math.max(2, Math.round(len / 2.2)), top = { b: 0 };
-    for (let i = 0; i <= n; i++) p.box(-len / 2 + 0.06 + i * (len - 0.12) / n, 0.055, 0, 0.07, 0.012, w * 0.82, 0x2b2925, top); // joints between the slabs
-    for (let i = 0; i < n; i++) p.box(-len / 2 + (i + 0.5) * len / n, 0.055, 0, len / n * 0.45, 0.012, 0.12, 0xb5ad94, top); // a worn line down the middle
-    for (const s of [-1, 1]) p.box(0, 0.055, s * w * 0.385, len, 0.012, 0.09, 0x9a927d, top).box(0, 0.055, s * w * 0.2, len, 0.008, 0.34, 0x4a463f, top); // edge lines, and tar darkened by wheels
+    const p = P().box(0, -0.12, 0, len, 0.16, w, C.conc2).box(0, 0.02, 0, len, 0.03, w * 0.82, 0x57534c, { b: 0 }), n = Math.max(2, Math.round(len / 2.2)), W = w * 0.82, top = { b: 0 }, ns = G.map.valueNoise(Math.round(len * 10 + w)), road = p.m.length;
+    { // the road itself: a fine sheet with its wear in the corner colours, so it costs nothing to draw. Each slab was poured on a different day, wheels have polished two lanes, dirt has gathered at the kerbs and holes were patched with tar
+      const nx = Math.round(len * 3), nz = 10, g = new THREE.PlaneGeometry(len, W, nx, nz); g.rotateX(-Math.PI / 2); const at = p.c.length, from = p.p.length; p.add(g, 0, 0.056, 0, 0x77767a);
+      for (let i = 0; i <= n; i++) { const t = [(i + 0.3 + ns(i * 3.1, 5) * 0.5) * len / n - len / 2, (ns(i * 4.7, 11) - 0.5) * W * 0.9, 0.22 + ns(i * 2.3, 17) * 0.3, 0.16 + ns(i * 5.9, 23) * 0.2]; if (Math.abs(t[0]) + t[2] < len / 2) p.box(t[0], 0.05, t[1], t[2] * 2, 0.012, t[3] * 2, 0x56555a, top); }
+      for (let i = 0; i < g.index.count * 3; i += 3) {
+        const x = p.p[from + i], z = p.p[from + i + 2], q = Math.abs(z) / (W / 2), slab = Math.min(n - 1, Math.max(0, Math.floor((x + len / 2) / len * n))), lane = Math.exp(-(((Math.abs(z) - W * 0.24) / (W * 0.075)) ** 2));
+        let f = (0.86 + ns(slab * 7.3, 3) * 0.26) * (0.62 + ns(x * 1.7 + 9, z * 1.7 + 9) * 0.5 + ns(x * 6 + 40, z * 6 + 40) * 0.24) * (1 - lane * 0.3), d = Math.min(1, Math.max(0, (q - 0.72) / 0.28)) * (0.4 + 0.6 * ns(x * 1.6, z + 30));
+        p.c[at + i] *= f * (1 - d * 0.25); p.c[at + i + 1] *= f * (1 - d * 0.38); p.c[at + i + 2] *= f * (1 - d * 0.52);
+      }
+    }
+    for (let i = 0; i <= n; i++) p.box(-len / 2 + 0.06 + i * (len - 0.12) / n, 0.052, 0, 0.06, 0.012, W, 0x2b2925, top); // joints between the slabs
+    for (let i = 0; i < n * 2; i++) { const k = 0.55 + ns(i * 3.3, 60) * 0.45; p.box(-len / 2 + (i + 0.5) * len / n / 2, 0.052, 0, len / n * 0.24 * k, 0.012, 0.1 * k, 0xa39c86, top); } // a worn line down the middle
+    for (const s of [-1, 1]) for (let i = 0; i < n * 3; i++) if (ns(i * 2.7, 80 + s) > 0.22) p.box(-len / 2 + (i + 0.5) * len / n / 3, 0.052, s * w * 0.375, len / n / 3, 0.012, 0.06, 0x8d8673, top); // edge lines, gone in places
+    for (let i = road + 2; i < p.m.length; i += 3) p.m[i] = 0.3; // counted as higher than it is, or the shader would cover it in mud
     for (const s of [-1, 1]) { p.box(0, 0.04, s * (w / 2 - 0.1), len, 0.16, 0.14, C.conc); for (let i = 0; i <= 6; i++) p.box(-len / 2 + 0.1 + i * (len - 0.2) / 6, 0.04, s * (w / 2 - 0.1), 0.18, 0.32, 0.2, C.conc); for (const x of [-len / 4, 0, len / 4]) p.box(x, -1.3, s * w * 0.3, 0.4, 1.2, 0.5, C.conc2); }
     return p.done();
   }
