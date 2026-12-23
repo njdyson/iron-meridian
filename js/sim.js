@@ -3,9 +3,9 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, BED, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { ORE, TPS, PACE, WARHEAD, W, U, B, X, MK, REFIT, FAC, POWERS, LAY, LINE, SPOT, CLEAR, ROOM, BAY, BED, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
-  const NN = N * N, DT = 1 / TPS, INF = 1e9;
+  const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
   const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -169,11 +169,11 @@
         case 'place': {
           const k = B[c.type] && B[c.type].q, q = k && P.q[k];
           if (!q || q.type !== c.type || !q.ready) break;
-          if (!this.canPlace(p, c.type, c.x, c.y)) { this.emit('deny', { p }); break; }
+          const r = B[c.type].spin && [1, 2, 3].includes(c.r) ? c.r : 0; if (!this.canPlace(p, c.type, c.x, c.y, r)) { this.emit('deny', { p }); break; }
           P.q[k] = null;
-          const b = this.addBuilding(c.type, p, c.x, c.y);
+          const b = this.addBuilding(c.type, p, c.x, c.y, false, r);
           if (c.type === 'refinery') {
-            const h = this.addUnit('harvester', p, b.x, b.y + 1.9, Math.PI / 2); this.order(h, { t: 'harvest' });
+            const o = this.before(b, 0.4), h = this.addUnit('harvester', p, o.x, o.y, o.a); this.order(h, { t: 'harvest' });
           }
           break;
         }
@@ -183,7 +183,7 @@
           this.emit('sell', { p, x: b.x, y: b.y, type: b.type }); this.raze(b); break;
         }
         case 'repair': { const b = this.get(c.id); if (b && !b.unit && b.p === p) b.fix = !b.fix && b.hp < b.max; break; }
-        case 'rally': for (const b of mine(c.ids)) if (!b.unit) b.rally = { x: c.x, y: c.y }; break;
+        case 'rally': for (const b of mine(c.ids)) if (!b.unit) { b.sent = 0; b.rally = c.x >= b.cx && c.x < b.cx + b.w && c.y >= b.cy && c.y < b.cy + b.h ? null : { x: Math.min(N - 1, Math.max(1, c.x)), y: Math.min(N - 1, Math.max(1, c.y)) }; } break; // on the building itself: none
         case 'primary': { const b = this.get(c.id); if (b && b.p === p) for (const o of this.blds) if (o.p === p && o.type === b.type) o.prime = o === b; break; }
         case 'crew': this.board(P, c.id); break;
         case 'helm': { // how the driver holds the controls, until the next one. f: forward, s: steer, a: aim in radians, r: how far off the aim point is, g: 1 main gun, 2 second gun, 4 scope up, 8 sight on an aircraft
@@ -616,13 +616,13 @@
         P.credits -= c; P.stat.spent += c; u.mend = this.tick; u.hp = Math.min(u.max, u.hp + u.max * f);
       }
     }
-    // Every vehicle that isn't a harvester or a mobile HQ takes room: at the headquarters and depots, or at airfields for aircraft.
+    // Every vehicle that isn't a harvester or a mobile HQ counts towards a fixed limit, and aircraft need room at airfields.
     needs(type) { const d = U[type]; return !d.q || d.q === 'inf' || ORE[type] || type === 'mcv' ? 0 : d.room || 1; }
     // kind: 0 vehicles, 1 aircraft at airfields, 2 jets, which need a runway
     berths(type) { const d = U[type]; return d.jet ? 2 : d.fly ? 1 : 0; }
     room(p, kind = 0) { // [taken, total]
       let a = 0, b = 0; for (const u of this.units) if (u.p === p && !u.dead && this.berths(u.type) === kind) a += this.needs(u.type);
-      for (const q of this.blds) if (q.p === p && !q.dead && q.up >= 1) b += B[q.type][['room', 'hangar', 'jets'][kind]] || 0; return [a, b];
+      if (!kind) return [a, ROOM]; for (const q of this.blds) if (q.p === p && !q.dead && q.up >= 1) b += B[q.type][kind > 1 ? 'jets' : 'hangar'] || 0; return [a, b];
     }
     fits(p, type) { const n = this.needs(type); if (!n) return true; const [a, b] = this.room(p, this.berths(type)); return a + n <= b; }
 
@@ -771,13 +771,16 @@
       };
       this.units.push(u); this.ents.set(u.id, u); return u;
     }
-    addBuilding(type, p, cx, cy, instant) {
-      const d = B[type];
+    // Buildings can face four ways. r: 0 down the map, 1 left, 2 up, 3 right. Turned a quarter, width and depth change places
+    span(type, r) { const d = B[type]; return r % 2 ? { w: d.h, h: d.w } : { w: d.w, h: d.h }; }
+    before(b, out, side = 0) { const [fx, fy] = FACE[b.r4], q = (b.r4 % 2 ? b.w : b.h) / 2 + out; return { x: b.x + fx * q + fy * side, y: b.y + fy * q - fx * side, a: OUT[b.r4] }; } // a point so far in front of its door, and the way out
+    addBuilding(type, p, cx, cy, instant, r4 = 0) {
+      const d = Object.assign({}, B[type], this.span(type, r4));
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
-        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, mk: 0, refit: 0, field: '', job: null,
+        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, mk: 0, refit: 0, field: '', job: null,
       };
-      b.pt = b.ta; if (this.canMark(p, type)) this.mark(b);
+      b.pt = b.ta; if (this.canMark(p, type)) this.mark(b); if (this.canMark(p, type)) this.mark(b);
       this.blds.push(b); this.ents.set(b.id, b);
       for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const i = (cy + y) * N + cx + x; this.occ[i] = b.id; this.ore[i] = 0; this.obs.delete(i); }
       this.reserve(); this.ver++;
@@ -787,15 +790,18 @@
     }
     reserve() {
       this.rsv.fill(0);
-      for (const b of this.blds) if (B[b.type].front && !b.dead) for (let x = 0; x < b.w; x++) for (let y = 0; y < 2; y++) if (b.cy + b.h + y < N) this.rsv[(b.cy + b.h + y) * N + b.cx + x] = 1;
+      for (const b of this.blds) if (B[b.type].front && !b.dead) for (const i of this.apron(b.cx, b.cy, b.w, b.h, b.r4, 2)) this.rsv[i] = 1;
     }
-    canPlace(p, type, cx, cy) {
-      const d = B[type]; if (cx < 1 || cy < 1 || cx + d.w > N - 1 || cy + d.h > N - 1 || !this.nearBase(p, cx, cy, d.w, d.h, d.reach || 4)) return false; // the test that rules out most places comes first: the computer tries hundreds
-      const rows = d.h + (d.front ? 1 : 0), P = this.players[p];
-      for (let y = 0; y < rows; y++) for (let x = 0; x < d.w; x++) {
+    apron(cx, cy, w, h, r, deep) { // the cells in front of the door that have to stay clear
+      const L = [], [fx, fy] = FACE[r]; for (let k = 0; k < deep; k++) for (let j = 0; j < (fx ? h : w); j++) { const x = fx > 0 ? cx + w + k : fx < 0 ? cx - 1 - k : cx + j, y = fy > 0 ? cy + h + k : fy < 0 ? cy - 1 - k : cy + j; if (x >= 0 && y >= 0 && x < N && y < N) L.push(y * N + x); } return L;
+    }
+    canPlace(p, type, cx, cy, r = 0) {
+      const D = B[type], d = this.span(type, r); if (cx < 1 || cy < 1 || cx + d.w > N - 1 || cy + d.h > N - 1 || !this.nearBase(p, cx, cy, d.w, d.h, D.reach || 4)) return false; // the test that rules out most places comes first: the computer tries hundreds
+      const P = this.players[p]; if (D.front) for (const i of this.apron(cx, cy, d.w, d.h, r, 1)) if (!this.pass(i) || this.map.type[i] !== T.GROUND || !P.expl[i]) return false;
+      for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
         const i = (cy + y) * N + cx + x;
         if (!this.pass(i) || this.map.type[i] !== T.GROUND || !P.expl[i]) return false;
-        if (y < d.h && (this.ore[i] || this.rsv[i])) return false;
+        if (this.ore[i] || this.rsv[i]) return false;
       }
       for (const u of this.units) if (!u.fly && u.p !== p && !u.dead && u.x > cx && u.x < cx + d.w && u.y > cy && u.y < cy + d.h) return false;
       return true;
@@ -853,15 +859,15 @@
         q[0].full = !this.fits(P.id, q[0].type); if (q[0].full) continue; // waits until there is room
         if (!advance(q[0], U[q[0].type], from.length, P.make)) continue;
         const it = q.shift(), b = from.find(f => f.prime) || from[0];
-        const u = this.addUnit(it.type, P.id, b.x, k === 'air' ? b.y : b.cy + b.h - 0.4, Math.PI / 2);
+        const door = this.before(b, -0.4), u = this.addUnit(it.type, P.id, k === 'air' ? b.x : door.x, k === 'air' ? b.y : door.y, door.a);
         P.stat.built++; if (P.vets[k]) { u.rank = 1; u.xp = D.cost * 2.5; }
-        if (k !== 'air') u.out = { x: b.x + (this.rnd() - 0.5) * 0.3, y: b.cy + b.h + 0.75 };
+        if (k !== 'air') { const o = this.before(b, 0.75, (this.rnd() - 0.5) * 0.3); u.out = { x: o.x, y: o.y }; }
         const r = b.rally;
         if (ORE[u.type]) this.order(u, { t: 'harvest' }); else if (D.jet) this.berth(u);
         else {
           if (D.lands) this.height(u, 0.3);
-          const tx = r ? r.x : b.x + (this.rnd() - 0.5) * 4, ty = r ? r.y : b.cy + b.h + 2.5 + this.rnd() * 1.5;
-          this.order(u, { t: 'move', x: Math.min(N - 1, Math.max(1, tx)), y: Math.min(N - 1, Math.max(1, ty)) });
+          let to; if (r) { const n = b.sent++ % 20, far = Math.sqrt(n) * (k === 'inf' ? 0.6 : 1); to = { x: r.x + G.num.cos(n * 2.4) * far, y: r.y + G.num.sin(n * 2.4) * far }; } else { const side = (this.rnd() - 0.5) * 4; to = this.before(b, 2.5 + this.rnd() * 1.5, side); } // each takes its own place round the meeting point
+          this.order(u, { t: 'move', x: Math.min(N - 1, Math.max(1, to.x)), y: Math.min(N - 1, Math.max(1, to.y)) });
         }
         this.emit('unit', { p: P.id, type: u.type, id: u.id, x: u.x, y: u.y });
       }
@@ -1173,7 +1179,7 @@
         case 'back': {
           let r = this.get(u.ref); if (!r || r.dead || r.p !== u.p || r.type !== 'refinery') { r = refs(); u.ref = r ? r.id : 0; }
           if (!r) break;
-          const dx = r.x, dy = r.cy + r.h + 0.55;
+          const { x: dx, y: dy } = this.before(r, 0.55);
           if (r.dock && r.dock !== u.id) { const o = this.get(r.dock); if (!o || o.dead || o.ref !== r.id) r.dock = 0; }
           const d = hyp(dx - u.x, dy - u.y);
           if (d < 3.5) {
@@ -1187,7 +1193,7 @@
           break;
         }
         case 'unload': {
-          u.ghost = 1; u.a = turnTo(u.a, Math.PI / 2, 4 * DT);
+          { const r = this.get(u.ref); u.ghost = 1; u.a = turnTo(u.a, r && r.type === 'refinery' ? OUT[r.r4] : Math.PI / 2, 4 * DT); }
           const k = Math.min(u.cargo, 20); u.cargo -= k; const P = this.players[u.p], v = Math.round(k * P.income * (P.mill ? 1.2 : 1) * P.ore); P.credits += v; P.stat.mined += v;
           if (u.cargo <= 0) { const r = this.get(u.ref); if (r && r.dock === u.id) r.dock = 0; u.ref = 0; u.hs = 'seek'; u.cell = -1; }
           break;
