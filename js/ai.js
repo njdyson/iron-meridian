@@ -226,17 +226,16 @@
       if (best && s.canSupport(P, best.x, best.y)) this.cmd({ t: 'power', x: best.x, y: best.y });
     }
 
-    // Soldiers with nothing to do climb the watchtowers and move into houses on the way to the base.
+    // Two soldiers with nothing to do move into a house on the way to the base. Not up the watchtowers: with computers doing that, battles took 6 minutes longer and more of them never ended (test/sides.js).
     garrison() {
-      const { s, P } = this, spare = s.units.filter(u => u.p === P.id && u.armor === 'inf' && u.w && !u.dead && u.ord.t === 'idle' && !this.wave.has(u.id)); if (spare.length < 4 || s.tick - (this.al ? this.al.at : -999) < 200) return;
+      const { s, P } = this, spare = s.units.filter(u => u.p === P.id && u.armor === 'inf' && u.w && !u.dead && u.ord.t === 'idle' && !this.wave.has(u.id)); if (spare.length < 7 || s.tick - (this.al ? this.al.at : -999) < 200) return;
       const h = this.home, f = this.front, l = hyp(f.x - h.x, f.y - h.y) || 1, going = e => e.men.length + s.units.reduce((n, u) => n + (u.ord.t === 'load' && u.ord.id === e.id ? 1 : 0), 0); let best = null, bs = 1e9, held = 0;
       for (const b of s.blds) {
         const own = s.known(P.id, b), n = going(b); if (b.type === 'house' && n && own !== -1 && own === P.id) held++;
-        if (b.type === 'tower' && b.p === P.id && b.up >= 1 && n < B.tower.seats) { const v = hyp(b.x - h.x, b.y - h.y) - 100; if (v < bs) { bs = v; best = b; } }
-        if (b.type !== 'house' || this.d.tier < 2 || n >= 3 || (own >= 0 && own !== P.id) || !(b.seen >> P.id & 1)) continue;
+        if (b.type !== 'house' || this.d.tier < 2 || n >= 2 || (own >= 0 && own !== P.id) || !(b.seen >> P.id & 1)) continue;
         const out = ((b.x - h.x) * (f.x - h.x) + (b.y - h.y) * (f.y - h.y)) / l, d = hyp(b.x - h.x, b.y - h.y); if (out < 8 || d > 50) continue; const v = d - n * 30; if (v < bs) { bs = v; best = b; }
       }
-      if (!best || (best.type === 'house' && !best.men.length && held > 1)) return; const v = u => hyp(u.x - best.x, u.y - best.y) - (best.type === 'tower' ? G.data.W[u.w].range * 6 : 0); const u = spare.reduce((a, q) => v(q) < v(a) ? q : a);
+      if (!best || (!best.men.length && held > 0)) return; const v = u => hyp(u.x - best.x, u.y - best.y), u = spare.reduce((a, q) => v(q) < v(a) ? q : a);
       this.cmd({ t: 'load', ids: [u.id], id: best.id });
     }
 
