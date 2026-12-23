@@ -65,12 +65,12 @@
     }
   }
   function apply(o) { Object.assign(set, o); if (sfx) sfx.gain.value = set.sound; if (mus) mus.gain.value = set.music * 0.4; if (!timer) timer = setInterval(tick, 80); if (!set.voice) try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
-  // The engine of the tank you sit in. v: 0 to 1, how fast; push: 0 to 1, how hard it is working
+  // The engine of the vehicle you sit in, tone times as high as a tank's. v: 0 to 1, how fast; push: 0 to 1, how hard it is working
   let eng = null;
-  function engine(on, v = 0, push = 0) {
+  function engine(on, v = 0, push = 0, tone = 1) {
     if (!ac || ac.state !== 'running') return; const t = ac.currentTime;
     if (!eng) { if (!on) return; const g = ac.createGain(), f = ac.createBiquadFilter(), n = ac.createBufferSource(), ng = ac.createGain(), a = ac.createOscillator(), b = ac.createOscillator(); g.gain.value = 0; f.type = 'lowpass'; n.buffer = noise; n.loop = true; ng.gain.value = 0.25; a.type = 'sawtooth'; b.type = 'square'; a.connect(f); b.connect(f); n.connect(ng); ng.connect(f); f.connect(g); g.connect(sfx); a.start(); b.start(); n.start(); eng = { g, f, a, b }; }
-    const p = 34 + v * 38 + push * 7; eng.a.frequency.setTargetAtTime(p, t, 0.12); eng.b.frequency.setTargetAtTime(p * 0.502, t, 0.12); eng.f.frequency.setTargetAtTime(170 + v * 260 + push * 120, t, 0.1); eng.g.gain.setTargetAtTime(on ? 0.13 + 0.07 * push + 0.05 * v : 0, t, 0.12);
+    const p = (34 + v * 38 + push * 7) * tone; eng.a.frequency.setTargetAtTime(p, t, 0.12); eng.b.frequency.setTargetAtTime(p * 0.502, t, 0.12); eng.f.frequency.setTargetAtTime((170 + v * 260 + push * 120) * tone, t, 0.1); eng.g.gain.setTargetAtTime(on ? 0.13 + 0.07 * push + 0.05 * v : 0, t, 0.12);
   }
   G.audio = { init, play, say, apply, engine };
 })(globalThis.G = globalThis.G || {});
