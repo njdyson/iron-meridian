@@ -1,8 +1,8 @@
 // Particles, beams and ground marks.
 (function (G) {
   const { N } = G.map;
-  function atlas() { // 4x2 tiles: glow smoke fire ring / scorch track cell spark
-    const s = 128, c = document.createElement('canvas'); c.width = s * 4; c.height = s * 2; const x = c.getContext('2d'), r = G.map.rng(4);
+  function atlas() { // 4x3 tiles: glow smoke fire ring / scorch track cell spark / worn earth
+    const s = 128, c = document.createElement('canvas'); c.width = s * 4; c.height = s * 3; const x = c.getContext('2d'), r = G.map.rng(4);
     const blob = (cx, cy, R, a, col) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2); };
     const tile = (i, f) => { x.save(); x.translate(i % 4 * s, (i >> 2) * s); x.beginPath(); x.rect(0, 0, s, s); x.clip(); f(); x.restore(); };
     tile(0, () => { blob(64, 64, 62, 0.75, '255,255,255'); blob(64, 64, 26, 1, '255,255,255'); });
@@ -13,6 +13,7 @@
     tile(5, () => { x.fillStyle = 'rgba(30,24,16,.75)'; for (let i = 0; i < 8; i++) { x.fillRect(12, i * 16 + 2, 26, 9); x.fillRect(90, i * 16 + 2, 26, 9); } });
     tile(6, () => { x.fillStyle = 'rgba(255,255,255,.42)'; x.fillRect(5, 5, 118, 118); x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 6; x.strokeRect(7, 7, 114, 114); });
     tile(7, () => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 55, 0, 7); x.stroke(); });
+    tile(8, () => { for (let i = 0; i < 90; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * 46, v = 200 + r() * 55 | 0; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 6 + r() * 11, 0.34, `${v},${v},${v}`); } });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = false; t.flipY = false; return t;
   }
 
@@ -26,7 +27,7 @@
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         vertexShader: `attribute vec4 iPos,iCol,iMis; varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec2 vP;
           void main(){ float c=cos(iMis.x), s=sin(iMis.x); vec2 q=vec2(position.x*c-position.y*s, position.x*s+position.y*c)*iPos.w;
-          float k=iMis.y; vUv=(vec2(mod(k,4.0),floor(k/4.0))+position.xy*0.98+0.5)/vec2(4.0,2.0); vC=iCol; vAdd=iMis.z; vP=iPos.xz;
+          float k=iMis.y; vUv=(vec2(mod(k,4.0),floor(k/4.0))+position.xy*0.98+0.5)/vec2(4.0,3.0); vC=iCol; vAdd=iMis.z; vP=iPos.xz;
           ${flat ? 'vec4 mv=viewMatrix*vec4(iPos.x+q.x*(1.0+iMis.w), iPos.y, iPos.z+q.y*(1.0+iMis.w), 1.0); gl_Position=projectionMatrix*mv; gl_Position.z-=0.0025*gl_Position.w;' : 'vec4 mv=viewMatrix*vec4(iPos.xyz,1.0); mv.xy+=q; gl_Position=projectionMatrix*mv;'} }`,
         fragmentShader: `varying vec2 vUv; varying vec4 vC; varying float vAdd; varying vec2 vP; uniform sampler2D uTex; ${G.FOG}
           void main(){ vec4 t=texture2D(uTex,vUv); float a=t.a*vC.a; if(a<0.004) discard; float f=shroud(vP);

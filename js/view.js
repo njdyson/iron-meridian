@@ -14,7 +14,7 @@
       canvas.addEventListener('webglcontextrestored', () => { if (this.world) this.world.bake(); }); // the painted ground lives only on the graphics chip
       this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 1, 220);
       this.x = 17; this.z = 78; this.dist = 27; this.tdist = 27; this.yaw = Math.PI / 4; this.pitch = 0.86;
-      this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 2048; this.ratio = Math.min(2, window.devicePixelRatio || 1);
+      this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 1536; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) { this.models[k] = G.models.make[k](); }
       this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
@@ -25,7 +25,7 @@
     // 0 is the full picture. Each step up gives slower machines less to draw. Sharpness goes last, because small units blur first.
     // 1: smaller shadow map, no grass. 2: shadows redrawn every other frame. 3 to 5: fewer pixels. 4 and 5: no shadows.
     level(n) {
-      if (n === this.lv) return; this.lv = n; this.quality = n < 1 ? 2048 : 1024; const w = this.world; this.fit(); if (!w) return;
+      if (n === this.lv) return; this.lv = n; this.quality = n < 1 ? 1536 : n < 2 ? 1280 : 1024; const w = this.world; this.fit(); if (!w) return;
       const s = w.sun; s.castShadow = n < 4; if (s.shadow.mapSize.x !== this.quality) w.shadows(this.quality); w.plain = n > 0; w.px = 1e9;
     }
     fit() { const k = [1, 1, 0.94, 0.82, 0.7, 0.55][this.lv || 0]; this.ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(4.6e6 / Math.max(1, (this.W || 1) * (this.H || 1)))) * k; } // never more than about 4.6 million pixels
@@ -48,7 +48,7 @@
       const nr = Math.min(1, Math.max(0, (CLOSE - d) / 3)), pt = this.over(this.pitch - 0.24 * nr, nr, d), gy = Math.max(0, this.world.raw(this.x, this.z)) * nr; this.near = nr > 0 && !(this.lv > 2); G.shared.uNear.value = nr; G.shared.uGrit.value = this.lv > 1 ? 0 : nr; this.lift += (gy - this.lift) * 0.12; if (!nr) this.lift = 0;
       const y = Math.cos(pt) * d, h = Math.sin(pt) * d + this.lift;
       c.position.set(this.x + Math.sin(this.yaw) * y + j(), h + j(), this.z + Math.cos(this.yaw) * y + j()); c.lookAt(this.x, this.lift, this.z); c.updateMatrixWorld();
-      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.aimSun(this.x, this.z, r * 1.25 + 3); const b = this.sees(); this.world.finer(this.near); this.world.cull(this.x, this.z, b); this.world.grass(this.x, this.z, b, this.near);
+      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.fitSun(c, this.yaw); const b = this.sees(); this.world.finer(this.near); this.world.cull(this.x, this.z, b); this.world.grass(this.x, this.z, b, this.near);
     }
     // Up close a building can stand between the camera and what it looks at. Then the camera rises until it sees over the roof.
     over(pt, nr, d) {
@@ -59,7 +59,7 @@
     // Use the simpler models when units are small on screen: sooner in a crowd or on a slow machine.
     scale() {
       const px = this.h * this.r.getPixelRatio() / (2 * Math.tan(this.cam.fov * Math.PI / 360)) / this.dist, lim = this.crowd || this.lv > 0 ? 130 : 75; // px: how many pixels one cell covers
-      this.crowd = this.busy > (this.crowd ? CROWD * 0.8 : CROWD); this.busy = 0; this.far = !this.near && px < (this.far ? lim * 1.08 : lim);
+      this.crowd = this.busy > (this.crowd ? CROWD * 0.8 : CROWD); this.busy = 0; this.far = !this.near && px < (this.far ? lim * 1.08 : lim); G.shared.uPlain.value = this.far && px < 80 ? 1 : 0;
     }
     // The ground on screen as [left, right, top, bottom] in screen directions (x - z across, x + z down), from the middle of the view.
     sees() {
@@ -138,7 +138,7 @@
     draw(al, dt) {
       const s = this.sim, w = this.world, fx = this.fx; this.t += dt; G.shared.uTime.value = this.t;
       // Soldiers are drawn a little larger from far away, so they stay readable.
-      this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); if (this.ride) this.saddle(al, dt); else { this.place(); this.scale(); } this.big = 1.04 + 0.2 * Math.min(1, Math.max(0, (this.dist - 22) / 24)); const F = this.focus;
+      this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); if (this.ride) { G.shared.uPlain.value = 0; this.saddle(al, dt); } else { this.place(); this.scale(); } this.big = 1.04 + 0.2 * Math.min(1, Math.max(0, (this.dist - 22) / 24)); const F = this.focus;
       w.syncFog(this.viewer >= 0 ? s.players[this.viewer] : null, dt); w.syncOre();
       const near = this.ride ? (x, z, k) => this.front(x, z, k) && (this.fine(x, z), true) : (x, z, k) => Math.abs(x - F.x) + Math.abs(z - F.z) < F.r * 2 + k, lerp = (a, b) => a + (b - a) * al;
       const live = new Set();
@@ -147,6 +147,7 @@
         const h = w.raw(b.x, b.y), up = Math.min(1, b.up + (b.up < 1 ? al * 0.03 : 0)), top = this.models[b.type].top, e = 1 - (1 - up) * (1 - up);
         const an = this.state(b.id, live), hp = b.hp / b.max;
         const home = b.type === 'house'; if (this.ride && this.ride.fp && this.ride.at === b.id) continue; // seen from inside
+        if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
         this.model(home ? 'house' + b.k : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), { ta: b.pt + wrap(b.ta - b.pt) * al, team: this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.type === 'silo' && b.p >= 0 ? s.players[b.p].sup / (G.data.SUPER_TIME * TPS) : 0 });
         if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.models['house' + b.k].top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6), this.color(p), 0, 0); }
         an.a += dt;
@@ -345,7 +346,7 @@
       const sun = new THREE.DirectionalLight(0xfff0d2, 3.4); sun.position.set(-2, 5, 5); S.add(sun, new THREE.HemisphereLight(0xcfe2f0, 0x6b5f48, 2));
       const cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 50), ratio = this.r.getPixelRatio(), size = new THREE.Vector2(); this.r.getSize(size); this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor(0, 0);
       const team = this.cols[color], c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
-      const keep = this.push, hidden = this.world; this.t = 0.4; this.near = this.far = false; // icons always use the full models
+      const keep = this.push, hidden = this.world; this.t = 0.4; this.near = this.far = false; G.shared.uPlain.value = 0; // icons always use the full models
       for (const k of only || Object.keys(this.models)) {
         const list = []; this.push = (g, M, tm) => { const G2 = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color', 'aMask']) G2.setAttribute(a, g.attributes[a]); G2.setAttribute('iTeam', new THREE.InstancedBufferAttribute(new Float32Array([tm.r, tm.g, tm.b]), 3)); G2.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(2), 2)); const m = new THREE.InstancedMesh(G2, this.mat, 1); m.setMatrixAt(0, M); m.frustumCulled = false; S.add(m); list.push(m); };
         const u = U[k], a = u ? 0.35 : 0; this.model(k, new THREE.Matrix4().makeRotationY(u ? -0.15 : 0), { ta: a ? -0.5 : 0.4, team, walk: 0.8, move: 0, aim: 1, load: 1, seed: 1, missile: 1, recoil: 0 });

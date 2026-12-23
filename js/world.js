@@ -2,13 +2,13 @@
 (function (G) {
   const { N, T, smooth } = G.map, S = 2, HN = N * S + 1;
   const THEMES = {
-    temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1, haze: 0xb4b9b0, zenith: 0x4d7196 },
-    desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0, blades: 0.16, haze: 0xd0b896, zenith: 0x5d83a0 },
-    snow: { sun: 0xffe6cc, sunI: 2.6, sky: 0xa9bccf, gnd: 0x6d7482, hemi: 0.68, gA: 0xadb9c0, gB: 0xd3d9da, dirt: 0x756c5f, sand: 0x9fa7aa, rock: 0x565c63, top: 0xc6ced1, wS: 0x7ea9b5, wD: 0x33545f, foam: 0.55, sway: 0.012, blades: 0.12, haze: 0xb9c4cc, zenith: 0x6b89a6 },
+    temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1, ripple: 0, worn: 0.2, haze: 0xb4b9b0, zenith: 0x4d7196 },
+    desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0, blades: 0.16, ripple: 1, worn: 0.2, haze: 0xd0b896, zenith: 0x5d83a0 },
+    snow: { sun: 0xffe6cc, sunI: 2.6, sky: 0xa9bccf, gnd: 0x6d7482, hemi: 0.68, gA: 0xadb9c0, gB: 0xd3d9da, dirt: 0x756c5f, sand: 0x9fa7aa, rock: 0x565c63, top: 0xc6ced1, wS: 0x7ea9b5, wD: 0x33545f, foam: 0.55, sway: 0.012, blades: 0.12, ripple: 0.7, worn: 0.2, haze: 0xb9c4cc, zenith: 0x6b89a6 },
   };
 
   // uniforms shared by every material in the scene
-  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uRide: { value: 0 }, uHaze: { value: new THREE.Color() }, uTime: { value: 0 }, uNear: { value: 0 }, uGrit: { value: 0 }, uShad: { value: null }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
+  const U = { uFog: { value: null }, uFogOn: { value: 0 }, uRide: { value: 0 }, uHaze: { value: new THREE.Color() }, uTime: { value: 0 }, uNear: { value: 0 }, uGrit: { value: 0 }, uPlain: { value: 0 }, uShad: { value: null }, uDet: { value: null }, uBmp: { value: null }, uFine: { value: null }, uSun: { value: new THREE.Vector3(-0.5, 0.68, 0.42).normalize() }, uMud: { value: new THREE.Color(0x6f5539) } };
   const FOG = `uniform sampler2D uFog; uniform float uFogOn; float shroud(vec2 p){ float f=texture2D(uFog,p/${N}.0).r; return mix(1.0, f, uFogOn); }
     // From a tank, what you can't see is lost in haze rather than black. clearness: 0 is all haze
     #ifdef RIDE
@@ -74,19 +74,22 @@
         #endif
         vWp=(modelMatrix*wp).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; uniform float uGrit; ${FOG}`)
+        varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; uniform float uGrit, uPlain; ${FOG}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 paint=mix(vec3(dot(vTeam,vec3(0.3,0.59,0.11))),vTeam,0.84)*0.92; diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*paint, vMask.x);
-        float ga=texture2D(uDet, vec2(vLp.x+vLp.y*0.7, vLp.z-vLp.y*0.6)*0.45).a, gr=ga*0.5+texture2D(uDet, vec2(vLp.x-vLp.y, vLp.z+vLp.y)*0.9).r*0.5;
+        float ga=texture2D(uDet, vec2(vLp.x+vLp.y*0.7, vLp.z-vLp.y*0.6)*0.45).a, gr=ga*0.5+0.25; vec4 ch=vec4(0.5); if(uPlain<0.5) gr=ga*0.5+texture2D(uDet, vec2(vLp.x-vLp.y, vLp.z+vLp.y)*0.9).r*0.5;
         diffuseColor.rgb*=mix(0.7,1.2,gr)*mix(0.62,1.0,smoothstep(-0.15,0.4,vWp.y));
+        float wall=1.0-smoothstep(0.35,0.75,abs(vLn.y));
         vec2 pc=vLp.xz/0.37+0.5, pd=abs(fract(pc)-0.5), pw=fwidth(pc)*0.8+0.02; // plate seams on painted roofs
         float seam=max(smoothstep(pw.x+0.015,0.015,pd.x),smoothstep(pw.y+0.015,0.015,pd.y));
         diffuseColor.rgb*=1.0-seam*0.3*vMask.x*step(0.6,vLn.y)*(1.0-smoothstep(0.1,0.5,pw.x));
+        if(uPlain<0.5){ // the finest wear, left out when it would be too small to see
         // wear: rain streaks down walls, paint chipped to primer, mud thrown up from the ground
-        float wall=1.0-smoothstep(0.35,0.75,abs(vLn.y)), al=vLp.x*vLn.z-vLp.z*vLn.x;
-        vec4 dt=texture2D(uDet, vec2(al*0.8+vLp.x*0.15, vLp.y*0.12+al*0.06)), ch=texture2D(uDet, vLp.xz*1.35+vLp.y*vec2(0.9,-0.7));
+        float al=vLp.x*vLn.z-vLp.z*vLn.x;
+        vec4 dt=texture2D(uDet, vec2(al*0.8+vLp.x*0.15, vLp.y*0.12+al*0.06)); ch=texture2D(uDet, vLp.xz*1.35+vLp.y*vec2(0.9,-0.7));
         diffuseColor.rgb*=1.0-wall*smoothstep(0.3,0.8,dt.b)*0.34*(1.0-vMask.y);
         float chip=smoothstep(0.6,0.68,ch.r*0.62+gr*0.45)*(1.0-vMask.y); diffuseColor.rgb=mix(diffuseColor.rgb, mix(vec3(0.1,0.085,0.07),vec3(0.2,0.19,0.18),ch.b), chip*mix(0.22,0.75,vMask.x));
+        } else diffuseColor.rgb*=(1.0-wall*0.1*(1.0-vMask.y))*(1.0-0.07*vMask.x*(1.0-wall)); // on average the same
         diffuseColor.rgb=mix(diffuseColor.rgb, uMud*(0.45+0.6*ch.g), smoothstep(0.34,0.0,vMask.z+(gr-0.5)*0.4)*0.5*(1.0-vMask.y)*step(0.0,vLn.y+0.5));
         float ember=0.0; if(vFx.y>0.01){ float burn=smoothstep(0.0,0.05,0.2+vFx.y*0.42-ga*0.86-ch.b*0.14); // battle damage: charred holes that spread, with a glowing rim
         diffuseColor.rgb*=(1.0-vFx.y*0.35)*(1.0-burn*0.8)*mix(1.0,0.5,smoothstep(0.9,1.0,vFx.y)); ember=burn*(1.0-burn)*3.0*step(vFx.y,0.9)*step(0.12,vFx.y); }`)
@@ -94,7 +97,7 @@
         if(uGrit>0.0){ // dents and grain, only worked out when the camera is close
           vec3 an=abs(vLn); vec2 q=an.y>max(an.x,an.z)?vLp.xz:an.x>an.z?vLp.zy:vLp.xy; vec4 m1=texture2D(uDet,q*3.6);
           float bh=m1.g*0.0021*uGrit*(1.0-vMask.y); vec3 sx=dFdx(vViewPosition), sy=dFdy(vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float de=dot(sx,r1);
-          normal=normalize(abs(de)*normal+sign(de)*(dFdx(bh)*r1+dFdy(bh)*r2)); diffuseColor.rgb*=1.0+(m1.r-0.5)*0.4*uGrit*(1.0-vMask.y);
+          vec3 bn=abs(de)*normal+sign(de)*clamp(dFdx(bh),-0.004,0.004)*r1+sign(de)*clamp(dFdy(bh),-0.004,0.004)*r2; if(dot(bn,normal)>0.75*length(bn)&&abs(de)>1e-9) normal=normalize(bn); // left alone at the very edge of a shape, where the slope makes no sense diffuseColor.rgb*=1.0+(m1.r-0.5)*0.4*uGrit*(1.0-vMask.y);
         }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance+=diffuseColor.rgb*vMask.y*1.5*(1.0-vFx.y)+vec3(1.0,0.75,0.5)*vFx.x+vec3(0.9,0.22,0.03)*ember*0.7;`)
@@ -108,7 +111,7 @@
   class World {
     constructor(scene, sim, quality, renderer) {
       this.scene = scene; this.map = sim.map; this.sim = sim; this.root = new THREE.Group(); scene.add(this.root);
-      const th = this.th = THEMES[sim.map.theme]; U.uMud.value.set(th.dirt); this.props = []; this.px = 1e9;
+      const th = this.th = THEMES[sim.map.theme]; U.uMud.value.set(th.dirt); this.worn = new THREE.Color(th.dirt).multiplyScalar(th.worn); this.props = []; this.px = 1e9;
       grain();
       this.fog = new Float32Array(N * N); this.fogTex = new THREE.DataTexture(new Uint8Array(N * N), N, N, THREE.RedFormat);
       this.fogTex.magFilter = this.fogTex.minFilter = THREE.LinearFilter; this.fogTex.unpackAlignment = 1; this.fogTex.needsUpdate = true; U.uFog.value = this.fogTex;
@@ -116,13 +119,14 @@
     }
 
     heights() {
-      const h = this.h = new Float32Array(HN * HN), m = this.map;
+      const h = this.h = new Float32Array(HN * HN), m = this.map, rough = G.map.valueNoise(m.seed + 77);
       for (let y = 0; y < HN; y++) for (let x = 0; x < HN; x++) {
         const wx = x / S, wy = y / S; let v = m.height(wx, wy);
         for (const b of m.bridges) {
           const [al, ac] = this.onBridge(b, wx, wy), e = Math.abs(al) - b.len / 2;
           if (Math.abs(ac) < b.w / 2 + 2 && e > -2.2 && e < 4) { const k = smooth(b.w / 2 + 2, b.w / 2 + 0.3, Math.abs(ac)) * (e < 0 ? smooth(-2.2, -0.8, e) : smooth(4, 0.8, e)); v = v * (1 - k) + (e < 0 ? -0.06 : 0.02) * k; }
         }
+        if (v > 0.35) { const k = smooth(0.35, 0.9, v), t = (v + rough(wx * 0.35, wy * 0.35) * 0.5) / 0.5, f = Math.floor(t), e = (f + smooth(0.25, 0.85, t - f)) * 0.5; v += ((e - v) * 0.7 + (rough(wx * 0.8 + 7, wy * 0.8) - 0.6) * 0.35) * k; } // cliffs climb in ledges
         h[y * HN + x] = v;
       }
     }
@@ -149,42 +153,54 @@
         wh[i] = 255 * Math.min(1, Math.max(0, (this.raw(wx, wy) + 1.3) / 1.5));
       }
       const tex = (a, f) => { const t = new THREE.DataTexture(a, n, n, f); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
-      const splat = { value: tex(d, THREE.RGBAFormat) }; this.wh = { value: tex(wh, THREE.RedFormat) };
+      const splat = { value: tex(d, THREE.RGBAFormat) }, lay = { value: tex(this.lie(n, K), THREE.RGBAFormat) }; this.wh = { value: tex(wh, THREE.RedFormat) };
       const col = k => ({ value: new THREE.Color(th[k]) });
       // The colour of the ground, bumps included, never changes during a battle. So the costly mixing is done once here, into one picture of the whole map.
       const size = Math.min(small ? 2048 : 4096, r.capabilities.maxTextureSize), rt = this.gnd = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       const paint = new THREE.ShaderMaterial({
-        depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: Object.assign({ uSplat: splat, gA: col('gA'), gB: col('gB'), cD: col('dirt'), cS: col('sand'), cR: col('rock'), cT: col('top') }, U),
+        depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: Object.assign({ uSplat: splat, uLie: lay, uRip: { value: th.ripple }, gA: col('gA'), gB: col('gB'), cD: col('dirt'), cS: col('sand'), cR: col('rock'), cT: col('top') }, U),
         vertexShader: `varying vec3 vWp, vWn; void main(){ vWp=position; vWn=normal; gl_Position=vec4(position.xz/${N}.0*2.0-1.0,0.0,1.0); }`,
-        fragmentShader: `varying vec3 vWp, vWn; uniform sampler2D uDet, uBmp, uSplat; uniform vec3 gA,gB,cD,cS,cR,cT,uSun;
+        fragmentShader: `varying vec3 vWp, vWn; uniform sampler2D uDet, uBmp, uSplat, uLie; uniform float uRip; uniform vec3 gA,gB,cD,cS,cR,cT,uSun;
           void main(){
-          vec2 p=vWp.xz; vec4 sp=texture2D(uSplat,p/${N}.0); vec4 a=texture2D(uDet,p*0.27), b=texture2D(uDet,p*0.071+0.3), c=texture2D(uDet,p*1.1);
+          vec2 p=vWp.xz; vec4 sp=texture2D(uSplat,(p+(texture2D(uDet,p*0.13).ag-0.5)*1.3)/${N}.0), li=texture2D(uLie,p/${N}.0);
+          // li: shade, forest floor, distance from the middle of a road
+          p+=(texture2D(uDet,p*0.05).ag-0.5)*2.2+(texture2D(uDet,p*0.19+0.4).ag-0.5)*0.7; // pulled about, so the noise never shows its grid
+          vec4 a=texture2D(uDet,p*0.27), b=texture2D(uDet,p*0.071+0.3), c=texture2D(uDet,p*1.1);
           vec3 wn=normalize(vWn);
           vec3 grass=mix(gA,gB,smoothstep(0.28,0.72,b.a*0.55+sp.a*0.5))*(0.4+0.66*a.r+0.5*c.r); grass=mix(grass,cD*(0.5+0.5*c.g),smoothstep(0.55,0.8,b.g*0.6+a.a*0.45)*0.55);
           vec3 dirt=cD*(0.42+0.7*a.g+0.5*c.g); dirt=mix(dirt,vec3(dot(dirt,vec3(0.36)))*1.25,smoothstep(0.62,0.75,c.g)*0.6); dirt*=1.0-0.4*smoothstep(0.5,0.75,b.g*0.7+a.r*0.3);
+          vec3 floor_=mix(cD*0.5,gA*0.62,smoothstep(0.3,0.6,a.a))*(0.55+0.6*c.g+0.4*a.r); grass=mix(grass,floor_,smoothstep(0.25,0.75,li.g+(a.r-0.5)*0.4)*0.8); // needles and leaves under trees
           vec3 sand=cS*(0.78+0.25*a.g+0.15*c.r);
           float wd=smoothstep(0.38,0.62,sp.r+(a.g-0.42)*0.3+(b.r-0.5)*0.25+(c.g-0.4)*0.08);
+          float rd=li.b*2.0, rut=smoothstep(0.2,0.05,abs(rd-0.46+(c.a-0.5)*0.1))*smoothstep(0.25,0.55,a.a+c.r*0.25), mid=smoothstep(0.24,0.0,rd+(c.r-0.5)*0.3); // two wheel ruts, and a strip between them that nobody drives on
+          dirt*=1.0-0.42*rut; dirt=mix(dirt,grass,mid*0.45);
           vec3 col=mix(grass,dirt,wd);
           col=mix(col,sand,smoothstep(0.3,0.7,sp.g+(a.r-0.5)*0.4));
           float hi=smoothstep(0.7,1.3,vWp.y); col=mix(col,cT*(0.6+0.7*a.r),hi*0.85);
           vec2 r1=vec2((p.x+p.y)*0.16,vWp.y*0.42), r2=vec2((p.x-p.y)*0.21,vWp.y*0.9+0.4); vec4 d1=vec4(dFdx(r1),dFdy(r1)), d2=vec4(dFdx(r2),dFdy(r2));
-          if(wn.y<0.95){ float rs=textureGrad(uDet,r1,d1.xy,d1.zw).b, rt=textureGrad(uDet,r2,d2.xy,d2.zw).g; col=mix(col,cR*(0.42+0.75*rs+0.35*rt),smoothstep(0.88,0.7,wn.y+(a.r-0.5)*0.12)); }
-          col=mix(col,cS*0.35,smoothstep(-0.25,-0.8,vWp.y));
+          if(wn.y<0.96){ float rs=textureGrad(uDet,r1,d1.xy,d1.zw).b, rt=textureGrad(uDet,r2,d2.xy,d2.zw).g, y=vWp.y+(b.a-0.5)*0.5, bed=textureLod(uDet,vec2(b.a*0.1,y*0.13),2.0).b, up=textureLod(uDet,vec2(b.a*0.1,y*0.13+0.012),2.0).b; // beds of rock, lit along their upper edges
+            col=mix(col,cR*(0.3+0.5*c.r+0.5*a.g+0.7*smoothstep(0.35,0.62,bed)*(0.6+0.4*rt))*(1.0+clamp((bed-up)*2.5,-0.3,0.35))*(0.8+0.4*rs),smoothstep(0.93,0.76,wn.y+(a.r-0.5)*0.14)); }
+          col*=1.0-0.38*smoothstep(-0.12,-0.3,vWp.y)*smoothstep(0.2,0.6,sp.g); col=mix(col,cS*0.35,smoothstep(-0.25,-0.8,vWp.y)); // wet at the water's edge
           vec2 bump=(texture2D(uBmp,p*0.27).xy-0.5)*mix(0.9,1.1,wd)+(texture2D(uBmp,p*1.1).zw-0.5)*0.55;
+          float open=(1.0-wd)*(1.0-smoothstep(0.1,0.5,sp.g))*(1.0-hi)*smoothstep(0.35,0.65,b.r+0.1); vec2 wd2=vec2(0.8,0.6); float ph=dot(vWp.xz,wd2)*7.5+(b.a+a.a*0.35)*16.0; bump+=wd2*cos(ph)*0.34*uRip*open; // ripples left by the wind in sand and snow
           vec3 nb=normalize(wn-vec3(bump.x,0.0,bump.y)*1.6); float lit=(max(dot(nb,uSun),0.0)+0.22)/(max(dot(wn,uSun),0.0)+0.22);
-          gl_FragColor=vec4(sqrt(clamp(col*(0.7+0.55*b.a)*lit*0.5,0.0,1.0)),1.0); }`,
+          gl_FragColor=vec4(sqrt(clamp(col*(0.7+0.55*b.a)*lit*(1.0-0.62*li.r)*0.5,0.0,1.0)),1.0); }`,
       });
       const flat = new THREE.Mesh(g, paint), room = new THREE.Scene(), eye = new THREE.Camera(); flat.frustumCulled = false; room.add(flat);
-      this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, this.wh.value]; this.sp = d;
+      this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, lay.value, this.wh.value]; this.sp = d;
       const mat = new THREE.MeshLambertMaterial(Object.assign({}, SHOWS)); // drawn after everything that stands on it, so hidden ground is never painted
       hazy(mat).onBeforeCompile = s => {
         Object.assign(s.uniforms, U, { uGnd: { value: rt.texture } });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vWp; uniform sampler2D uGnd, uFine, uBmp; uniform vec3 uSun; uniform float uGrit; ${FOG}`)
+          varying vec3 vWp; uniform sampler2D uGnd, uFine, uBmp, uDet; uniform vec3 uSun; uniform float uGrit; ${FOG}`)
           .replace('#include <color_fragment>', `vec3 gc=texture2D(uGnd,vWp.xz/${N}.0).rgb; diffuseColor.rgb=gc*gc*2.0*(0.5+texture2D(uFine,vWp.xz*1.1).r); // the second read adds grain finer than the picture holds
           if(uGrit>0.0){ vec2 b1=texture2D(uBmp,vWp.xz*0.83).xy-0.5, b2=texture2D(uBmp,vWp.zx*2.9).zw-0.5; // clods and grit up close
-            diffuseColor.rgb*=mix(1.0,clamp(1.0-(dot(b1,uSun.xz)*2.5+dot(b2,uSun.zx)*1.8),0.45,1.6),uGrit); }`)
+            diffuseColor.rgb*=mix(1.0,clamp(1.0-(dot(b1,uSun.xz)*2.5+dot(b2,uSun.zx)*1.8),0.45,1.6),uGrit); }
+          #ifdef RIDE
+          { vec3 fn=normalize(cross(dFdx(vWp),dFdy(vWp))); float st=smoothstep(0.75,0.45,abs(fn.y)); // the ground is painted from above, which smears it down a cliff. From a tank the rock face gets its own grain
+            vec4 k1=texture2D(uDet,vec2(vWp.x+vWp.z,vWp.y*1.6)*0.42), k2=texture2D(uDet,vec2(vWp.x-vWp.z,vWp.y*2.2)*1.3); diffuseColor.rgb*=mix(1.0,(0.45+0.75*k1.g+0.6*k2.r)*(0.75+0.5*smoothstep(0.35,0.6,texture2D(uDet,vec2((vWp.x+vWp.z)*0.02,vWp.y*0.4)).b)),st); }
+          #endif`)
           .replace('#include <opaque_fragment>', 'outgoingLight=veil(grade(outgoingLight),vWp.xz);\n#include <opaque_fragment>');
       };
       const C = 8, Q = (HN - 1) / C, ix = g.index.array; // 64 squares, so only the ones in view are drawn
@@ -193,6 +209,17 @@
         k.setAttribute('position', p); k.setAttribute('normal', g.attributes.normal); k.setIndex(new THREE.BufferAttribute(q, 1)); for (const n of q) b.expandByPoint(v.fromBufferAttribute(p, n)); k.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
         const me = new THREE.Mesh(k, mat); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; this.root.add(me);
       }
+    }
+
+    // What the ground lies under, for the painted picture: r is soft shade at the foot of cliffs, trees and houses, g is forest floor, b is the distance to the middle of a road.
+    lie(n, K) {
+      const m = this.map, d = new Uint8Array(n * n * 4), sh = new Float32Array(n * n), wood = new Float32Array(n * n), R = 5, W = R * 2 + 1;
+      const blur = a => { const t = new Float32Array(n * n), o = new Float32Array(n * n), c = v => Math.min(n - 1, Math.max(0, v)); for (const [s, q, A, B] of [[a, t, 1, n], [t, o, n, 1]]) for (let j = 0; j < n; j++) { let f = 0; for (let i = -R; i <= R; i++) f += s[c(i) * A + j * B]; for (let i = 0; i < n; i++) { q[i * A + j * B] = f / W; f += s[c(i + R + 1) * A + j * B] - s[c(i - R) * A + j * B]; } } return o; };
+      const h = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x; h[i] = Math.max(-0.1, this.raw((x + 0.5) / K, (y + 0.5) / K)); wood[i] = m.type[(y / K | 0) * N + (x / K | 0)] === T.TREE ? 1 : 0; }
+      const hb = blur(h), wb = blur(blur(wood)); for (let i = 0; i < n * n; i++) sh[i] = Math.min(1, Math.max(0, (hb[i] - h[i]) * 1.5) + wb[i] * 0.5);
+      for (const q of m.decor) for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { const X = Math.round(q.x * K) + x, Y = Math.round(q.y * K) + y; if (X >= 0 && Y >= 0 && X < n && Y < n) sh[Y * n + X] = Math.max(sh[Y * n + X], smooth(6, 2.5, Math.sqrt(x * x + y * y)) * 0.8); }
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x; d[i * 4] = 255 * sh[i]; d[i * 4 + 1] = 255 * Math.min(1, wb[i] * 1.5); d[i * 4 + 2] = 255 * Math.min(1, m.roadD((x + 0.5) / K, (y + 0.5) / K) / 2); }
+      return d;
     }
 
     water(th) {
@@ -310,9 +337,20 @@
       const s = this.sun.shadow, d = new THREE.DepthTexture(q, q, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
       if (s.map) { s.map.depthTexture.dispose(); s.map.dispose(); } s.mapSize.set(q, q); s.map = new THREE.WebGLRenderTarget(q, q, { depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); U.uShad.value = d; this.fresh = true;
     }
-    aimSun(x, z, r) { // keep the shadow map over what the camera sees, snapped to its texels
+    // Fit the shadow map to what is on screen: turned the same way as the camera and no bigger than needed, so its squares are as fine as they can be.
+    // Anything that throws a shadow into the picture lies on the same rays, so only what is seen has to be measured.
+    fitSun(cam, yaw) {
+      const s = this.sun, c = s.shadow.camera, d = U.uSun.value, q = s.shadow.mapSize.x, F = this.fv || (this.fv = { X: new THREE.Vector3(), Y: new THREE.Vector3(), v: new THREE.Vector3(), w: 0, h: 0 }), { X, Y, v } = F, o = cam.position;
+      X.set(Math.cos(yaw), 0, -Math.sin(yaw)); X.addScaledVector(d, -X.dot(d)).normalize(); Y.crossVectors(d, X);
+      let a = 1e9, b = -1e9, e = 1e9, f = -1e9, k = 0; for (const i of [-1, 1]) for (const j of [-1, 1]) for (const y of [-0.4, 3]) { v.set(i, j, 0.5).unproject(cam).sub(o); v.multiplyScalar((o.y - y) / Math.max(0.01, -v.y)).add(o); const m = v.dot(X), n = v.dot(Y); a = Math.min(a, m); b = Math.max(b, m); e = Math.min(e, n); f = Math.max(f, n); k += v.dot(d) / 8; }
+      if (b - a > F.w || b - a < F.w * 0.9) F.w = (b - a) * 1.04; if (f - e > F.h || f - e < F.h * 0.9) F.h = (f - e) * 1.04; // sizes and places move in whole squares, or the edges would crawl
+      const tx = F.w / q, ty = F.h / q, x = Math.round((a + b) / 2 / tx) * tx, y = Math.round((e + f) / 2 / ty) * ty, t = Math.max(tx, ty), far = 130;
+      c.left = -F.w / 2; c.right = F.w / 2; c.bottom = -F.h / 2; c.top = F.h / 2; c.near = 1; c.far = far; c.up.copy(Y); c.updateProjectionMatrix(); s.shadow.normalBias = t * 1.3 + 0.004; s.shadow.bias = -(t * 1.1 + 0.012) / far;
+      s.target.position.set(0, 0, 0).addScaledVector(X, x).addScaledVector(Y, y).addScaledVector(d, k); s.position.copy(s.target.position).addScaledVector(d, 65);
+    }
+    aimSun(x, z, r) { // from a tank: a square round the driver
       const s = this.sun, c = s.shadow.camera, d = U.uSun.value; r = Math.ceil(r);
-      if (c.right !== r) { c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 120; c.updateProjectionMatrix(); }
+      if (c.right !== r || c.top !== r) { c.up.set(0, 1, 0); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03; if (this.fv) this.fv.w = this.fv.h = 0; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 120; c.updateProjectionMatrix(); }
       const st = 2; x = Math.round(x / st) * st; z = Math.round(z / st) * st;
       s.target.position.set(x, 0, z); s.position.set(x + d.x * 50, d.y * 50, z + d.z * 50);
     }
