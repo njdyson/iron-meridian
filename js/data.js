@@ -5,7 +5,7 @@
   // How fast everything goes, all in one place. The tables below hold plain numbers that compare one thing with another,
   // and are multiplied by these once at load. More than 1 is more of it: longer times, more seconds between shots.
   // hit and cd together set how long a fight lasts: about cd / hit times as long as with both at 1.
-  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 2, power: 1.6, dig: 5, oil: 0.5, raze: 1.7 };
+  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 6, power: 1.6, dig: 5, oil: 0.5, raze: 1.7 };
 
   // damage multiplier by target armour
   const WARHEAD = {
@@ -128,6 +128,7 @@
     trap: { name: 'Tank traps', cost: 80, time: 3, hp: 100, for: 'veh', slow: 0.12, wear: 9, max: 60, tip: 'Enemy vehicles have to grind their way through. Soldiers walk past.' },
     mine: { name: 'Mines', cost: 100, time: 2.5, hp: 1, dmg: 200, foot: 130, splash: 1.1, max: 40, tip: 'Hidden. One goes off when an enemy drives or walks over it.' },
   };
+  const BED = { dig: 4, out: 1.5, take: 0.65 }; // soldiers bedded in behind sandbags: seconds to dig in and to pack up, and what is left of the damage they take
   const BAY = { r: 1.8, time: 45, price: 0.3 }; // a depot mends vehicles this close: seconds for a wreck to be as good as new, and what that costs as a share of its price
   const LINE = 20, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off an engineer spots mines, seconds to clear one thing
 
@@ -160,5 +161,5 @@
   for (const k in X) X[k].time = Math.round(X[k].time * PACE.up);
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
-  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 10 };
+  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 11 };
 })(globalThis.G = globalThis.G || {});

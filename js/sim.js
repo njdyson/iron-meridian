@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, BED, DIFF, CREW, SUPER_TIME, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9;
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -132,6 +132,8 @@
         case 'harvest': for (const u of mine(c.ids)) if (u.type === 'harvester') { this.order(u, { t: 'harvest' }); u.hs = 'seek'; u.near = c.cell; u.cell = -1; } break;
         case 'dock': for (const u of mine(c.ids)) if (u.type === 'harvester') { this.order(u, { t: 'harvest' }); u.hs = 'back'; u.ref = c.id; } break;
         case 'enter': for (const u of mine(c.ids)) if (u.type === 'engineer') this.order(u, { t: 'enter', id: c.id }); break;
+        case 'guard': { const L = this.get(c.id); if (this.canLead(p, L)) for (const u of mine(c.ids)) if (this.canGuard(u, L)) this.order(u, { t: 'guard', id: L.id }); break; }
+        case 'bed': for (const u of mine(c.ids)) if (this.canBed(u)) this.bed(u, c.on !== false); break;
         case 'service': { const b = this.get(c.id); if (this.bay(p, b)) for (const u of mine(c.ids)) if (this.canService(u)) this.order(u, { t: 'service', id: b.id }); break; }
         case 'lay': { // a line of wire, traps or mines, shared out among the engineers. Or clear what the enemy laid round one place. add: after what they are already doing
           const give = (u, o) => { if (c.add && u.ord.t === 'lay' && !u.crew) { const q = u.ord.next = u.ord.next || []; if (q.length < 20) q.push(o); } else this.order(u, o); };
@@ -175,6 +177,7 @@
 
     order(u, o) {
       if (u.crew) return; // whoever is driving decides
+      if (u.bed > 0 || u.dug) { if (o.t === 'attack') u.tgt = o.id; return; } // bedded in: nothing moves them, but they can pick a target within reach
       if (u.ref) { const r = this.get(u.ref); if (r && r.dock === u.id) r.dock = 0; }
       u.ord = o; u.tgt = 0; u.goal = null; u.stuck = 0; u.hs = o.t === 'harvest' ? 'seek' : null; u.cell = -1; u.ref = 0;
       u.ax = u.x; u.ay = u.y; if (u.ammo > 0) u.rearm = 0;
@@ -452,14 +455,16 @@
               if (b.crush && a.armor === 'inf' && b.sp > 0.02) { this.squash(a, b); break; }
             }
             let d = Math.sqrt(d2); if (d < 0.001) { dx = 0.01 * ((a.id % 3) - 1) + 0.005; dy = 0.01; d = hyp(dx, dy); }
+            if ((a.bed > 0 || b.bed > 0) && !this.foe(a.p, b.p)) continue; // friends step over sandbags
             const push = Math.min(0.12, (r - d) * 0.5);
             let wa = 0.5; if (a.goal && !b.goal) wa = 0.25; else if (b.goal && !a.goal) wa = 0.75;
             if (a.armor === 'inf' && b.armor !== 'inf') wa = 0.95; else if (b.armor === 'inf' && a.armor !== 'inf') wa = 0.05;
+            if (a.bed > 0) wa = 0; else if (b.bed > 0) wa = 1; // bedded in: only the other one gives way
             // slide past each other rather than meeting head-on
             const s = a.goal && b.goal ? 0.35 : 0;
             const ux = dx / d, uy = dy / d;
-            this.shift(a, (-ux - uy * -s) * push * 2 * wa, (-uy + ux * -s) * push * 2 * wa);
-            this.shift(b, (ux + uy * -s) * push * 2 * (1 - wa), (uy - ux * -s) * push * 2 * (1 - wa));
+            if (!(a.bed > 0)) this.shift(a, (-ux - uy * -s) * push * 2 * wa, (-uy + ux * -s) * push * 2 * wa);
+            if (!(b.bed > 0)) this.shift(b, (ux + uy * -s) * push * 2 * (1 - wa), (uy - ux * -s) * push * 2 * (1 - wa));
           }
         }
       }
@@ -527,6 +532,31 @@
     churn(x, y, r) { if (this.obs.size) for (const o of [...this.obs.values()]) if (hyp(o.i % N + 0.5 - x, (o.i / N | 0) + 0.5 - y) < r) { if (o.k === 'trap') { if ((o.hp -= 34) > 0) continue; } this.unlay(o, 'shell'); } }
 
     // ---------- room for vehicles ----------
+    // Following: stay near another unit of ours or an ally's, and fight whatever threatens it. Nobody can follow someone who is following them
+    canLead(p, e) { return !!e && !!e.unit && !e.dead && this.ally(p, e.p); }
+    canGuard(u, L) { if (!u.unit || u.type === 'harvester' || u.type === 'mcv') return false; for (let e = L, n = 0; e; n++) { if (e === u || n > 50) return false; e = e.ord.t === 'guard' ? this.get(e.ord.id) : null; } return true; }
+    guard(u, o, w) {
+      const L = this.get(o.id); if (!this.canLead(u.p, L)) { this.order(u, { t: 'idle' }); return; }
+      const d = hyp(L.x - u.x, L.y - u.y), every = (this.tick + u.id) % 8 === 0; let t = null;
+      if (w && !(u.ammo <= 0 && U[u.type].ammo)) {
+        t = u.tgt ? this.valid(u, w, u.tgt) : null;
+        if (every && this.tick - L.hit < 60 && L.foe) { const f = this.valid(u, w, L.foe); if (f && hyp(f.x - L.x, f.y - L.y) < 10) t = f; }
+        if (every && !t) t = this.scan(u, w, 2, false);
+        if (t && this.gap(u, t) > this.reach(w, t) && hyp(t.x - L.x, t.y - L.y) > 10) t = null; u.tgt = t ? t.id : 0;
+        if (t && d < 7) { this.engage(u, w, t, true); return; } if (t && U[u.type].turret && this.gap(u, t) <= this.reach(w, t)) this.engage(u, w, t, false);
+      }
+      if (d > 3) { if (!u.goal || (this.tick + u.id) % 15 === 0) { if (u.fly) u.goal = { x: L.x, y: L.y }; else this.go(u, L.x, L.y); } } else if (d < 2.2 || !(L.sp > 0.01)) u.goal = null;
+    }
+    // Soldiers behind sandbags. u.dug: told to be there. u.bed: how far they have got, 0 to 1. They stay put until told to pack up
+    canBed(u) { return u.unit && !u.dead && u.armor === 'inf' && !!u.w && !(u.land > this.tick) && !this.byBridge(u.x, u.y); }
+    bed(u, on) { if (on && !u.dug) { if (!u.bed) this.order(u, { t: 'idle' }); u.dug = 1; u.tgt = 0; u.goal = null; } else if (!on) u.dug = 0; }
+    bedded(u, w) {
+      u.goal = null; u.sp = 0; u.bed = u.dug ? Math.min(1, u.bed + DT / BED.dig) : Math.max(0, u.bed - DT / BED.out);
+      if (u.bed < 1) { u.tgt = 0; return; }
+      let t = u.tgt ? this.valid(u, w, u.tgt) : null; if (t && this.gap(u, t) > this.reach(w, t)) t = null;
+      if ((this.tick + u.id) % 8 === 0 && (!t || (!t.unit && !t.wp))) { const s = this.scan(u, w, 0, true); if (s && (!t || s.unit || s.wp)) t = s; }
+      u.tgt = t ? t.id : 0; if (t) this.engage(u, w, t, false); u.ta = u.a;
+    }
     // Depots mend any vehicle standing beside them, for a share of its price. canService: this one has something to mend
     bay(p, b) { return !!b && !b.unit && !b.dead && b.type === 'depot' && b.up >= 1 && this.ally(p, b.p); }
     canService(u) { return u.unit && !u.dead && !u.fly && u.armor !== 'inf' && u.hp < u.max; }
@@ -614,7 +644,7 @@
       const u = {
         id: this.nid++, unit: 1, type, p, x, y, px: x, py: y, a: a || 0, pa: a || 0, ta: a || 0, pt: a || 0, hp, max: hp, armor: d.armor, r: d.r,
         w: d.w || null, fly: d.fly ? 1 : 0, hov: d.hover ? 1 : 0, crush: d.crush ? 1 : 0, cd: 0, tgt: 0, goal: null, wp: null, ord: { t: 'idle' }, sp: 0, stuck: 0,
-        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, drag: 1, land: 0, mend: 0, hold: 0, mag: 0, ammo: d.ammo || 0, rearm: 0, crew: null,
+        rank: 0, xp: 0, cargo: 0, hs: null, cell: -1, ref: 0, ax: x, ay: y, hit: -99, born: this.tick, stun: 0, drag: 1, land: 0, mend: 0, hold: 0, mag: 0, bed: 0, dug: 0, ammo: d.ammo || 0, rearm: 0, crew: null,
       };
       this.units.push(u); this.ents.set(u.id, u); return u;
     }
@@ -838,7 +868,7 @@
     hurt(t, dmg, head, by) {
       if (t.dead) return;
       const m = head === 'none' ? 1 : WARHEAD[head][t.armor];
-      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1) * (t.crew ? CREW[t.type].take : 1);
+      t.hp -= dmg * m * (1 - t.rank * 0.15) * (t.unit ? this.players[t.p].arm : 1) * (t.crew ? CREW[t.type].take : 1) * (t.bed >= 1 ? BED.take : 1);
       const bp = by ? (by.p !== undefined ? by.p : by.id) : -1;
       if (t.p >= 0 && !this.ally(t.p, bp)) {
         if (this.tick - t.hit > 40) this.emit('attacked', { p: t.p, x: t.x, y: t.y, id: t.id, unit: t.unit, type: t.type });
@@ -911,6 +941,7 @@
         if (b && hyp(b.x - u.x, b.y - u.y) < 0.8) { u.goal = null; u.sp = 0; if ((this.tick + u.id) % 40 === 0 && ++u.ammo >= D.ammo) u.rearm = 0; } else u.goal = b ? { x: b.x, y: b.y } : null;
         this.drive(u); u.ta = u.a; return;
       }
+      if (u.bed > 0 || u.dug) { this.bedded(u, W[u.w]); return; }
       if (D.heal) { if ((this.tick + u.id) % 10 === 0) this.mend(u, D.heal); if (o.t === 'amove' && u.hold > this.tick) { u.sp = 0; return; } }
       if (o.t === 'enter') {
         const b = this.get(o.id);
@@ -920,7 +951,8 @@
       }
       if (o.t === 'lay') { this.lay(u); this.drive(u); u.ta = u.a; return; }
       const w = u.w && W[u.w];
-      if (w) {
+      if (o.t === 'guard') this.guard(u, o, w);
+      else if (w) {
         const look = (this.tick + u.id) % 8 === 0;
         if (o.t === 'attack') {
           const t = this.get(o.id);
