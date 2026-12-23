@@ -72,7 +72,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `node test/rules.js`: hover, support powers, bombers, medics, research, who can build what.
 - `node test/units.js`: spies, runways and jets, carriers and Herons, and a replay of two computers using them.
 - `node test/duel.js`: the same money on each unit type, everything against everything. Look for units that beat all or lose to all.
-- `node test/sides.js [n] [ai] [seed]`: every pairing of sides on every map, from both corners. Each side should win about half. With n = 8 (144 battles) differences of 5 wins or so are noise.
+- `node test/sides.js [n] [ai] [seed]`: every pairing of sides on every map, from both corners. Each side should win about half. With n = 8 (144 battles) differences of 5 wins or so are noise. Judge by at least two sets of maps (`node test/sides.js 2` and `node test/sides.js 2 hard 11`): one set of 108 can be 10 wins out. If a side trails, look at its money at five minutes before its weapons.
 - `node test/battle.js [map] [ai0] [ai1] [seed] [minutes]`: AI against AI. `V=1` prints detail, `R=1` checks that a replay matches. Do this after any rule change.
 - `node test/many.js`: maps and rules for three and four, and allies. `node test/many.js three|four|teams [n]`: computers against each other, to see that every base wins its share, and how long steps take with 160 units.
 - `node test/party.js`: the same on the real page, with watching after a defeat and a four-base map in the editor.
