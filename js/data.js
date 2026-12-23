@@ -67,7 +67,7 @@
   };
   // Research. Five fields of three levels each, and a player may open only FIELDS of them in a battle, so this is a choice of strategy.
   // A research centre gives itself to one field with its first project and then works through the levels (js/study.js).
-  // Everything else about a field is a share for each level: dmg more damage, arm less damage taken, spd faster units, make faster training,
+  // Everything else about a field is a share for each level: dmg more damage, arm less damage taken, spd faster units, make faster training, cheap cheaper units,
   // ore more from each load, raise faster construction. best is what the last level adds on top. req: also needed for that level.
   const FIELDS = 2;
   const X = {
@@ -75,8 +75,8 @@
       { name: 'Hard rounds', cost: 800, time: 20, tip: 'Units and defences do 5% more damage.' }, { name: 'Better sights', cost: 1200, time: 30, tip: '10% more damage.' }, { name: 'Demolition charges', cost: 1800, time: 42, req: 'lab', tip: '15% more damage, and a further 25% against buildings.' }] },
     plate: { name: 'Armour', tip: '5% less damage taken with each level', arm: 0.05, best: { heal: 1 }, lv: [
       { name: 'Thicker plates', cost: 700, time: 20, tip: 'Units take 5% less damage.' }, { name: 'Layered armour', cost: 1100, time: 30, tip: '10% less damage.' }, { name: 'Field workshops', cost: 1600, time: 42, req: 'lab', tip: '15% less damage, and vehicles slowly mend themselves away from the fighting.' }] },
-    drive: { name: 'Mobility', tip: 'Quicker units, trained and built sooner', spd: 0.05, make: 0.1, lv: [
-      { name: 'Tuned engines', cost: 700, time: 18, tip: 'Units move 5% faster and are built 10% faster.' }, { name: 'Assembly lines', cost: 1100, time: 27, tip: '10% faster, and built 20% faster.' }, { name: 'War economy', cost: 1600, time: 38, req: 'lab', tip: '15% faster, and built 30% faster.' }] },
+    drive: { name: 'Mobility', tip: 'Quicker and cheaper units, built sooner', spd: 0.05, make: 0.1, cheap: 0.04, lv: [
+      { name: 'Tuned engines', cost: 700, time: 18, tip: 'Units move 5% faster, are built 10% faster and cost 4% less.' }, { name: 'Assembly lines', cost: 1100, time: 27, tip: '10% faster, built 20% faster and 8% cheaper.' }, { name: 'War economy', cost: 1600, time: 38, req: 'lab', tip: '15% faster, built 30% faster and 12% cheaper.' }] },
     ore: { name: 'Industry', tip: 'More money from ore, quicker building', ore: 0.08, raise: 0.15, best: { oil: 2 }, lv: [
       { name: 'Better refining', cost: 800, time: 20, tip: 'Ore is worth 8% more and buildings go up 15% faster.' }, { name: 'Steelworks', cost: 1200, time: 30, tip: 'Ore 16% more, buildings 30% faster.' }, { name: 'Deep drilling', cost: 1800, time: 42, req: 'lab', tip: 'Ore 24% more, buildings 45% faster, and oil derricks pay double.' }] },
     tech: { name: 'Technology', tip: 'Better defences and superweapons', best: { charge: 1, grid: 1.25 }, lv: [

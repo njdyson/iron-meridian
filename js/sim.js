@@ -53,7 +53,7 @@
         return {
           mates, start: seats[i], // mates: one bit for each player on this side, this one included
           id: i, name: p.name, color: p.color, ai: p.ai || null, fac: FAC[p.fac] ? p.fac : 'league', alive: true,
-          tech: {}, fields: [], raze: 1, heal: 0, make: 1, ore: 1, raise: 1, oil: 1, grid: 1, over: 0, plans: {}, vets: {}, dark: 0, peek: [], pw: 0, mill: false, dmg: 1, arm: 1, spd: FAC[FAC[p.fac] ? p.fac : 'league'].speed,
+          tech: {}, fields: [], raze: 1, heal: 0, make: 1, cheap: 0, ore: 1, raise: 1, oil: 1, grid: 1, over: 0, plans: {}, vets: {}, dark: 0, peek: [], pw: 0, mill: false, dmg: 1, arm: 1, spd: FAC[FAC[p.fac] ? p.fac : 'league'].speed,
           credits: o.credits, supply: 0, drain: 0, low: false, radar: false,
           rate: d ? d.rate : 1, income: d ? d.income : 1,
           q: { bld: null, def: null, inf: [], veh: [], air: [] },
@@ -857,7 +857,7 @@
         const from = this.blds.filter(b => b.p === P.id && b.type === (D.from || home) && !b.dead && b.up >= 1);
         if (!from.length || !this.allowed(P.id, q[0].type)) { if (!from.length && k !== 'air') { for (const it of q) P.credits += it.paid; q.length = 0; } else { P.credits += q[0].paid; q.shift(); } continue; }
         q[0].full = !this.fits(P.id, q[0].type); if (q[0].full) continue; // waits until there is room
-        if (!advance(q[0], U[q[0].type], from.length, P.make)) continue;
+        if (!advance(q[0], { cost: this.price(P.id, q[0].type), time: D.time }, from.length, P.make)) continue;
         const it = q.shift(), b = from.find(f => f.prime) || from[0];
         const door = this.before(b, -0.4), u = this.addUnit(it.type, P.id, k === 'air' ? b.x : door.x, k === 'air' ? b.y : door.y, door.a);
         P.stat.built++; if (P.vets[k]) { u.rank = 1; u.xp = D.cost * 2.5; }

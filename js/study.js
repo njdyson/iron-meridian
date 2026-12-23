@@ -1,7 +1,7 @@
 // Research: which field each centre works on, what the levels do, and the upgraded defences that Technology brings.
 // The numbers are in X and MK in data.js. Part of the Sim, so the rules of sim.js apply.
 (function (G) {
-  const { TPS, W, X, FIELDS, MK, REFIT, FAC } = G.data;
+  const { TPS, W, U, B, X, FIELDS, MK, REFIT, FAC } = G.data;
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   Object.assign(G.Sim.prototype, {
@@ -26,9 +26,10 @@
     },
     learn(P, k, lv) {
       P.tech[k] = Math.max(P.tech[k] || 0, lv); const sum = q => { let v = 0; for (const f in X) v += (X[f][q] || 0) * (P.tech[f] || 0); return v; }, best = q => { for (const f in X) if (X[f].best && X[f].best[q] && P.tech[f] >= X[f].lv.length) return X[f].best[q]; return 0; };
-      P.dmg = 1 + sum('dmg'); P.arm = 1 - sum('arm'); P.spd = FAC[P.fac].speed * (1 + sum('spd')); P.make = 1 + sum('make'); P.ore = 1 + sum('ore'); P.raise = 1 + sum('raise');
+      P.dmg = 1 + sum('dmg'); P.arm = 1 - sum('arm'); P.spd = FAC[P.fac].speed * (1 + sum('spd')); P.make = 1 + sum('make'); P.cheap = sum('cheap'); P.ore = 1 + sum('ore'); P.raise = 1 + sum('raise');
       P.raze = best('raze') || 1; P.heal = best('heal'); P.oil = best('oil') || 1; P.over = best('charge'); P.grid = best('grid') || 1; this.power();
     },
+    price(p, type) { return U[type] ? Math.round(U[type].cost * (1 - this.players[p].cheap)) : B[type].cost; }, // what player p pays for a unit or building
     extra(P) { return P.over && this.tick % 2 === 0 ? 1 : 0; }, // more charge for the support power and the missile this tick
 
     // ---------- upgraded defences ----------

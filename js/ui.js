@@ -228,7 +228,7 @@
         case 'rank': if (mine) { A.play('ready', 0.6); if (every('rank', 8000)) say('Unit promoted.'); } break;
         case 'sell': if (mine) A.play('sell', 0.8); break;
         case 'explored': if (mine && every('explored', 5000)) note('Nothing left to explore'); break;
-        case 'tech': if (mine) { A.play('ready', 0.7); const l = X[e.k].lv[e.lv - 1]; note(`${X[e.k].name}, level ${e.lv}: ${l.name}. ${l.tip}`); say('Research complete.'); if (e.k === 'tech' && sel.size) info(); } break;
+        case 'tech': if (mine) { A.play('ready', 0.7); const l = X[e.k].lv[e.lv - 1]; note(`${X[e.k].name}, level ${e.lv}: ${l.name}. ${l.tip}`); say('Research complete.'); drawGrid(); if (e.k === 'tech' && sel.size) info(); } break;
         case 'refit': if (mine) { A.play('ready', 0.5); note(`${MK[e.type].name} ready`); if (sel.has(e.id)) info(); } break;
         case 'powerready': if (mine) { const n = POWERS[FAC[me().fac].support].name; note(`${n} ready (F)`); say(`${n} ready.`); } break;
         case 'jump': if (mine) say('Paratroops dropping.'); else if (sim.ally(ME, e.p)) break; else if (v > 0) { alertAt = { x: e.x, y: e.y, t: performance.now() }; note('Enemy paratroops (Space to look)', 1); A.play('alert', 0.6); } break;
@@ -268,7 +268,7 @@
   function drawGrid() {
     $('digs').hidden = tab !== 'def'; $('grid').classList.toggle('fields', tab === 'up'); $('tip').hidden = true;
     if (tab === 'up') { G.research.draw($('grid')); TABS.forEach(t => $('tab-' + t[0]).classList.toggle('on', t[0] === tab)); items(); return; }
-    const g = $('grid'); g.innerHTML = itemsOf(tab).map(k => `<button class="item" id="it-${k}" data-k="${k}"><img src="${art[k] || ''}" alt=""><span class="clk"></span><span class="n"></span><em></em><b>${def(k).name}</b><span class="x" hidden title="Cancel">×</span><span class="c">$${def(k).cost.toLocaleString()}</span></button>`).join('');
+    const g = $('grid'); g.innerHTML = itemsOf(tab).map(k => `<button class="item" id="it-${k}" data-k="${k}"><img src="${art[k] || ''}" alt=""><span class="clk"></span><span class="n"></span><em></em><b>${def(k).name}</b><span class="x" hidden title="Cancel">×</span><span class="c">$${sim.price(ME, k).toLocaleString()}</span></button>`).join('');
     TABS.forEach(t => $('tab-' + t[0]).classList.toggle('on', t[0] === tab));
     g.querySelectorAll('.item').forEach(b => {
       const k = b.dataset.k; b.onclick = e => { if (e.target.className === 'x') cancelItem(k); else clickItem(k, e.shiftKey ? 5 : 1); b.blur(); }; b.oncontextmenu = e => { e.preventDefault(); cancelItem(k); };
@@ -277,7 +277,7 @@
   }
   function tip(k, el) {
     const d = def(k), t = $('tip'), need = d.req.filter(r => !sim.has(ME, r)).map(r => B[r].name.toLowerCase()); t.textContent = ''; const add = (tag, tx, c) => { const n = document.createElement(tag); n.textContent = tx; if (c) n.className = c; t.append(n); };
-    add('b', d.name); add('span', `$${d.cost}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); if (U[k] && sim.needs(k)) add('span', `Takes ${sim.needs(k)} of ${sim.room(ME, sim.berths(k))[1]} places`); add('p', d.tip); if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
+    add('b', d.name); add('span', `$${sim.price(ME, k)}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); if (U[k] && sim.needs(k)) add('span', `Takes ${sim.needs(k)} of ${sim.room(ME, sim.berths(k))[1]} places`); add('p', d.tip); if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
   }
   function clickItem(k, n) {
     const d = def(k), P = me(); G.audio.init();
@@ -292,7 +292,7 @@
     if (tab === 'up') G.research.tick(); else for (const el of $('grid').children) {
       const k = el.dataset.k, d = def(k), q = P.q[d.q]; let it = null, n = 0; if (!U[k]) { if (q && q.type === k) it = q; } else { n = q.filter(i => i.type === k).length; if (q[0] && q[0].type === k) it = q[0]; }
       const ok = sim.allowed(ME, k), other = !U[k] && q && q.type !== k; el.classList.toggle('no', !it && !n && (!ok || !!other)); el.classList.toggle('busy', !!it); el.classList.toggle('ready', !!(it && it.ready));
-      const [, clk, nn, em, , x, c] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.full ? 'No room' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : ''; x.hidden = !it && !n; c.hidden = !!it || n > 0; c.classList.toggle('poor', P.credits < d.cost);
+      const [, clk, nn, em, , x, c] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.full ? 'No room' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : ''; x.hidden = !it && !n; c.hidden = !!it || n > 0; c.classList.toggle('poor', P.credits < sim.price(ME, k));
       if (it && it.wait && every('funds', 25000)) { say('Insufficient funds.'); note('Insufficient funds', 1); }
     }
     for (const t of TABS) { const has = t[0] === 'veh' ? P.q.veh.length + P.q.air.length : t[0] === 'inf' ? P.q.inf.length : t[0] === 'up' ? G.research.idle() : P.q[t[0]] && P.q[t[0]].ready; $('tab-' + t[0]).classList.toggle('hot', !!has && t[0] !== tab); }

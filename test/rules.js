@@ -31,7 +31,7 @@ for (const f in FAC) { const s = mk(f), L = ['power', 'barracks', 'refinery', 'f
   const g = site(t, 0, 'bastion'), n = site(t, 0, 'turret'), max = g.max; finish('tech'); ok('Technology unlocks the upgrade of a side\'s own defence first', t.canRefit(0, g) && !t.canRefit(0, n)); t.issue(0, { t: 'upgrade', ids: [g.id, n.id] }); run(t, G.data.REFIT.time * TPS + 5); ok(`it gets stronger and reaches further (${G.data.W.bastion.range} to ${t.arm(g).range})`, g.mk === 1 && g.max > max && t.arm(g).range > G.data.W.bastion.range && !n.mk);
   study('tech'); finish('tech'); const m = site(t, 0, 'turret'); ok('new ones come upgraded', m.mk === 1 && t.canRefit(0, n) && n.mk === 0); for (const k of [undefined, 5, 'nothing', 'constructor']) t.issue(0, { t: 'study', k }); run(t, 3); ok('nonsense research is ignored', P.fields.length === 2); }
 }
-for (const [k, f, was] of [['plate', 'arm', 1], ['drive', 'make', 1], ['ore', 'ore', 1], ['tech', 'over', 0]]) { const s = mk(), P = s.players[0]; s.learn(P, k, 3); ok(`${X[k].name} at level 3 (${f} ${was} to ${P[f]})`, P[f] !== was); }
+for (const [k, f, was] of [['plate', 'arm', 1], ['drive', 'make', 1], ['drive', 'cheap', 0], ['ore', 'ore', 1], ['tech', 'over', 0]]) { const s = mk(), P = s.players[0]; s.learn(P, k, 3); ok(`${X[k].name} at level 3 (${f} ${was} to ${P[f]})`, P[f] !== was); }
 { // a centre that changes hands
   const s = mk(); site(s, 0, 'power'); const a = site(s, 0, 'armoury'); run(s, 3); s.issue(0, { t: 'study', k: 'ore' }); run(s, 100); const e = s.addUnit('engineer', 1, a.x, a.y + 2, 0), was = s.players[0].credits; s.enter(e, a); run(s, 2); ok('a captured centre starts afresh, and the work is refunded', a.p === 1 && !a.field && !a.job && s.players[0].credits > was && !s.players[0].fields.length);
 }
