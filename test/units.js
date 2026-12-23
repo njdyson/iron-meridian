@@ -1,5 +1,5 @@
 // Spies, jets and carriers. node test/units.js
-const G = require('./load.js'), { U, B, X, SPY, TPS } = G.data, { N, T } = G.map; let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); };
+const G = require('./load.js'), { U, B, SPY, TPS } = G.data, { N, T } = G.map; let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); };
 // Bare open ground, everything explored, so that a test sets up exactly what it needs
 const lab = () => { const s = new G.Sim({ map: 'bridges', seed: 5, credits: 50000, players: [{ name: 'A', color: 0 }, { name: 'B', color: 1 }] }); for (const u of s.units) u.dead = 1; s.sweep(); s.block.fill(0); s.blockH.fill(0); s.map.type.fill(T.GROUND); s.map.bridges.length = 0; s.ore.fill(0); s.ver++; for (const P of s.players) P.expl.fill(1); return s; };
 const run = (s, n, f) => { const ev = []; for (let i = 0; i < n; i++) { s.step(); if (f) f(); ev.push(...s.ev); s.ev.length = 0; } return ev; }, c = N / 2;
@@ -12,7 +12,7 @@ const loot = (type, set) => { const s = lab(), b = s.addBuilding(type, 1, c + 6,
 { const l = loot('works', s => { s.players[0].plans.push('works'); }); ok('plans we have are worth money instead', l.k === 'cash'); }
 { const l = loot('barracks'); ok('a barracks teaches us to train veterans', l.k === 'vets' && l.P.vets.inf); l.s.addBuilding('power', 0, 20, 60, true); l.s.addBuilding('barracks', 0, 25, 60, true); l.s.issue(0, { t: 'build', type: 'rifle' }); run(l.s, U.rifle.time * TPS * 2); ok('new soldiers are veterans', l.s.units.some(u => u.p === 0 && u.rank === 1)); }
 { const l = loot('refinery'); ok('a refinery gives up money', l.k === 'cash' && l.P.credits === 50000 + SPY.cash && l.Q.credits === 50000 - SPY.cash); }
-{ const l = loot('armoury', s => s.learn(s.players[1], 'plate', 2)); ok('an armoury gives up research', l.k === 'tech' && l.P.tech.plate === 1 && l.P.kit.arm === 0.95); }
+{ const l = loot('armoury'); ok('a research centre gives up money', l.k === 'cash' && l.P.credits === 50000 + SPY.cash / 2); }
 { const l = loot('power', s => { s.addBuilding('radar', 1, c + 12, c, true); s.addBuilding('power', 1, c + 16, c, true); run(s, 5); }); ok('a power plant goes dark', l.k === 'dark' && l.Q.low); run(l.s, SPY.dark * TPS); ok('and comes back', !l.Q.low); }
 { const l = loot('radar', s => s.addUnit('tank', 1, 100, 100, 0)); ok('a radar shows what the enemy sees', l.k === 'peek' && l.P.vis[100 * N + 100] === 1); run(l.s, SPY.peek * TPS + 10); ok('for a while', !l.P.vis[100 * N + 100]); }
 { const l = loot('depot'); ok('nothing to steal in a depot', !l.ev.length && !l.gone); }
@@ -57,5 +57,5 @@ for (const side of [20, 100]) { // jets, at either edge of the map
   const mk = (seed = 9) => new G.Sim({ map: 'plain', seed, credits: 30000, players: [{ name: 'A', color: 0, ai: 'hard' }, { name: 'B', color: 1, ai: 'hard' }] }), n = {}; let s; for (const seed of [10, 9]) { s = mk(seed); while (s.tick < 28000 && !s.over) { s.step(); for (const e of s.ev) { const k = e.t === 'unit' ? e.type : e.t; n[k] = (n[k] || 0) + 1; } s.ev.length = 0; } } // two battles, as they buy only a few of each
   console.log('     ', ['spy', 'spied', 'carrier', 'heron', 'load', 'unload', 'jet', 'jump', 'miner'].map(k => `${k} ${n[k] || 0}`).join(', ')); ok('computers build and use the new units', n.jet && n.load && n.unload && (n.carrier || n.heron) && n.spy); const r = mk(); while (r.tick < s.tick) r.step(); ok('the same every time', r.sum() === s.sum());
 }
-void B; void X;
+void B;
 console.log(bad ? bad + ' problems' : 'all good'); process.exitCode = bad ? 1 : 0;

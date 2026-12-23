@@ -17,7 +17,7 @@
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 1536; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) if (!/^house\d/.test(k)) this.models[k] = G.models.make[k](); this.models.house0 = this.models.house; // the other houses wait for load()
-      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.badgeG = {}; for (const k in G.data.X) this.badgeG[k] = G.models.badge[k](); this.studG = [0, G.models.studs(1), G.models.studs(2)]; this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
+      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
@@ -151,16 +151,14 @@
         const home = b.type === 'house'; if (home && this.ride && this.ride.fp && this.ride.at === b.id) { this.indoors(b, h, al, live, dt); continue; } // seen from inside
         if (this.ride && this.ride.at === b.id && this.ride.glass && this.ride.zoom > 1.4) continue; // the lamp and the flagpole would fill the scope
         if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
-        this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false, b.mk ? 1.1 : 1), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
+        this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
         if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.kind(b).top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6), this.color(p), 0, 0); }
-        if (b.field) this.push(this.badgeG[b.field], this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), this.color(b.p), 0, 0);
-        if (b.mk) this.push(this.studG[b.w], this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, 0), this.color(b.p), 0, 0);
         an.a += dt; if (b.ruin) { if (an.a > 0.3) { an.a = 0; fx.smoke(b.x + 0.7, h + 0.35, b.y, 1, 0.24, 2.2, 0.12, 0.7); } continue; } // a thin trail from the well
         if (up < 1) { const o = this.o; o.position.set(b.x, h, b.y); o.rotation.set(0, 0, 0); o.scale.set(b.w - 0.1, Math.min(1, 1.6 * (1 - up) + 0.25) * (top * 0.8 + 0.1), b.h - 0.1); o.updateMatrix(); this.push(this.scafG, o.matrix, NEUTRAL, 0, 0); if (Math.random() < dt * 5) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + e * top, b.y + b.h * 0.45, 3, 1, [0.7, 0.85, 1]); if (an.a > 0.05) { an.a = 0; const q = Math.random() * 6.3; fx.smoke(b.x + Math.cos(q) * b.w * 0.55, h + 0.1, b.y + Math.sin(q) * b.h * 0.55, 1, 0.5, 0.8, 0.5, 0.25); } continue; }
         const md = this.kind(b); if (b.men.length && md.floor && !(this.ride && this.ride.at === b.id) && (this.viewer < 0 || s.players[this.viewer].vis[b.cy * N + b.cx])) this.crew(b, h + 0.03 + md.floor, al, live, dt); if (md.smoke && !(b.p >= 0 && s.players[b.p].low) && an.a > 0.16) { an.a = 0; const q = md.smoke[Math.random() * md.smoke.length | 0]; const c = Math.cos(b.r4 * Math.PI / 2), n = Math.sin(b.r4 * Math.PI / 2); fx.smoke(b.x + q[0] * c - q[2] * n, h + q[1], b.y + q[0] * n + q[2] * c, 1, 0.26, 2.2, 0.72, 0.55); }
         if (b.stun > s.tick && Math.random() < dt * 7) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + top * 0.6, b.y + (Math.random() - 0.5) * b.h, 3, 1.4, [0.6, 0.8, 1]);
         an.b += dt; if (hp < 0.6 && an.b > 0.1) { an.b = 0; const sx = b.x + Math.sin(b.id * 5) * b.w * 0.28, sz = b.y + Math.cos(b.id * 3) * b.h * 0.28; fx.smoke(sx, h + top * 0.55, sz, 1, 0.45, 1.8, 0.1, 1); if (hp < 0.4) { fx.fire(sx, h + top * 0.45, sz, 1, 0.36, 0.5); fx.fire(b.x - Math.sin(b.id * 5) * b.w * 0.25, h + top * 0.35, b.y + 0.3, 1, 0.3, 0.5); } }
-        if ((b.fix || b.refit) && Math.random() < dt * 8) fx.sparks(b.x + (Math.random() - 0.5) * b.w * 0.7, h + top * 0.5, b.y + (Math.random() - 0.5) * b.h * 0.7, 3, 1.2, [0.7, 0.85, 1]);
+        if (b.fix && Math.random() < dt * 8) fx.sparks(b.x + (Math.random() - 0.5) * b.w * 0.7, h + top * 0.5, b.y + (Math.random() - 0.5) * b.h * 0.7, 3, 1.2, [0.7, 0.85, 1]);
       }
       for (const u of s.units) {
         if (u.dead || !this.seen(u)) continue; const mask = this.hid(u), type = mask ? 'rifle' : u.type, D = U[type], x = lerp(u.px, u.x), z = lerp(u.py, u.y); if (!near(x, z, 2) || (this.ride && this.crowds(u, x, z))) continue; this.busy++;
@@ -235,7 +233,7 @@
     }
     ranges(al) {
       if (this.ride || !this.sel.size || this.sel.size > 40) return; const { W } = G.data, s = this.sim, L = [...this.sel].map(i => s.get(i)).filter(e => e && !e.dead && this.holder(e) >= 0 && this.seen(e)), at = (e, r) => ({ x: e.unit ? e.px + (e.x - e.px) * al : e.x, z: e.unit ? e.py + (e.y - e.py) * al : e.y, r });
-      const gun = e => e.men.length && s.defOf(e).ports && this.holder(e) >= 0 ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : e.unit ? W[e.w] : s.arm(e); const G1 = L.filter(gun);
+      const gun = e => e.men.length && s.defOf(e).ports && this.holder(e) >= 0 ? e.men.reduce((a, u) => { const w = s.gun(u); return w && (!a || w.range > a.range) ? w : a; }, null) : e.unit ? W[e.w] : W[e.wp]; const G1 = L.filter(gun);
       // A gun that has to turn gets one large drop, pointing where it points. Only what fires every way at once has a ring: arc towers, and soldiers at windows
       const aims = e => !e.men.length && (e.unit || B[e.type].turret); for (const e of G1) if (aims(e)) { const p = at(e, 0), w = gun(e); this.fx.drops.put(p.x, p.z, e.pt + wrap(e.ta - e.pt) * al, w.range, w.min || 0, this.world); }
       this.ring(G1.filter(e => !aims(e)).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; if (!e.unit && B[e.type].blast) this.ring([at(e, B[e.type].blast.r)], true); this.ring([at(e, e.type === 'house' ? Math.max(...e.men.map(u => U[u.type].sight)) : e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
@@ -278,14 +276,14 @@
     ghosts() { // building about to be placed
       const { type, x, y, ok, r = 0 } = this.ghost, D = B[type], d = this.sim.span(type, r), g = this.fx.gnd, w = this.world, h = w.raw(x + d.w / 2, y + d.h / 2);
       for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) g.put(x + i + 0.5, h + 0.14, y + j + 0.5, 1, 0, 6, ok ? 0.45 : 1, ok ? 1 : 0.2, ok ? 0.4 : 0.12, 0.85, 0.2);
-      if (ok) this.model(type, this.base(x + d.w / 2, h + 0.06, y + d.h / 2, r * Math.PI / 2), { ta: -0.7, team: this.color(this.viewer), hit: 0.05, seed: 0 }); { const k = type === 'armoury' && this.viewer >= 0 && this.sim.ordered(this.viewer); if (ok && k) this.push(this.badgeG[k], this.base(x + d.w / 2, h + 0.06, y + d.h / 2, 0), this.color(this.viewer), 0.05, 0); }
+      if (ok) this.model(type, this.base(x + d.w / 2, h + 0.06, y + d.h / 2, r * Math.PI / 2), { ta: -0.7, team: this.color(this.viewer), hit: 0.05, seed: 0 });
       if (D.spin) { // arrows out of the door
         const e = { x: x + d.w / 2, y: y + d.h / 2, w: d.w, h: d.h, r4: r }, c = ok ? [0.6, 1, 0.5] : [1, 0.35, 0.2], dot = (out, side, s) => { const p = this.sim.before(e, out, side); g.put(p.x, w.at(p.x, p.y) + 0.12, p.y, s, 0, 0, ...c, 0.95, 0.5); };
         for (let k = 0; k < 3; k++) { const o = 0.6 + k * 0.7 + this.t * 0.8 % 0.7; for (let j = -3; j <= 3; j++) dot(o - Math.abs(j) * 0.13, j * 0.15, 0.24); }
       }
       if (D.blast) this.ring([{ x: x + d.w / 2, z: y + d.h / 2, r: D.blast.r }], true); // what it would take along if it blew up
       if (D.w1 || type === 'tower') this.ring([{ x: x + d.w / 2, z: y + d.h / 2, r: D.sight + (d.w > 1 ? 1 : 0) }], false);
-      if (D.w1) { const R = (this.sim.canMark(this.viewer, type) ? G.data.MK[type].w : G.data.W[D.w1]).range; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283 + this.t * 0.1, X = x + 0.5 + Math.cos(a) * R, Z = y + 0.5 + Math.sin(a) * R; g.put(X, w.at(X, Z) + 0.1, Z, 0.3, 0, 0, 1, 1, 0.6, 0.9, 0.6); } }
+      if (D.w1) { const R = G.data.W[D.w1].range; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283 + this.t * 0.1, X = x + 0.5 + Math.cos(a) * R, Z = y + 0.5 + Math.sin(a) * R; g.put(X, w.at(X, Z) + 0.1, Z, 0.3, 0, 0, 1, 1, 0.6, 0.9, 0.6); } }
     }
     perch(u) { const e = u && u.in && this.sim.get(u.in); return e ? this.kind(e).floor || 0 : 0; } // how far up a soldier inside something stands
     // Soldiers up a tower, or on anything else whose model has a floor to stand on

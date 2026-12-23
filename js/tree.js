@@ -6,7 +6,7 @@
   const AT = {
     hq: [1, 2, 'Puts up buildings'], power: [1, 3, 'Makes power'], barracks: [2, 4, 'Trains soldiers'], refinery: [2, 3, 'Turns ore into money'],
     factory: [3, 3, 'Builds vehicles'], radar: [3, 4, 'Opens all to its right'], depot: [3, 1, 'Mends vehicles'],
-    armoury: [4, 2, 'Red plants and upgrades'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens the strongest weapons'], airpad: [4, 6, 'Aircraft and paratroopers'],
+    armoury: [4, 2, 'Opens the red plants'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens the strongest weapons'], airpad: [4, 6, 'Aircraft and paratroopers'],
     works: [5, 1, 'Tougher vehicles'], yard: [5, 2, 'Everyone is faster'], dynamo: [5, 3, 'Beams and lightning'], silo: [5, 4, 'Builds huge missiles'], atom: [5, 5, 'Lots of power, huge blast'], strip: [5, 6, 'Jets for quick strikes'],
   };
   const MADE = { inf: 'barracks', veh: 'factory', air: 'airpad' }, needsOf = k => B[k].req, star = k => !AT[k] && home[k] !== NEXT.req && def(k).req.includes(NEXT.req); // star: made at a plant, but needs the lab as well
@@ -43,10 +43,10 @@
   function tell(k) { // the words underneath, and the way there lit up
     k = k || pin; const o = $('tr-info'), at = AT[k] ? k : home[k], path = new Set(at ? [at, ...above[at]] : []); if (k && !AT[k]) for (const r of def(k).req) { path.add(r); for (const q of above[r]) path.add(q); }
     for (const q in AT) $('tn-' + q).classList.toggle('path', path.has(q)); for (const p of [...document.querySelectorAll('#tr-lines path')]) { const on = path.has(p.dataset.a) && path.has(p.dataset.b); p.classList.toggle('on', on); if (on) p.parentNode.append(p); } document.querySelectorAll('#tr-map button').forEach(b => b.classList.toggle('on', !!k && b.dataset.k === k)); o.textContent = '';
-    if (!k) { el('p', '', 'Work your way to a radar station. From there, choose: a research centre for one of the three red plants, a weapons lab for the biggest weapons, or an airfield.', o); el('p', '', `Each plant opens its own soldiers, vehicles and defence. Start with one. A second also needs a weapons lab and costs ${money(NEXT.cost)} more. ★ means it needs a weapons lab too.`, o); el('p', '', 'Point at anything to see what it does. Click to keep it there.', o); return; }
+    if (!k) { el('p', '', 'Work your way to a radar station. From there, choose: a research centre for the three red plants, a weapons lab for the biggest weapons, or an airfield.', o); el('p', '', `Each plant opens its own soldiers, vehicles and defence. You can have two of the three. The second also needs a weapons lab and costs ${money(NEXT.cost)} more. ★ means it needs a weapons lab too.`, o); el('p', '', 'Point at anything to see what it does. Click to keep it there.', o); return; }
     const d = def(k), h = el('h3', '', d.name, o), w = d.w1 ? W[d.w1] : d.w && W[d.w]; el('span', '', [d.cost ? money(P.sim() ? P.sim().price(P.me(), k) : d.cost) : '', d.power ? `${d.power > 0 ? '+' : ''}${d.power} power` : '', w ? `fires ${w.range} cells` : ''].filter(Boolean).join(', '), h); el('p', '', d.tip, o);
     const f = AT[k] ? from(k) : reqs(k), made = !AT[k] && MADE[d.q];
-    const facts = el('p', 'facts', '', o); if (f.length) facts.append(el('span', '', `Needs: ${all(f)}`)); if (PLANTS[k]) facts.append(el('span', '', `If you have another plant: a weapons lab too, and ${money(NEXT.cost)} more`));
+    const facts = el('p', 'facts', '', o); if (f.length) facts.append(el('span', '', `Needs: ${all(f)}`)); if (PLANTS[k]) facts.append(el('span', '', `As your second plant: a weapons lab too, and ${money(NEXT.cost)} more`));
     if (made) facts.append(el('span', '', `Made at: ${B[d.from || made].name}`)); const L = AT[k] ? opens(k) : []; if (L.length) facts.append(el('span', '', `Opens: ${all(L)}`));
   }
 

@@ -5,7 +5,7 @@
   // How fast everything goes, all in one place. The tables below hold plain numbers that compare one thing with another,
   // and are multiplied by these once at load. More than 1 is more of it: longer times, more seconds between shots.
   // hit and cd together set how long a fight lasts: about cd / hit times as long as with both at 1.
-  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, up: 6, power: 1.6, dig: 5, oil: 0.5, raze: 1.7, hold: 1.3 };
+  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, power: 1.6, dig: 5, oil: 0.5, raze: 1.7, hold: 1.3 };
 
   // damage multiplier by target armour
   const WARHEAD = {
@@ -59,33 +59,9 @@
     dynamo: { gain: 'Beams and lightning that armour hardly stops', loss: 'Uses a lot of power, and blows up when destroyed' },
   };
   // What a further plant takes besides: this much more for each one you have, and a weapons lab. Meant so that one comes early and another only late in a battle.
-  const NEXT = { cost: 2000, req: 'lab' };
+  const NEXT = { cost: 2000, req: 'lab', most: 2 }; // most: how many plants a player can have at once
   // Missiles are built to order in a silo, one at a time, and paid for as they go. A player can hold as many as they have war factories.
   const MISSILE = { cost: 2500, time: 112 };
-  // Research. Five fields of three levels each. A research centre is given its field when it is ordered and works through the levels (js/study.js). With FIELDS centres at most,
-  // this is a choice of strategy. If the centre falls, so does what it learned, and the next one can take another field, from the bottom. Units keep what they have.
-  // Everything else about a field is a share for each level: dmg more damage, arm less damage taken, spd faster units, make faster training, cheap cheaper units,
-  // ore more from each load, raise faster construction. best is what the last level adds on top. req: also needed for that level.
-  const FIELDS = 2;
-  const X = {
-    guns: { name: 'Firepower', tip: '5% more damage with each level', dmg: 0.05, best: { raze: 1.25 }, lv: [
-      { name: 'Hard rounds', cost: 800, time: 20, tip: 'Units and defences do 5% more damage.' }, { name: 'Better sights', cost: 1200, time: 30, tip: '10% more damage.' }, { name: 'Demolition charges', cost: 1800, time: 42, req: 'lab', tip: '15% more damage, and a further 25% against buildings.' }] },
-    plate: { name: 'Armour', tip: '5% less damage taken with each level', arm: 0.05, best: { heal: 1 }, lv: [
-      { name: 'Thicker plates', cost: 700, time: 20, tip: 'Units take 5% less damage.' }, { name: 'Layered armour', cost: 1100, time: 30, tip: '10% less damage.' }, { name: 'Field workshops', cost: 1600, time: 42, req: 'lab', tip: '15% less damage, and vehicles slowly mend themselves away from the fighting.' }] },
-    drive: { name: 'Mobility', tip: 'Quicker and cheaper units, built sooner', spd: 0.05, make: 0.1, cheap: 0.05, lv: [
-      { name: 'Tuned engines', cost: 700, time: 18, tip: 'Units move 5% faster, are built 10% faster and cost 5% less.' }, { name: 'Assembly lines', cost: 1100, time: 27, tip: '10% faster, built 20% faster and 10% cheaper.' }, { name: 'War economy', cost: 1600, time: 38, req: 'lab', tip: '15% faster, built 30% faster and 15% cheaper.' }] },
-    ore: { name: 'Industry', tip: 'More money from ore, quicker building', ore: 0.06, raise: 0.1, best: { oil: 2 }, lv: [
-      { name: 'Better refining', cost: 800, time: 20, tip: 'Ore is worth 6% more and buildings go up 10% faster.' }, { name: 'Steelworks', cost: 1200, time: 30, tip: 'Ore 12% more, buildings 20% faster.' }, { name: 'Deep drilling', cost: 1800, time: 42, req: 'lab', tip: 'Ore 18% more, buildings 30% faster, and oil derricks pay double.' }] },
-    tech: { name: 'Technology', tip: 'Better defences and superweapons', best: { charge: 1.5, grid: 1.25 }, lv: [
-      { name: 'Fortification', cost: 800, time: 20, tip: 'Bunkers, gun turrets and missile sites can be upgraded: more damage, health and range.' }, { name: 'Advanced weapons', cost: 1200, time: 30, tip: 'Arc towers, rocket batteries and bastion guns can be upgraded too.' }, { name: 'Overcharge', cost: 1800, time: 42, req: 'lab', tip: 'Your missiles are built half as fast again, and power plants make 25% more.' }] },
-  };
-  // Defences that Technology improves. lv: the level it takes. New ones are built this way from then on, and standing ones can be refitted
-  // for a share (price) of what they cost, in time seconds, while they go on working. range is in cells, on top of the normal one.
-  const MK = {
-    arc: { name: 'Storm tower', lv: 2, dmg: 1.25, range: 1.2 }, battery: { name: 'Salvo battery', lv: 2, dmg: 1.25, range: 1.2 }, bastion: { name: 'Siege bastion', lv: 2, dmg: 1.25, range: 1.2 },
-    bunker: { name: 'Heavy bunker', lv: 1, dmg: 1.2, range: 1 }, turret: { name: 'Heavy turret', lv: 1, dmg: 1.2, range: 1 }, sam: { name: 'Heavy missile site', lv: 1, dmg: 1.2, range: 1.5 },
-  };
-  const REFIT = { hp: 1.2, price: 0.35, time: 8 };
 
   // speed cells/s, r = collision radius, turn = radians/s
   const U = {
@@ -133,9 +109,9 @@
     radar: { name: 'Radar station', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -50, sight: 11, q: 'bld', req: ['hq', 'factory'], tip: 'Switches on the minimap, and opens the way to everything advanced. Needs power.' },
     airpad: { name: 'Airfield', w: 3, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 6, spin: 1, hangar: 4, seats: 8, spill: 0.4, q: 'bld', req: ['hq', 'radar'], tip: 'Builds aircraft, and has room for four. Send up to eight soldiers in and a plane drops them by parachute anywhere you have explored.' },
     strip: { name: 'Runway', w: 5, h: 2, hp: 1300, cost: 1800, time: 18, power: -40, sight: 7, jets: 4, q: 'bld', req: ['hq', 'airpad'], tip: 'Extends your airfield so that it can fly jets. Has places for four. Jets on the ground are lost with it.' },
-    lab: { name: 'Weapons lab', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar'], tip: 'Opens the missile silo, the nuclear plant, the best unit of each advanced plant you have, a second plant and the last level of research.' },
+    lab: { name: 'Weapons lab', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar'], tip: 'Opens the missile silo, the nuclear plant, the best unit of each advanced plant you have, and a second plant.' },
     mill: { name: 'Ore mill', w: 2, h: 2, hp: 1000, cost: 1500, time: 16, power: -40, sight: 5, q: 'bld', req: ['hq', 'radar'], max: 1, tip: 'All ore you bring in is worth 20% more.' },
-    armoury: { name: 'Research centre', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 5, q: 'bld', req: ['hq', 'radar'], max: 2, tip: 'Lets you build an advanced plant, which opens new units and a defence. Also researches one field of improvements, which you choose when you order it. Lose the centre and its research is gone, but plants stay up and units you already have keep their upgrades. You can have two centres.' },
+    armoury: { name: 'Research centre', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 5, q: 'bld', req: ['hq', 'radar'], tip: 'Lets you build the three advanced plants: Heavy works, Coastal yard and Arc plant. Each opens new units and a defence of its own. You can have two plants at once. If you lose the centre, the plants you have go on working.' },
     works: { name: 'Heavy works', w: 3, h: 3, hp: 2000, cost: 2500, time: 45, power: -60, sight: 6, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens flame troopers, Hail launchers, bastion guns and, with a weapons lab, the Behemoth. Vehicles take 18% less damage while it stands, but 8% longer to build.' },
     yard: { name: 'Coastal yard', w: 3, h: 2, hp: 800, cost: 2500, time: 45, power: -40, sight: 6, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens marksmen, Skimmers that cross water, rocket batteries and, with a weapons lab, the Kestrel bomber. Everyone moves 5% faster while it stands. Its walls are thin.' },
     dynamo: { name: 'Arc plant', w: 3, h: 3, hp: 1200, cost: 2500, time: 45, power: -200, sight: 6, blast: { r: 5.5, dmg: 1000 }, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens coil gunners, Jammers, arc towers and, with a weapons lab, the Lancer. Uses a great deal of power, and when it is destroyed it blows up and takes everything near it along, yours too. Leave room round it.' },
@@ -177,7 +153,7 @@
   // kind of building; with that already known, or where there is nothing to learn, it is money instead.
   const SPY = {
     see: { tower: 7, buggy: 5, engineer: 3.5, spy: 3.5, bunker: 2.5 }, near: 0.8, bare: 6, dark: 40, peek: 90, cash: 2000,
-    vets: { barracks: 'inf', factory: 'veh', lab: 'veh', airpad: 'air', strip: 'air', hq: '' },
+    vets: { barracks: 'inf', factory: 'veh', lab: 'veh', airpad: 'air', strip: 'air', hq: '', armoury: '' },
   };
   const SPAN = { time: 90 }; // seconds one engineer takes to put a bridge back up from nothing. Two take half as long, and so on
   const LINE = 20, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off an engineer spots mines, seconds to clear one thing
@@ -237,11 +213,8 @@
   for (const k in U) { const u = U[k]; u.speed = r2(u.speed * PACE.move); u.time = Math.round(u.time * PACE[u.q]); if (u.turn) u.turn = r2(u.turn * PACE.turn); if (u.turret) u.turret = r2(u.turret * PACE.turn); if (u.heal) u.heal.rate = r2(u.heal.rate * PACE.mend); }
   for (const k in B) { const b = B[k]; if (b.w1 || k === 'tower') b.hp = Math.round(b.hp * PACE.hold / 10) * 10; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
   for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); if (c.grip) c.grip = r2(c.grip * PACE.move); if (c.cd) c.cd = r2(c.cd * PACE.cd); }
-  for (const k in X) for (const l of X[k].lv) l.time = Math.round(l.time * PACE.up);
-  REFIT.time = Math.round(REFIT.time * PACE.def);
-  for (const k in MK) { const m = MK[k], w = W[B[k].w1]; m.w = Object.assign({}, w, { dmg: r2(w.dmg * m.dmg), range: r2(w.range + m.range) }); m.price = Math.round(B[k].cost * REFIT.price / 10) * 10; }
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, X, FIELDS, MK, REFIT, PLANTS, NEXT, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 27 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, NEXT, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 28 };
 })(globalThis.G = globalThis.G || {});
