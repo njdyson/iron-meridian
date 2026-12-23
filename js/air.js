@@ -22,6 +22,32 @@
       if (u.ord.t === 'drop') { const q = u.ord; this.order(u, { t: 'idle' }); this.unload(u, q.x, q.y); }
     },
 
+    // ---------- paratroopers ----------
+    // Whoever is inside an airfield can be flown out and dropped on ground the player has explored. One plane to an airfield: it has to come home first.
+    // canJump: '' if it can go, or why not
+    canJump(p, b, x, y) {
+      if (!b || b.unit || b.dead || b.type !== 'airpad' || b.p !== p || b.up < 1 || !b.men.length) return 'men'; if (this.get(b.plane)) return 'plane'; if (x === undefined) return '';
+      if (!(x >= 1 && y >= 1 && x < N - 1 && y < N - 1) || !this.players[p].expl[(y | 0) * N + (x | 0)]) return 'dark'; const c = this.nearest(x, y, 0); return c < 0 || hyp(c % N + 0.5 - x, (c / N | 0) + 0.5 - y) > 2.5 ? 'land' : '';
+    },
+    jump(p, b, x, y) {
+      const why = this.canJump(p, b, x, y); if (why) { this.emit('deny', { p, why: 'jump', k: why }); return; }
+      const u = this.addUnit('lifter', p, b.x, b.y, atan2(y - b.y, x - b.x)); u.men = b.men; b.men = []; for (const m of u.men) m.in = u.id; u.ord = { t: 'jump', x, y }; u.home = b.id; b.plane = u.id; this.height(u, 0); u.fs = 'go'; this.emit('jet', { p, x: b.x, y: b.y });
+    },
+    lift(u) {
+      const o = u.ord, top = U.lifter.speed * this.players[u.p].spd, x0 = u.x, y0 = u.y; u.goal = null;
+      if (u.fs === 'go') { if (this.steer(u, o.x, o.y, top) < 1.6) { u.fs = 'out'; o.n = 0; this.emit('jump', { p: u.p, x: o.x, y: o.y, n: u.men.length }); } }
+      else if (u.fs === 'out') { // one after another, spread round the spot
+        this.glideOn(u, near(u.v, top * 0.6, 6 * DT));
+        if (!u.men.length) u.fs = 'home'; else if (this.tick % 3 === 0) {
+          const m = u.men.shift(), i = o.n++, r = i ? 0.7 * Math.sqrt(i) + 0.3 : 0, at = this.nearest(o.x, o.y, 0), c = this.nearest(o.x + cos(i * 2.4) * r, o.y + sin(i * 2.4) * r, this.region[at]);
+          m.in = 0; this.held--; m.x = m.px = c % N + 0.5 + (i % 2 ? 0.2 : -0.2); m.y = m.py = (c / N | 0) + 0.5; m.a = m.pa = m.ta = m.pt = u.a; m.land = this.tick + 45; this.units.push(m); this.order(m, { t: 'idle' }); this.hash(); if (!u.men.length) u.fs = 'home';
+        }
+      } else { // home, or wherever the base is by now
+        const b = this.get(u.home), g = b && !b.dead && b.p === u.p ? b : this.blds.find(q => q.p === u.p) || { x: N / 2, y: N / 2 }; if (this.steer(u, g.x, g.y, top) < 1.4) u.dead = 1;
+      }
+      u.x = Math.min(N - 0.5, Math.max(0.5, u.x)); u.y = Math.min(N - 0.5, Math.max(0.5, u.y)); u.sp = hyp(u.x - x0, u.y - y0); u.ta = u.a;
+    },
+
     // ---------- runways ----------
     // Jets land towards the edge of the map and take off towards the middle, where there is room to turn. dir: which way that is along x.
     way(b) { const dir = b.x < N / 2 ? 1 : -1; return { dir, y: b.cy + LANE, end: b.x + dir * (b.w / 2 - 0.3), park: b.cy + PARK }; },

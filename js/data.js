@@ -56,13 +56,13 @@
   // hp and speed multiply the health of vehicles and the speed of everything; power multiplies what power plants make.
   const FAC = {
     league: { name: 'Iron League', hp: 1.2, speed: 1, power: 1, support: 'barrage', tip: 'Heavy armour and heavy guns. Vehicles have 20% more health.' },
-    coast: { name: 'Free Coast', hp: 1, speed: 1.1, power: 1, support: 'paras', tip: 'Fast raiders. Units move 10% faster, and hover tanks cross water.' },
+    coast: { name: 'Free Coast', hp: 1, speed: 1.1, power: 1, support: 'rush', tip: 'Fast raiders. Units move 10% faster, and hover tanks cross water.' },
     volta: { name: 'Volta Union', hp: 1, speed: 1, power: 1.2, boost: 0.12, support: 'pulse', tip: 'Beams and lightning that shut machines down. Spare power speeds up production by up to an eighth.' },
   };
   // Support powers need a working radar station. time = seconds to charge.
   const POWERS = {
     barrage: { name: 'Barrage', time: 200, shells: 14, r: 3.4, tip: 'Heavy shells fall on an area you can see.' },
-    paras: { name: 'Paratroops', time: 200, drop: ['rifle', 'rifle', 'rifle', 'rifle', 'rocket', 'rocket', 'rocket'], tip: 'Seven soldiers land anywhere you have explored.' },
+    rush: { name: 'Flank speed', time: 200, r: 5.5, last: 25, tip: 'For 25 seconds everyone of yours in an area moves half as fast again and fires a quarter faster.' },
     pulse: { name: 'Pulse', time: 180, r: 4.5, stun: 10, tip: 'Freezes enemy vehicles and defences in an area for 10 seconds.' },
   };
   // Research at the armoury: one at a time, lasts all battle.
@@ -82,7 +82,8 @@
     flame: { name: 'Flame trooper', cost: 400, time: 7, hp: 165, armor: 'inf', speed: 1.8, r: 0.23, sight: 6, w: 'flame', q: 'inf', fac: 'league', req: ['barracks', 'factory'], tip: 'Burns infantry and buildings up close. Poor against tanks.' },
     marks: { name: 'Marksman', cost: 450, time: 8, hp: 90, armor: 'inf', speed: 1.8, r: 0.23, sight: 9, w: 'snipe', q: 'inf', fac: 'coast', req: ['barracks', 'factory'], tip: 'Kills a soldier with one shot from far away. Useless against vehicles.' },
     coil: { name: 'Coil gunner', cost: 450, time: 8, hp: 240, armor: 'inf', speed: 1.6, r: 0.23, sight: 6, w: 'coil', q: 'inf', fac: 'volta', req: ['barracks', 'factory'], tip: 'Short-range lightning that hurts everything on the ground.' },
-    harvester: { name: 'Harvester', cost: 1400, time: 14, hp: 1000, armor: 'heavy', speed: 2.3, r: 0.6, sight: 4, q: 'veh', req: ['factory', 'refinery'], turn: 3, crush: 1, tip: 'Collects ore and brings it to a refinery.' },
+    harvester: { name: 'Harvester', cost: 1400, time: 14, hp: 1000, armor: 'heavy', speed: 2.3, r: 0.6, sight: 4, q: 'veh', req: ['factory', 'refinery'], turn: 3, crush: 1, ore: 1, tip: 'Collects ore and brings it to a refinery.' },
+    miner: { name: 'Armed harvester', cost: 2200, time: 19, hp: 1700, armor: 'heavy', speed: 2.1, r: 0.6, sight: 6, w: 'roof', q: 'veh', req: ['factory', 'refinery', 'mill'], turn: 2.8, turret: 5, crush: 1, ore: 1, tip: 'A harvester with thick plates and a machine gun, which fires by itself while it works. Sees off soldiers and scout cars, but not tanks.' },
     buggy: { name: 'Scout car', cost: 600, time: 8, hp: 310, armor: 'light', speed: 4.6, r: 0.5, sight: 9, w: 'mg', q: 'veh', req: ['factory'], turn: 5, turret: 6, tip: 'Fast scout with a machine gun. Shreds infantry.' },
     tank: { name: 'Battle tank', cost: 800, time: 12, hp: 430, armor: 'heavy', speed: 2.9, r: 0.55, sight: 7, w: 'cannon', q: 'veh', req: ['factory'], turn: 3.4, turret: 3.5, crush: 1, tip: 'The backbone of an army. Runs over infantry.' },
     carrier: { name: 'Troop carrier', cost: 650, time: 9, hp: 460, armor: 'light', speed: 3.8, r: 0.55, sight: 7, w: 'roof', q: 'veh', req: ['factory'], turn: 4, turret: 5, seats: 6, spill: 0.4, tip: 'Takes six soldiers across the map faster than they can walk, behind armour. Has a light machine gun. If it is destroyed they get out hurt.' },
@@ -97,6 +98,7 @@
     mcv: { name: 'Mobile HQ', cost: 3000, time: 32, hp: 1000, armor: 'heavy', speed: 1.8, r: 0.65, sight: 6, q: 'veh', req: ['factory', 'radar'], turn: 2.4, crush: 1, tip: 'Unpacks into a new headquarters. Select it and press D.' },
     gunship: { name: 'Gunship', cost: 1200, time: 16, hp: 310, armor: 'air', speed: 5, r: 0.65, sight: 8, w: 'pods', q: 'air', req: ['airpad'], turn: 4, fly: 1, tip: 'Flies over everything. Only rockets, flak and missile sites can touch it.' },
     heron: { name: 'Heron', cost: 900, time: 12, hp: 380, armor: 'air', speed: 4.6, r: 0.75, sight: 7, q: 'air', req: ['airpad'], turn: 3.5, fly: 1, lands: 1, seats: 8, spill: 1, tip: 'Transport helicopter. Carries eight soldiers over rivers and cliffs, and lands wherever you send it. Unarmed, and if it is shot down they are lost with it.' },
+    lifter: { name: 'Drop plane', cost: 800, time: 0, hp: 420, armor: 'air', speed: 6.5, r: 0.8, sight: 6, req: [], turn: 1.6, fly: 1, plane: 1, seats: 8, spill: 1, tip: 'Takes soldiers from an airfield to where they jump, then goes home.' }, // never built: an airfield sends one up
     jet: { name: 'Peregrine', cost: 1400, time: 17, hp: 300, armor: 'air', speed: 9.5, r: 0.6, sight: 8, w: 'dart', q: 'air', from: 'strip', req: ['strip'], turn: 2.8, fly: 1, jet: 1, ammo: 4, tip: 'Strike jet. Crosses the map in moments, fires four missiles at anything in the air or on the ground, and lands to rearm. Easy prey while it is parked.' },
     bomber: { name: 'Kestrel', cost: 1500, time: 19, hp: 340, armor: 'air', speed: 6, r: 0.75, sight: 7, w: 'bomb', q: 'air', fac: 'coast', req: ['airpad', 'lab'], turn: 5, fly: 1, ammo: 3, tip: 'Drops three heavy bombs, then flies back to an airfield for more. Best against buildings.' },
   };
@@ -113,7 +115,7 @@
     refinery: { name: 'Ore refinery', w: 3, h: 3, hp: 1600, cost: 2000, time: 18, power: -40, sight: 6, front: 1, q: 'bld', req: ['hq', 'power'], tip: 'Turns ore into credits. Comes with one harvester.' },
     factory: { name: 'War factory', w: 3, h: 3, hp: 1700, cost: 2000, time: 20, power: -30, sight: 6, front: 1, q: 'bld', req: ['hq', 'refinery', 'barracks'], tip: 'Builds vehicles.' },
     radar: { name: 'Radar station', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -50, sight: 11, q: 'bld', req: ['hq', 'refinery'], tip: 'Switches on the minimap and unlocks advanced items. Needs power.' },
-    airpad: { name: 'Airfield', w: 3, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 6, hangar: 4, q: 'bld', req: ['hq', 'radar', 'factory'], tip: 'Builds aircraft, and has room for four.' },
+    airpad: { name: 'Airfield', w: 3, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 6, hangar: 4, seats: 8, spill: 0.4, q: 'bld', req: ['hq', 'radar', 'factory'], tip: 'Builds aircraft, and has room for four. Send up to eight soldiers in and a plane drops them by parachute anywhere you have explored.' },
     strip: { name: 'Runway', w: 5, h: 2, hp: 1300, cost: 1800, time: 18, power: -40, sight: 7, jets: 4, q: 'bld', req: ['hq', 'airpad'], tip: 'Extends your airfield so that it can fly jets. Has places for four. Jets on the ground are lost with it.' },
     lab: { name: 'Research lab', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar', 'factory'], tip: 'Unlocks your side\'s best weapon and the missile silo.' },
     mill: { name: 'Ore mill', w: 2, h: 2, hp: 1000, cost: 1500, time: 16, power: -40, sight: 5, q: 'bld', req: ['hq', 'refinery', 'radar'], max: 1, tip: 'All ore you bring in is worth 20% more.' },
@@ -176,6 +178,7 @@
     heavy: { speed: 1.2, back: 0.6, turn: 1.4, pull: 2.5, brake: 7, range: 11, cd: 1.6, take: 0.7, sight: 5, side: 1.25, rear: 1.7, splash: 0.9, coax: 1 },
     lance: { speed: 1.2, back: 0.6, turn: 1.7, pull: 3, brake: 7, range: 11, cd: 2.4, take: 0.7, sight: 5 },
     harvester: { speed: 1.2, back: 0.6, turn: 1.8, pull: 3, brake: 8, take: 0.7, sight: 5 },
+    miner: { speed: 1.2, back: 0.6, turn: 1.7, pull: 3, brake: 8, range: 7.5, cd: 0.28, take: 0.7, sight: 5, wild: 0.04 },
     fixer: { speed: 1.2, back: 0.6, turn: 2, pull: 3.5, brake: 8, take: 0.6, sight: 5 },
     mcv: { speed: 1.2, back: 0.6, turn: 1.4, pull: 2.5, brake: 7, take: 0.7, sight: 5 },
     // On foot: forward and sideways go by where you look. wild: how far off a shot can go, in radians, on the move and from the hip. Dead straight when standing still with the scope up.
@@ -198,5 +201,6 @@
   for (const k in X) X[k].time = Math.round(X[k].time * PACE.up);
   for (const k in POWERS) POWERS[k].time = Math.round(POWERS[k].time * PACE.power);
 
-  G.data = { TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, SPY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 14 };
+  const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
+  G.data = { ORE, TPS, PACE, WARHEAD, W, U, B, X, FAC, POWERS, LAY, LINE, SPOT, CLEAR, BAY, SPY, BED, DIFF, CREW, COLORS, SUPER_TIME: Math.round(240 * PACE.power), START_CREDITS: 7500, LOAD: 1000, VERSION: 15 };
 })(globalThis.G = globalThis.G || {});
