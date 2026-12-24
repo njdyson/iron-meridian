@@ -13,6 +13,8 @@ Up to four can play: 1 v 1, everyone for themselves, or 2 v 2, with computers in
 
 To host it: serve the files, run `node server/relay.js 8090` on the same machine, and have the web server pass `/net/` to it unbuffered.
 
+To see how much it is played, also run `node server/plays.js 8091 some/private/folder` and pass `/plays/` to it. The folder must not be one the web server shows. The records are at `/plays/#` followed by what is in the folder's `key` file. Players are told about it on the setup screen and can opt out.
+
 ## Work on it
 ```
 git clone https://github.com/njdyson/iron-meridian.git

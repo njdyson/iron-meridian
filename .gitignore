@@ -2,3 +2,4 @@ node_modules/
 desktop/app/
 desktop/out/
 .DS_Store
+/plays/

@@ -9,7 +9,7 @@
     "test:battle": "node test/num.js && node test/units.js && node test/rules.js && node test/battle.js basin normal hard 4 20 && node test/bridge.js",
     "test:play": "node test/play.js && node test/research.js",
     "test:phone": "node test/phone.js",
-    "test:online": "node test/relay.js && node test/online.js play && node test/online.js drop && node test/online.js update && node test/online.js stale",
+    "test:online": "node test/relay.js && node test/plays.js && node test/online.js play && node test/online.js drop && node test/online.js update && node test/online.js stale",
     "online": "node server/relay.js 8090 --site",
     "test:maps": "node test/custom.js && node test/editor.js",
     "desktop": "node desktop/build.js"
