@@ -58,25 +58,32 @@
   // Ground and bridges leave a mark in the stencil where they show. Tyre tracks and rings (fx.js) are drawn after them and only there.
   const SHOWS = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
 
+  // Damage as one number for iFx.y: kind (0 vehicle, 1 building, 2 wreck), how bad (0 to 1), and an id so that no two look alike
+  G.scar = (kind, d, id) => d > 0.01 ? kind + 4 * (Math.floor(Math.abs(id || 0)) % 16) + Math.min(0.98, d) : 0;
   // The one material used by every unit, building and prop.
   function solid(o = {}) {
     const m = new THREE.MeshPhongMaterial(Object.assign({ vertexColors: true, specular: 0x242422, shininess: 18 }, o.mat));
     hazy(m).onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec3 aMask; varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform float uTime;
+        attribute vec3 aMask; varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec4 vFx; uniform float uTime;
         #ifdef USE_INSTANCING
         attribute vec3 iTeam; attribute vec2 iFx;
         #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
-        vMask=aMask; vLp=position; vLn=normal; vTeam=vec3(1.0); vFx=vec2(0.0); vec4 wp=vec4(transformed,1.0);
+        vMask=aMask; vLp=position; vLn=normal; vTeam=vec3(1.0); vFx=vec4(0.0); vec4 wp=vec4(transformed,1.0);
         #ifdef USE_INSTANCING
-        vTeam=iTeam; vFx=iFx; if(vFx.y<0.0){ if(aMask.x<-0.5){ float tone=fract(-vFx.y*0.618); vColor.rgb*=mix(vec3(1.1),vec3(0.36,0.27,0.23),tone*tone); } vFx.y=0.0; } wp=instanceMatrix*wp;
+        vTeam=iTeam; vFx.xy=iFx; if(vFx.y<0.0){ if(aMask.x<-0.5){ float tone=fract(-vFx.y*0.618); vColor.rgb*=mix(vec3(1.1),vec3(0.36,0.27,0.23),tone*tone); } vFx.y=0.0; }
+        if(vFx.y>0.01){ float e=floor(vFx.y); vFx=vec4(vFx.x,vFx.y-e,mod(e,4.0),floor(e/4.0)); vec3 p=position; // crumpled plates on vehicles, a corner that has come down on buildings
+          if(vFx.z>0.5&&vFx.z<1.5){ float a=vFx.w*1.57+0.785, k=smoothstep(0.35,1.5,dot(p.xz,vec2(cos(a),sin(a))))*smoothstep(0.35,0.95,vFx.y); transformed.y*=1.0-0.42*k; transformed.xz*=1.0-0.06*k; }
+          else transformed+=sin(p.yzx*vec3(17.0,13.0,15.0)+p.zxy*9.0+vFx.w)*(vFx.z>1.5?0.028:0.016*vFx.y);
+          wp=vec4(transformed,1.0); }
+        wp=instanceMatrix*wp;
         ${o.sway ? `float sw=sin(uTime*1.3+wp.x*0.7+wp.z*0.5)*${o.sway.toFixed(3)}*position.y; transformed.x+=sw; transformed.z+=sw*0.6;` : ''}
         #endif
         ${o.vary ? 'vec2 kin=fract(instanceMatrix[3].xz*vec2(7.13,5.31)+instanceMatrix[3].zx*vec2(3.7,9.17)); vColor.rgb*=(0.8+0.4*kin.x)*vec3(0.88+0.28*kin.y,1.0,1.06-0.2*kin.y);' : '' /* no two trees quite alike */}
         vWp=(modelMatrix*wp).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec2 vFx; uniform sampler2D uDet; uniform vec3 uMud; uniform float uGrit, uPlain; ${FOG}`)
+        varying vec3 vMask; varying vec3 vWp, vLp, vLn; varying vec3 vTeam; varying vec4 vFx; uniform sampler2D uDet; uniform vec3 uMud; uniform float uGrit, uPlain; ${FOG}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 paint=mix(vec3(dot(vTeam,vec3(0.3,0.59,0.11))),vTeam,0.84)*0.92; diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*paint, max(vMask.x,0.0)); float cloth=step(-0.5,vMask.x); // skin is marked -1 and stays clean
         float ga=texture2D(uDet, vec2(vLp.x+vLp.y*0.7, vLp.z-vLp.y*0.6)*0.45).a, gr=ga*0.5+0.25; vec4 ch=vec4(0.5); if(uPlain<0.5) gr=ga*0.5+texture2D(uDet, vec2(vLp.x-vLp.y, vLp.z+vLp.y)*0.9).r*0.5;
@@ -94,8 +101,22 @@
         float chip=smoothstep(0.6,0.68,ch.r*0.62+gr*0.45)*(1.0-vMask.y)*cloth; diffuseColor.rgb=mix(diffuseColor.rgb, mix(vec3(0.1,0.085,0.07),vec3(0.2,0.19,0.18),ch.b), chip*mix(0.22,0.75,max(vMask.x,0.0)));
         } else diffuseColor.rgb*=(1.0-wall*0.1*(1.0-vMask.y))*(1.0-0.07*max(vMask.x,0.0)*(1.0-wall)); // on average the same
         diffuseColor.rgb=mix(diffuseColor.rgb, uMud*(0.45+0.6*ch.g), smoothstep(0.34,0.0,vMask.z+(gr-0.5)*0.4)*0.5*(1.0-vMask.y)*step(0.0,vLn.y+0.5));
-        float ember=0.0; if(vFx.y>0.01){ float burn=smoothstep(0.0,0.05,0.2+vFx.y*0.42-ga*0.86-ch.b*0.14); // battle damage: charred holes that spread, with a glowing rim
-        diffuseColor.rgb*=(1.0-vFx.y*0.35)*(1.0-burn*0.8)*mix(1.0,0.5,smoothstep(0.9,1.0,vFx.y)); ember=burn*(1.0-burn)*3.0*step(vFx.y,0.9)*step(0.12,vFx.y); }`)
+        float ember=0.0; if(vFx.y>0.01){ // battle damage, see G.scar: vFx.y how bad, vFx.z what it is (0 vehicle, 1 building, 2 wreck), vFx.w makes each one different
+          float d=vFx.y, bld=step(0.5,vFx.z)*step(vFx.z,1.5), wk=step(1.5,vFx.z); vec3 fa=abs(vLn); vec2 q=(fa.y>max(fa.x,fa.z)?vLp.xz:fa.x>fa.z?vLp.zy:vLp.xy)+vFx.w*vec2(3.7,1.9);
+          vec2 g=q/mix(0.24,0.62,bld), id=floor(g); vec3 h=fract(sin(vec3(dot(id,vec2(12.9,78.2)),dot(id,vec2(39.3,11.1)),dot(id,vec2(73.1,52.2)))+vFx.w)*43758.5); // where shells struck: at most one in each square
+          float R=mix(0.055,0.1,bld)+0.08*h.x*h.x, r=length(g-id-0.32-0.36*h.xy)+(ga-0.5)*0.16, on=step(h.z,d*mix(0.5,0.7,bld)), hole=on*smoothstep(R,R*0.75,r), rim=on*smoothstep(R*1.5,R*1.15,r)*(1.0-hole)*smoothstep(0.35,0.6,ch.r+0.15*h.y), soot=on*smoothstep(0.34,0.08,r);
+          vec3 c=diffuseColor.rgb; float grey=dot(c,vec3(0.3,0.59,0.11));
+          if(bld>0.5){ // plaster comes away from the bricks in walls, roofs show broken boards, the yard keeps its paving, and cracks run through what is left
+            float lost=smoothstep(0.0,0.06,0.16+d*0.36-ga*0.8-ch.b*0.1), crack=smoothstep(0.022,0.008,abs(ga-0.47))*smoothstep(0.12,0.4,d);
+            vec2 bk=vec2(q.x*7.0+floor(q.y*14.0)*0.5,q.y*14.0), jt=abs(fract(bk)-0.5); float flat_=smoothstep(0.5,0.8,fa.y); vec3 brick=mix(vec3(0.24,0.12,0.08),vec3(0.3,0.26,0.22),step(0.5,h.x)*0.6+ch.g*0.4)*(1.0-0.45*max(step(0.44,jt.x),step(0.4,jt.y)));
+            brick=mix(brick,mix(vec3(0.07,0.06,0.05),vec3(0.2,0.17,0.14),smoothstep(0.35,0.65,ch.g)),flat_); c=mix(c,brick*(0.75+0.5*ch.r),lost*(1.0-vMask.y)*mix(1.0,0.85*smoothstep(0.1,0.3,vLp.y),flat_)); c*=1.0-crack*0.6; c=mix(c,vec3(0.34,0.31,0.27),rim*0.6); c*=1.0-soot*0.4-0.18*d; c=mix(c,vec3(0.02,0.018,0.016),hole);
+          } else { // paint scraped down to primer and bare steel, holes with a bright torn edge
+            float scr=smoothstep(0.62,0.7,ga*0.6+ch.g*0.3+d*0.2)*step(-0.5,vMask.x); c=mix(c,mix(vec3(0.17,0.12,0.09),vec3(0.3,0.29,0.27),smoothstep(0.4,0.6,ch.r)),scr*0.8);
+            c=mix(c,vec3(grey)*vec3(1.05,1.0,0.92),0.2*d); c*=1.0-soot*0.5; c=mix(c,vec3(0.3,0.285,0.26),rim*0.8*(1.0-wk)); c=mix(c,vec3(0.012),hole);
+            if(wk>0.5){ float bare=smoothstep(0.0,0.25,d*1.15-ga*0.75-ch.b*0.2); // a wreck: ash and rust where it burnt, its own paint, dulled, where it did not
+              vec3 rust=mix(vec3(0.1,0.095,0.09),vec3(0.21,0.105,0.05),smoothstep(0.35,0.65,ch.g)); rust=mix(rust,vec3(0.24,0.23,0.22),smoothstep(0.6,0.75,ga)*0.6); c=mix(c*0.7,rust*(0.7+0.6*gr),bare); c=mix(c,vec3(0.01),hole); }
+          }
+          diffuseColor.rgb=c; ember=on*smoothstep(R*1.15,R*0.9,r)*smoothstep(R*0.6,R*0.9,r)*smoothstep(0.45,0.6,d)*(1.0-wk)*0.3; }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if(uGrit>0.0){ // dents and grain, only worked out when the camera is close
           vec3 an=abs(vLn); vec2 q=an.y>max(an.x,an.z)?vLp.xz:an.x>an.z?vLp.zy:vLp.xy; vec4 m1=texture2D(uDet,q*3.6);
@@ -332,18 +353,21 @@
       const mat = solid({ sway: th.sway, vary: 1, mat: { specular: 0x0a0a0a, shininess: 8 } }), hard = solid({ mat: { specular: 0x101010, shininess: 10 } }), deck = solid({ mat: Object.assign({ specular: 0x101010, shininess: 10 }, SHOWS) });
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         const t = m.type[y * N + x];
-        if (t === T.TREE) { const n = 1 + (r() < 0.55); for (let k = 0; k < n; k++) { const px = x + 0.2 + r() * 0.6, py = y + 0.2 + r() * 0.6; const kind = th_ === 'temperate' ? (r() < 0.45 ? 0 : 1) : th_ === 'snow' ? 0 : r() < 0.5 ? 0 : 1; (kind ? tree[1 + (r() < 0.4)] : tree[0]).push([px, this.raw(px, py) - 0.04, py, (th_ === 'desert' ? 0.7 : 0.95) + r() * 0.5, r() * 6.3]); } }
+        if (t === T.TREE) { const n = 1 + (r() < 0.55); for (let k = 0; k < n; k++) { const px = x + 0.2 + r() * 0.6, py = y + 0.2 + r() * 0.6; const kind = th_ === 'temperate' ? (r() < 0.45 ? 0 : 1) : th_ === 'snow' ? 0 : r() < 0.5 ? 0 : 1; (kind ? tree[1 + (r() < 0.4)] : tree[0]).push([px, this.raw(px, py) - 0.04, py, (th_ === 'desert' ? 0.7 : 0.95) + r() * 0.5, r() * 6.3, y * N + x]); } }
         else if (t === T.CLIFF && r() < 0.14) { const px = x + r(), py = y + r(); rock.push([px, this.raw(px, py) - 0.12, py, 0.5 + r() * 0.8, r() * 6.3]); }
         else if (t === T.GROUND && r() < 0.012 && !m.ore[y * N + x]) { const px = x + r(), py = y + r(); rock.push([px, this.raw(px, py) - 0.06, py, 0.12 + r() * 0.22, r() * 6.3]); }
       }
-      const grow = (f, list) => { const q = this.inst(f(0), list, mat); if (q) this.props.find(e => e.m === q).fine = () => f(1); };
+      const wood = (q, stone) => { if (q) { const p = this.props.find(e => e.m === q); p.wood = 1; p.stone = stone; return p; } }, grow = (f, list) => { const p = wood(this.inst(f(0), list, mat)); if (p) p.fine = () => f(1); }; this.logs = []; this.cut = 0;
       if (th_ === 'temperate') { grow(k => M.pine(0, k), tree[0]); grow(k => M.leafy(0x3d5a2a, 0x52703a, k), tree[1]); grow(k => M.leafy(0x6a7033, 0x7f7a3c, k), tree[2]); }
       else if (th_ === 'snow') grow(k => M.pine(1, k), tree[0]);
-      else { this.inst(M.cactus(), tree[0], mat); this.inst(M.boulder(0xb06a42, 1), tree[1], hard); grow(k => M.leafy(0x8c8a48, 0xa39a55, k), tree[2]); }
+      else { wood(this.inst(M.cactus(), tree[0], mat)); wood(this.inst(M.boulder(0xb06a42, 1), tree[1], hard), 1); grow(k => M.leafy(0x8c8a48, 0xa39a55, k), tree[2]); }
       this.inst(M.boulder(th.rock, 2), rock, hard);
       const tuft = [], bits = []; for (let k = 0; k < N * N; k++) { const x = r() * N, y = r() * N, c = (y | 0) * N + (x | 0); if (m.type[c] !== T.GROUND || m.ore[c]) continue; const road = m.roadD(x, y) < 1.7; if (k % 3 === 0) bits.push([x, this.raw(x, y) - 0.01, y, 0.05 + r() * 0.09, r() * 6.3]); else if (!road && !m.starts.some(s => Math.hypot(x - s.x, y - s.y) < 5)) tuft.push([x, this.raw(x, y) - 0.02, y, 0.6 + r() * 0.7, r() * 6.3]); }
       const tm = this.inst(M.tuft(th_), tuft, mat), bm = this.inst(M.pebble(th.rock), bits, hard); for (const q of [tm, bm]) if (q) { q.castShadow = false; this.props.find(e => e.m === q).extra = true; }
       this.spans = this.sim.spans.map(b => ({ b, mat: deck, up: null, down: null })); this.syncSpans();
+    }
+    syncTrees() { // trees that tanks have knocked down leave the woods and lie on the ground (logs), where the view draws them
+      const L = this.sim.felled; if (this.cut === L.length) return; for (; this.cut < L.length; this.cut++) { const q = L[this.cut]; for (const p of this.props) if (p.wood) for (let i = p.list.length - 1; i >= 0; i--) if (p.list[i][5] === q.i) { const [x, y, z, s, r] = p.list[i]; this.logs.push({ p, x, y, z, s, r, a: q.a + ((i * 7 % 5) - 2) * 0.12, t: q.t }); p.list.splice(i, 1); p.M.copyWithin(i * 16, i * 16 + 16); } } this.px = 1e9; this.fresh = true;
     }
     syncSpans() { // each bridge standing or broken. The broken one is made the first time it is needed
       for (const q of this.spans) { const k = q.b.dead ? 'down' : 'up', d = q.b.deck; if (q.on === k) continue; q.on = k; this.fresh = true; if (!q[k]) { q[k] = this.inst(G.models[k === 'up' ? 'bridge' : 'broken'](d.len, d.w), [[d.x, 0, d.y, 1, -G.map.angle(d)]], q.mat, true); q[k].renderOrder = 1; } for (const o of ['up', 'down']) if (q[o]) q[o].visible = o === k; }

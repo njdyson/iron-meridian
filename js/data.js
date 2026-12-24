@@ -202,7 +202,7 @@
     spy: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 10, brake: 14, take: 0.7, sight: 4, scope: 0.6, zoom: 4 },
   };
   // Ramming, only by a vehicle that a person drives. Damage grows with the square of the speed they close at. hit: to vehicles, for each unit of mass. man: to soldiers. min: slower than this only pushes.
-  const RAM = { hit: 8, man: 45, min: 0.8, side: 1.15, rear: 1.3, wall: 0.04, dent: 1.3, bounce: 0.14 }; // wall: share of its health a vehicle loses to a tree or a cliff, times the square of the speed above dent. bounce: how much of that speed throws it back
+  const RAM = { hit: 8, man: 45, min: 0.8, side: 1.15, rear: 1.3, wall: 0.04, dent: 1.3, bounce: 0.14, fell: 4, fast: 0.55, trunk: 2.2 }; // wall: share of its health a vehicle loses to a tree or a cliff, times the square of the speed above dent. bounce: how much of that speed throws it back. fell: how much mass it takes to knock down a tree, fast: at what share of its top speed. trunk: how much of its speed a tree costs, divided by the mass
 
   const COLORS = [
     { name: 'Crimson', hex: 0xd12a1c }, { name: 'Cobalt', hex: 0x2a62d9 }, { name: 'Gold', hex: 0xe8a80c },
@@ -220,5 +220,5 @@
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 31 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 32 };
 })(globalThis.G = globalThis.G || {});

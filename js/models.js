@@ -371,6 +371,7 @@
     } }
     const p = loose(L).cyl(0, 0, 0, 0.065, 0.045, 0.55, 0x5d4430, { s: 5 }); for (const [x, y, z, R, c] of blobs) p.add(new THREE.IcosahedronGeometry(R * 0.9, 0), x, y, z, tint(c, 0.5)); return p.done(true);
   }
+  function stump() { return P().cyl(0, 0, 0, 0.075, 0.06, 0.13, 0x4d3826, { s: 7 }).cyl(0, 0.13, 0, 0.055, 0.03, 0.02, 0xb08a58, { s: 7 }).box(0.02, 0.13, 0.01, 0.03, 0.07, 0.02, 0xa07c4e, { b: 0, rz: 0.3 }).done(true); }
   function cactus() { const g = 0x5f7d48; return P().cyl(0, 0, 0, 0.09, 0.08, 0.8, g, { s: 8 }).sph(0, 0.8, 0, 0.08, g, { s: 8, v: 5 }).cyl(0.13, 0.35, 0, 0.055, 0.055, 0.2, g, { ax: 'x', s: 7 }).cyl(0.23, 0.33, 0, 0.055, 0.05, 0.3, g, { s: 7 }).cyl(-0.12, 0.5, 0, 0.05, 0.05, 0.18, g, { ax: 'x', s: 7 }).cyl(-0.21, 0.48, 0, 0.05, 0.045, 0.22, g, { s: 7 }).done(); }
   function tuft(theme) { // a few blades of grass, or dry scrub
     const g = new THREE.BufferGeometry(), p = [], n = []; for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 0.05 + i * 0.012, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.13 + (i % 3) * 0.045, c = Math.cos(a + 1.3) * 0.018, s = Math.sin(a + 1.3) * 0.018; p.push(x - c, 0, z - s, x + c, 0, z + s, x * 2.1, h, z * 2.1); for (let k = 0; k < 3; k++) n.push(0, 1, 0); p.push(x + c, 0, z + s, x - c, 0, z - s, x * 2.1, h, z * 2.1); for (let k = 0; k < 3; k++) n.push(0, 1, 0); }
@@ -467,5 +468,5 @@
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, stump, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});
