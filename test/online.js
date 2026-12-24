@@ -68,7 +68,7 @@ throw 0;
     const same = async () => { const a = await D(A, () => window.sums), c = await D(B, () => window.sums), k = Object.keys(a).filter(i => i in c); return [k.length, k.every(i => a[i] === c[i])]; };
     console.log('     host  ', JSON.stringify(await mid(A))); console.log('     friend', JSON.stringify(await mid(B))); let s = await same(); ok(`both machines agree on the battle (${s[0]} checks)`, s[0] > 0 && s[1]);
     await A.screenshot({ path: TMP + PART + 'net4.png' });
-    await D(A, () => { G.debug.view.viewer = -1; }); await until(A, () => !document.getElementById('btn-wide').hidden); await press(A, '#btn-wide'); const w0 = await D(A, () => G.debug.sim.tick); ok('the large map does not stop an online battle', await until(A, w => G.warmap.on && G.debug.sim.tick > w + 40, w0)); await press(A, '#wm-close'); await D(A, () => { G.debug.view.viewer = 0; });
+    await D(A, () => { G.debug.view.viewer = -1; }); await until(A, () => !document.getElementById('btn-wide').hidden); await press(A, '#mini'); const w0 = await D(A, () => G.debug.sim.tick); ok('the large map does not stop an online battle', await until(A, w => G.warmap.on && G.debug.sim.tick > w + 40, w0)); await press(A, '#wm-close'); await D(A, () => { G.debug.view.viewer = 0; });
 
     if (PART === 'drop') {
     const t = await D(A, () => G.debug.sim.tick); cut = true; for (const x of socks) x.destroy(); await wait(4000); await A.screenshot({ path: TMP + 'net5.png' }); ok('the host is told when the friend drops out', await D(A, () => !document.getElementById('hold').hidden && /Ben/.test(document.getElementById('hold').textContent))); const h = await D(A, () => G.debug.sim.tick); await wait(1000); ok('and the battle waits', h === await D(A, () => G.debug.sim.tick) && h >= t);

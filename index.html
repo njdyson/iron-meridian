@@ -4,11 +4,20 @@
 <meta charset="utf-8">
 <title>Iron Meridian</title>
 <meta name="claude:search" content="Iron Meridian is a real-time strategy war game in 3D, seen from above, for one to four players. You build a base, harvest ore, train infantry, tanks and gunships and fight computers or friends across nine maps. It looks like bright painted toy armour on a sunlit battlefield, with a command sidebar and minimap. In the vein of classic 1990s and 2000s base-building RTS games.">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a2221">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Iron Meridian">
+<link rel="manifest" href="css/icons/app.json">
+<link rel="icon" type="image/png" href="css/icons/icon-192.png">
+<link rel="apple-touch-icon" href="css/icons/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Saira+Stencil+One&display=swap">
 <link rel="stylesheet" href="css/game.css">
 <link rel="stylesheet" href="css/editor.css">
 <link rel="stylesheet" href="css/guide.css">
+<link rel="stylesheet" href="css/phone.css">
 </head>
 <body class="menu">
 <canvas id="view"></canvas>
@@ -17,7 +26,7 @@
 <div id="msgs" aria-live="polite"></div>
 <div id="tip" hidden></div>
 <div id="truce" title="Nobody can cross the white line until this runs out" hidden>Truce <b></b></div>
-<div id="dock"><button id="turn" hidden>Turn <kbd>R</kbd></button><div id="sets" hidden></div><section id="info" hidden></section></div>
+<div id="dock"><div id="does"><span id="do-say" role="status" hidden></span><button id="do-yes" class="yes" hidden></button><button id="turn" hidden>Turn <kbd>R</kbd></button><button id="do-no" hidden>Cancel</button></div><div id="puts" hidden></div><div id="sets" hidden></div><button id="btn-box" aria-label="Select several units" hidden><svg viewBox="0 0 24 24"><path d="M3 8V3h5v2H5v3zM16 3h5v5h-2V5h-3zM19 16h2v5h-5v-2h3zM3 16h2v3h3v2H3zM9 9h6v6H9z"/></svg><span>Select</span></button><section id="info" hidden></section></div>
 
 <aside id="side">
   <header><b id="cash">0</b><button id="btn-menu" title="Pause (Esc)">Menu</button></header>
@@ -34,6 +43,7 @@
 <main id="title">
   <section id="field" aria-label="Battlefield">
     <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button><button id="btn-guide" title="The tech tree, and what every unit and building does">Guide</button><button id="btn-maps">Map editor</button></header>
+    <div id="getapp" hidden><button id="btn-app">Play full screen</button><small>No browser bars in the way</small></div>
     <div id="resume" hidden><button id="btn-resume">Resume last battle</button><small></small></div>
     <div id="chosen">
       <button id="btn-map" title="Look closer" aria-label="Look closer at the map"><canvas id="pic"></canvas></button>
@@ -53,6 +63,7 @@
 <dialog id="how">
   <h2>How to play</h2>
   <ul>
+    <li class="by-touch"><b>By touch.</b> Tap a unit to select it, then tap where to go or what to attack. Drag to look around, and use two fingers to zoom. To select several, press Select and drag a box, or hold a finger still for a moment and then drag. While Select is on you can also tap units one by one to add them. Tap a unit twice for all of its kind on screen. The four buttons with pictures open what you can build: hold one of the items for its details. Tap the small map for the large one.</li>
     <li><b>Economy.</b> Harvesters bring ore to your refinery by themselves. More harvesters, more tanks. With an ore mill you can build armed ones, with thicker plates and a machine gun. Send an engineer into an oil derrick for extra income. A derrick that has been destroyed can be repaired the same way.</li>
     <li><b>Building.</b> Pick an item in the sidebar, wait for it to say Ready, click it again and place it near your base. Right-click cancels.</li>
     <li><b>Look after your vehicles.</b> Tanks take much longer to build than soldiers, and you can have 25 vehicles at once. A repair bay mends them, one at a time: right-click it, or press G, and damaged ones drive in and out by themselves. It can be built far outside your base, close to the fighting.</li>
@@ -143,6 +154,13 @@
   <header><h2>Guide</h2><button id="gd-close" title="Close (Esc)">Close</button></header>
   <div id="gd-body" class="gd" tabindex="-1"></div>
 </dialog>
+<dialog id="app">
+  <h2>Play full screen</h2>
+  <p id="app-why"></p>
+  <ol id="app-steps"></ol>
+  <p class="note" id="app-note"></p>
+  <div class="row"><button id="app-close" class="go">Close</button></div>
+</dialog>
 <dialog id="pause">
   <h2>Paused</h2>
   <div class="opts" id="opts"></div>
@@ -205,6 +223,7 @@
 <script src="js/tree.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/net.js"></script>
+<script src="js/phone.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/online.js"></script>
 </body>
