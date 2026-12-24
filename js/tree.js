@@ -5,7 +5,7 @@
   // building: [column, row, what it does in a few words]
   const AT = {
     hq: [1, 2, 'Puts up buildings'], power: [1, 3, 'Makes power'], barracks: [2, 4, 'Trains soldiers'], refinery: [2, 3, 'Turns ore into money'],
-    factory: [3, 3, 'Builds vehicles'], radar: [3, 4, 'Opens all to its right'], depot: [3, 1, 'Mends vehicles'],
+    factory: [3, 3, 'Builds vehicles'], radar: [3, 4, 'Opens all to its right'], depot: [3, 1, 'Vehicles drive in for repairs'],
     armoury: [4, 2, 'Opens the red plants'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens the strongest weapons'], airpad: [4, 7, 'Aircraft and paratroopers'],
     works: [5, 1, 'Tougher vehicles'], yard: [5, 2, 'Everyone is faster'], dynamo: [5, 3, 'Beams and lightning'], silo: [5, 4, 'Builds huge missiles'], gate: [5, 5, 'Two make a short cut'], atom: [5, 6, 'Lots of power, huge blast'], strip: [5, 7, 'Jets for quick strikes'],
   };

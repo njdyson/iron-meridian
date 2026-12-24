@@ -18,7 +18,7 @@
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 1536; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) if (!/^house\d/.test(k)) this.models[k] = G.models.make[k](); this.models.house0 = this.models.house; // the other houses wait for load()
-      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.laid = { wire: G.models.wire(), trap: G.models.trap(), mine: G.models.mine() }; this.bagG = G.models.bags(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
+      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.mineG = G.models.mine(); this.postG = G.models.post(); this.armG = G.models.arm(); this.bagG = G.models.bags(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
@@ -86,6 +86,7 @@
       for (const u of s.units) { if (u.dead || !this.seen(u) || this.hid(u)) continue; const p = this.project(u.x, this.floor(u, u.x, u.y) + this.alt(u) + (u.armor === 'inf' ? 0.3 : 0.25), u.y), d = hyp(p.x - px, p.y - py), R = Math.max(12, (u.r + 0.22) * f); if (d < R && d < bd) { bd = d; best = u; } }
       if (best) return best;
       const g = this.ground(px, py); if (!g) return null;
+      { const b = s.bricks.length && s.get(s.occ[(g.y | 0) * N + (g.x | 0)]); if (b && b.type === 'wall' && this.seen(b)) return b; }
       for (const b of s.blds) { // the footprint, or the body standing above it
         if (b.dead || !this.seen(b)) continue; if (g.x >= b.cx && g.x < b.cx + b.w && g.y >= b.cy && g.y < b.cy + b.h) return b;
       }
@@ -170,7 +171,7 @@
       }
       for (const u of s.units) {
         if (u.dead || !this.seen(u)) continue; const mask = this.hid(u), type = mask ? 'rifle' : u.type, D = U[type], x = lerp(u.px, u.x), z = lerp(u.py, u.y); if (!near(x, z, 2) || (this.ride && this.crowds(u, x, z))) continue; this.busy++;
-        const an = this.state(u.id, live), a = u.pa + wrap(u.a - u.pa) * al, ta = u.pt + wrap(u.ta - u.pt) * al, alt = this.alt(u), rise = an.alt === undefined || Math.abs(an.alt - alt) > 1 ? alt : an.alt + (alt - an.alt) * Math.min(1, dt * 14), y = (u.home && u.low ? w.raw(x, z) + 0.1 : this.floor(u, x, z)) + rise + (u.fly && !u.low && !D.jet && !D.plane ? Math.sin(this.t * 1.8 + u.id) * 0.07 : 0); an.alt = rise;
+        const an = this.state(u.id, live), a = u.pa + wrap(u.a - u.pa) * al, ta = u.pt + wrap(u.ta - u.pt) * al, alt = this.alt(u) + (u.bay && !(u.out && u.ord.t !== 'service') ? 0.09 : 0), rise = an.alt === undefined || Math.abs(an.alt - alt) > 1 ? alt : an.alt + (alt - an.alt) * Math.min(1, dt * 14), y = (u.home && u.low ? w.raw(x, z) + 0.1 : this.floor(u, x, z)) + rise + (u.fly && !u.low && !D.jet && !D.plane ? Math.sin(this.t * 1.8 + u.id) * 0.07 : 0); an.alt = rise;
         const mv = Math.min(1, u.sp / 0.05), d = hyp(x - (an.x === undefined ? x : an.x), z - (an.z === undefined ? z : an.z)); an.x = x; an.z = z; if (d < 1) an.walk += d * (u.armor === 'inf' ? 9 : 5); an.mv += (mv - an.mv) * Math.min(1, dt * 12);
         if (u.hs === 'dig') { an.walk += dt * 9; if (Math.random() < dt * 14) fx.add({ x: x + Math.cos(a) * 0.8, y: y + 0.15, z: z + Math.sin(a) * 0.8, vx: (Math.random() - 0.5) * 1.2, vy: 1.6, vz: (Math.random() - 0.5) * 1.2, k: 0, c: [1, 0.75, 0.25], s0: 0.13, s1: 0.05, life: 0.45, al: 0.9, g: 6 }); }
         const inf = u.armor === 'inf', since = s.tick + al - (u.shot || -99), md = this.models[type]; if (inf) { const k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = (an.kn || 0) + ((md.kneel && (since < 50 || u.dug) && u.sp < 0.01 ? 1 : 0) - (an.kn || 0)) * k; }
@@ -180,6 +181,7 @@
         const bs = this.base(x, y, z, a, lie, inf ? this.big : 1); if (this.ride && u.id === this.ride.id && !inf) this.rock(bs); if (D.jet) this.bank(u, an, a, bs, dt, x, y, z); else if (u.fly && !D.plane) { const lean = Math.min(1, u.sp / 0.2) * 0.2; an.lean = (an.lean || 0) + (lean - (an.lean || 0)) * Math.min(1, dt * 4); bs.multiply(this.M2.makeRotationZ(-an.lean)); }
         if (u.bed > 0) { if (an.bag === undefined) an.bag = a; const o = this.o; o.position.set(x, y - 0.02 - (1 - u.bed) * 0.2, z); o.rotation.set(0, -an.bag, 0); o.scale.setScalar(this.big); o.updateMatrix(); this.push(this.bagG, o.matrix, NEUTRAL, 0, 0); } else an.bag = undefined;
         if (u.land > s.tick) { const o = this.o; o.position.set(x, y + 0.35, z); o.rotation.set(Math.sin(this.t * 1.6 + u.id) * 0.12, u.id, Math.cos(this.t * 1.3 + u.id) * 0.12); o.scale.setScalar(1.25); o.updateMatrix(); this.push(this.chuteG, o.matrix, this.color(u.p), 0, 0); }
+        if (u.mend && s.tick - u.mend < 12 && !inf && Math.random() < dt * 9) { const k = Math.random() * 6.3; fx.sparks(x + Math.cos(k) * u.r * 0.8, y + 0.15 + Math.random() * 0.35, z + Math.sin(k) * u.r * 0.8, 4, 1.3, [1, 0.85, 0.55]); }
         if (u.stun > s.tick && Math.random() < dt * 9) { const r = () => (Math.random() - 0.5) * u.r * 2, p = [x + r(), y + 0.15, z + r()], q = [x + r(), y + 0.45 + Math.random() * 0.2, z + r()]; fx.line({ a: p, b: q, w: 0.04, c: [0.45, 0.75, 1], life: 0.15, al: 1 }); fx.sparks(q[0], q[1], q[2], 2, 1, [0.6, 0.85, 1]); }
         this.model(type, bs, { ta: ta - a, off: u.low, team: this.color(mask ? this.viewer : u.p), recoil: Math.max(0, 1 - (s.tick + al - (u.shot || -99)) / 7), walk: an.walk, move: an.mv, aim: an.aim, kneel: an.kn, load: u.cargo / G.data.LOAD, seed: u.id, hit: Math.max(0, 0.3 - (s.tick + al - u.hit) * 0.07) * (inf ? 0.25 : 0.22), dmg: u.armor !== 'inf' && u.hp < u.max * 0.6 ? 0.6 - u.hp / u.max * 0.6 : 0 });
         an.a += dt; an.b += d;
@@ -190,7 +192,7 @@
       }
       if (this.t - (this.lastGc || 0) > 5) { this.lastGc = this.t; for (const k of this.anim.keys()) if (!s.ents.has(k)) this.anim.delete(k); }
       for (const q of s.shots) this.shot(q, al, dt);
-      this.obstacles(near); this.spans(near, live, dt);
+      this.obstacles(near); this.walls(near); this.fuses(); this.spans(near, live, dt);
       this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) this.laying(this.plot.cells, this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12], 0.85); if (this.todo && this.todo.length) this.laying(this.todo, [0.95, 0.85, 0.45], 0.4);
       if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
@@ -220,17 +222,28 @@
     }
     state(id, live) { live.add(id); let a = this.anim.get(id); if (!a) this.anim.set(id, a = { walk: 0, mv: 0, a: 0, b: 0, m: 0 }); return a; }
 
-    // Wire, traps and mines. Hidden mines are only drawn for those who know of them, and wire turns to join the next piece.
+    // Hidden mines are only drawn for those who know of them
     obstacles(near) {
-      const { obs, map } = this.sim, w = this.world, o = this.o, g = this.fx.gnd; if (!obs.size) return;
-      for (const q of obs.values()) {
-        if (this.viewer >= 0 && !(q.seen >> this.viewer & 1)) continue; const X = q.i % N, Z = q.i / N | 0, x = X + 0.5, z = Z + 0.5; if (!near(x, z, 1)) continue;
-        let a = (q.i * 7 % 13) * 0.5; if (q.k === 'wire') { a = 0; for (const [d, r] of [[1, 0], [N, -Math.PI / 2], [N + 1, -Math.PI / 4], [N - 1, Math.PI / 4]]) if ([obs.get(q.i + d), obs.get(q.i - d)].some(e => e && e.k === 'wire')) { a = r; break; } }
-        const y = w.at(x, z) - (q.k === 'mine' ? 0.01 : (1 - q.hp / G.data.LAY[q.k].hp) * 0.15), k = q.k === 'wire' && a % (Math.PI / 2) ? 1.42 : 1; o.position.set(x, y, z); o.rotation.set(0, a, 0); o.scale.set(k, 1, 1); o.updateMatrix(); this.push(this.laid[q.k], o.matrix, NEUTRAL, 0, 0);
-        if (q.k === 'mine') { const c = this.color(q.p); g.put(x, y + 0.05, z, 0.75, 0, 7, c.r + 0.15, c.g + 0.15, c.b + 0.15, 0.8, 0.3); }
-      } void map;
+      const w = this.world, g = this.fx.gnd; for (const q of this.sim.obs.values()) {
+        if (this.viewer >= 0 && !(q.seen >> this.viewer & 1)) continue; const x = q.i % N + 0.5, z = (q.i / N | 0) + 0.5; if (!near(x, z, 1)) continue;
+        this.push(this.mineG, this.base(x, w.at(x, z) - 0.01, z, (q.i * 7 % 13) * 0.5), NEUTRAL, 0, 0); const c = this.color(q.p); g.put(x, w.at(x, z) + 0.04, z, 0.75, 0, 7, c.r + 0.15, c.g + 0.15, c.b + 0.15, 0.8, 0.3);
+      }
     }
-    laying(cells, c, a) { // lines about to be laid, and those an engineer still has to do
+    // A post in each cell, and half a length towards every neighbour of the same side. Slanting pieces only where no straight ones lead round the corner
+    walls(near) {
+      const s = this.sim, w = this.world, o = this.o; if (!s.bricks.length) return; const at = (b, x, y) => { const q = s.get(s.occ[(b.cy + y) * N + b.cx + x]); return !!q && q.type === 'wall' && q.p === b.p && this.seen(q); };
+      for (const b of s.bricks) {
+        if (b.dead || !this.seen(b) || !near(b.x, b.y, 1)) continue; const up = Math.max(0, b.up); if (!up) { this.fx.gnd.put(b.x, w.at(b.x, b.y) + 0.1, b.y, 0.9, 0, 6, 0.95, 0.85, 0.45, 0.4, 0.2); continue; }
+        const hp = b.hp / b.max, team = this.color(b.p), hit = Math.max(0, 0.22 - (s.tick - b.hit) * 0.05), dmg = up === 1 && hp < 0.66 ? (0.66 - hp) * 1.5 : 0, y = w.at(b.x, b.y) - (1 - up) * 0.6 - dmg * 0.12;
+        const part = (geo, a, l) => { o.position.set(b.x, y, b.y); o.rotation.set(0, -a, 0); o.scale.set(l, 1, 1); o.updateMatrix(); this.push(geo, o.matrix, team, hit, dmg); };
+        part(this.postG, 0, 1); for (const [x, z, a] of [[1, 0, 0], [0, 1, 1], [-1, 0, 2], [0, -1, 3]]) if (at(b, x, z)) part(this.armG, a * Math.PI / 2, 1);
+        for (const [x, z, a] of [[1, 1, 1], [-1, 1, 3], [-1, -1, 5], [1, -1, 7]]) if (at(b, x, z) && !at(b, x, 0) && !at(b, 0, z)) part(this.armG, a * Math.PI / 4, Math.SQRT2);
+      }
+    }
+    fuses() { // explosives blink faster and faster
+      const s = this.sim; for (const q of s.bombs) { const b = s.get(q.id); if (!b || !this.seen(b)) continue; const left = (q.at - s.tick) / G.data.TPS, k = left > 5 ? 1.2 : left > 2 ? 3 : 7; if (this.t * k % 1 < 0.4) for (const [x, z] of b.w > 1 ? [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5]] : [[0, 0.5]]) this.fx.flash(b.x + x * b.w, this.world.raw(b.x, b.y) + 0.35, b.y + z * b.h, 0.9, [1, 0.2, 0.1], 0.06); }
+    }
+    laying(cells, c, a) { // walls and mines about to be laid, and mines a Sapper still has to lay
       const g = this.fx.gnd, w = this.world; for (const i of cells) { const x = i % N + 0.5, z = (i / N | 0) + 0.5; g.put(x, w.at(x, z) + 0.1, z, 1, 0, 6, ...c, a, 0.2); }
     }
 
@@ -375,7 +388,9 @@
         }
         case 'bdie': { const team = this.color(e.p), n = e.w * e.h, rk = e.w + 'x' + e.h; this.fallen.push({ rub: this.rub[rk] || (this.rub[rk] = G.models.rubble(e.w, e.h)), x: e.x, z: e.y, w: e.w, h: e.h, team, t: 0, s: 0, life: 40 }); fx.blast(e.x, y + 0.3, e.y, 1 + n * 0.13, team); for (let i = 0; i < n; i++) { const X = e.x + (Math.random() - 0.5) * e.w, Z = e.y + (Math.random() - 0.5) * e.h; setTimeout(() => { if (this.world === w) { fx.blast(X, w.raw(X, Z) + 0.15, Z, 0.7 + Math.random() * 0.5, team); } }, 60 + i * 80 + Math.random() * 90); } for (let i = 0; i < n * 2; i++) fx.smoke(e.x + (Math.random() - 0.5) * e.w, y + 0.2, e.y + (Math.random() - 0.5) * e.h, 1, 1.1, 3.2, 0.28, 0.5); fx.mark(e.x, y + 0.03, e.y, Math.max(e.w, e.h) * 1.7, 4, 1, 120); break; }
         case 'laid': fx.smoke(e.x, y + 0.1, e.y, 3, 0.3, 0.7, 0.5, 0.3); break;
-        case 'unlaid': if (e.why === 'blow') fx.blast(e.x, y, e.y, 0.95); else if (e.k !== 'mine') { fx.sparks(e.x, y + 0.2, e.y, 6, 1.5); fx.smoke(e.x, y + 0.1, e.y, 2, 0.3, 0.7, 0.5, 0.3); } break;
+        case 'unlaid': if (e.why === 'blow') fx.blast(e.x, y, e.y, 0.95); break;
+        case 'crumble': fx.smoke(e.x, y + 0.25, e.y, 6, 0.5, 1.2, 0.5, 0.4); fx.sparks(e.x, y + 0.3, e.y, 5, 1.6); fx.mark(e.x, y + 0.02, e.y, 1, 4, 0.6, 40); break;
+        case 'charge': fx.blast(e.x, y + 0.3, e.y, 1.7); for (let i = 0; i < 4; i++) { const k = i * 1.57 + 0.6; fx.blast(e.x + Math.cos(k) * e.w * 0.45, y + 0.2, e.y + Math.sin(k) * e.h * 0.45, 0.9); } break;
         case 'sell': fx.smoke(e.x, y + 0.2, e.y, 14, 0.9, 1.3, 0.55, 0.4); break;
         case 'place': if (!e.instant) fx.wave(e.x, y + 0.1, e.y, 5, 0.5, [0.8, 0.75, 0.6]); break;
         case 'spied': fx.wave(e.x, y + 0.2, e.y, 6, 0.8, [1, 0.85, 0.4]); fx.sparks(e.x, y + 0.8, e.y, 20, 2.2, [1, 0.9, 0.5]); break;

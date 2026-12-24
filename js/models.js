@@ -175,6 +175,13 @@
         .cyl(0.03, 0.085, 0.13, 0.05, 0.05, 0.56, C.drab, { ax: 'x', s: 9 }).cyl(-0.27, 0.085, 0.13, 0.082, 0.05, 0.09, C.dark, { ax: 'x', s: 9 }).cyl(0.31, 0.085, 0.13, 0.058, 0.058, 0.04, C.dark, { ax: 'x', s: 9 }).cyl(0.375, 0.085, 0.13, 0.048, 0.006, 0.11, C.red, { ax: 'x', s: 8 })
         .each([-0.1, 0.12], (p, x) => p.cyl(x, 0.085, 0.13, 0.055, 0.055, 0.03, C.team, { ax: 'x', s: 9, t: 1 })).box(0.12, 0.12, 0.075, 0.08, 0.05, 0.035, C.black, { b: 0 }).box(0.13, -0.01, 0.13, 0.03, 0.06, 0.03, C.black, { b: 0 }).box(0.24, 0, 0.13, 0.03, 0.05, 0.03, C.black, { b: 0 }),
       { muz: [[0.42, 0.52, 0.13]], kneel: 1, carry: [0.42, 0.2] }),
+    sapper: () => soldier( // a mine detector in the hands, a roll of dynamite on the back
+      body(C.olive, 0, C.drab2, 0, { hair: 0x3a2a1c, tash: 1, eyes: 0x5a4a32 })
+        .prof([[-0.092, 0.06], [0.09, 0.06], [0.105, 0.15], [0.07, 0.225], [-0.07, 0.225], [-0.1, 0.15]], 0, 0.19, C.team, { t: 1, b: 0.02 }).box(0, 0.05, 0, 0.21, 0.03, 0.21, C.black, { b: 0 })
+        .box(-0.15, 0.03, 0, 0.11, 0.2, 0.2, C.wood, { b: 0.015 }).each([[0.05, -0.055], [0.05, 0.055], [0.12, -0.055], [0.12, 0.055]], (p, a) => p.cyl(-0.225, a[0], a[1], 0.034, 0.034, 0.1, C.red, { ax: 'z', s: 7 })).box(-0.15, 0.235, 0, 0.1, 0.045, 0.23, C.red, { b: 0.015 }).box(-0.15, 0.23, 0, 0.115, 0.055, 0.03, C.cream, { b: 0 }),
+      sleeve(sleeve(P(), [0, 0, 0.125], [0.04, -0.12, 0.15], [0.14, -0.13, 0.08], C.olive, 0), [0, 0, -0.125], [0.06, -0.12, -0.13], [0.2, -0.17, 0.02], C.olive, 0)
+        .bar([0.04, -0.06, 0.06], [0.42, -0.36, 0.05], 0.015, 0.015, C.dark, { s: 5 }).cyl(0.47, -0.4, 0.05, 0.105, 0.105, 0.03, C.steel, { s: 12 }).cyl(0.47, -0.37, 0.05, 0.05, 0.04, 0.03, C.brass, { s: 8 }).box(0.06, -0.09, 0.06, 0.08, 0.05, 0.05, C.black, { b: 0 }),
+      { carry: [0, 0] }),
     engineer: () => soldier(
       body(C.brass, 0, 0xf2c230, 0, { hair: 0x6b4526, beard: 0.9, tash: 1, eyes: 0x4d6a78 }).box(0.012, 0.31, 0, 0.17, 0.085, 0.022, 0xf2c230, { b: 0.008 }).box(0.06, 0.32, 0, 0.07, 0.03, 0.05, C.cream, { g: 0.5, b: 0 })
         .prof([[-0.092, 0.06], [0.09, 0.06], [0.105, 0.15], [0.07, 0.225], [-0.07, 0.225], [-0.1, 0.15]], 0, 0.19, C.team, { t: 1, b: 0.02 }).box(0, 0.115, 0, 0.215, 0.028, 0.215, C.cream, { b: 0 })
@@ -421,13 +428,15 @@
   make.ruin = () => def([{ g: slab(2, 2).box(0.1, 0.05, 0, 1.3, 0.1, 0.5, 0x2b2824).box(-0.42, 0.1, 0.02, 0.42, 0.26, 0.44, 0x3a2c22, { rz: 0.14 }).cyl(-0.7, 0.12, 0.62, 0.24, 0.21, 0.42, 0x3b3a36, { s: 14, rx: 0.5 }).cyl(0.05, 0.16, 0.7, 0.2, 0.2, 0.4, 0x4a443a, { s: 14, rz: 1.45 }).cyl(0.75, 0.05, 0, 0.09, 0.07, 0.3, C.steel, { s: 8 })
     .box(0.1, 0.12, 0.13, 0.09, 0.95, 0.06, 0x33291f, { rx: 0.12 }).box(0.1, 0.12, -0.13, 0.09, 0.4, 0.06, 0x33291f, { rx: -0.3 }).box(0.3, 0.42, 0.05, 1.25, 0.1, 0.12, 0x5a4a2c, { rz: -0.62, ry: 0.35 }).cyl(0.62, 0.05, -0.68, 0.012, 0.012, 0.55, C.steel, { s: 5, rz: 0.5 }).each([[-0.2, -0.6, 0.3, 1], [0.5, 0.45, 0.26, 2], [-0.75, -0.45, 0.22, 3], [0.75, -0.35, 0.2, 4]], (p, a) => p.box(a[0], 0.05, a[1], a[2], 0.08, a[2] * 0.7, a[3] & 1 ? C.rust : 0x2b2824, { ry: a[3], rx: 0.2, b: 0 })).done() }], 1);
 
-  // What engineers lay. Each fills one cell, and wire runs along x so that neighbours join up.
-  function wire() {
-    const p = P().each([-0.46, 0.02], (q, x) => q.bar([x, 0, -0.17], [x + 0.03, 0.42, 0.12], 0.022, 0.018, C.wood, { s: 4 }).bar([x, 0, 0.17], [x + 0.03, 0.42, -0.12], 0.022, 0.018, C.wood, { s: 4 })), n = 20, at = (i, k) => { const a = i / n * 6.283 * 4 + k; return [-0.5 + i / n, 0.2 + Math.sin(a) * 0.17, Math.cos(a) * 0.2]; };
-    for (let i = 0; i < n; i++) p.bar(at(i, 0), at(i + 1, 0), 0.0125, 0.0125, C.steel, { s: 3 }); return p.bar([-0.5, 0.37, 0], [0.5, 0.37, 0], 0.0125, 0.0125, C.steel, { s: 3 }).done();
-  }
-  function trap() { const p = P(), L = 0.27; for (const [x, z, a] of [[-0.24, -0.2, 0.3], [0.23, 0.22, 1.2], [0.24, -0.26, 2]]) for (const [u, v] of [[1, 0], [-0.5, 0.87], [-0.5, -0.87]]) { const c = Math.cos(a), s = Math.sin(a), X = (u * c - v * s) * L, Z = (u * s + v * c) * L; p.bar([x - X * 0.8, 0.52, z - Z * 0.8], [x + X, 0, z + Z], 0.042, 0.042, C.rust, { s: 4 }); } return p.done(); }
+  // What a Sapper lays
   function mine() { return P().cyl(0, 0, 0, 0.17, 0.15, 0.06, C.drab2, { s: 10 }).cyl(0, 0.06, 0, 0.07, 0.06, 0.035, C.brass, { s: 8 }).done(); }
+
+  // Walls: a post in every cell and half a length of wall towards each neighbour that has one. arm runs from the middle of its cell to the edge along x
+  const WALL = 0.5;
+  const stand = (p, x) => p.box(x, -0.15, 0, 0.42, 0.2, 0.42, C.conc2, { b: 0.02 }).box(x, 0, 0, 0.32, WALL + 0.06, 0.32, C.conc, { b: 0.03 }).box(x, WALL + 0.05, 0, 0.36, 0.05, 0.36, C.team, { t: 1, b: 0.015 });
+  const run = (p, x) => p.box(x + 0.25, -0.15, 0, 0.5, 0.2, 0.34, C.conc2, { b: 0 }).box(x + 0.25, 0, 0, 0.5, WALL, 0.2, C.conc, { b: 0 }).box(x + 0.32, 0.12, 0, 0.28, 0.24, 0.225, C.conc2, { b: 0 }).box(x + 0.25, WALL, 0, 0.5, 0.03, 0.12, C.team, { t: 1, b: 0 });
+  const post = () => stand(P(), 0).done(), arm = () => run(P(), 0).done();
+  make.wall = () => def([{ g: [-1, 0, 1].reduce((p, x) => stand(p, x), [-1, -0.5, 0, 0.5].reduce((p, x) => run(p, x), P())).done() }], WALL + 0.1); // three pieces, for its picture
 
   // Sandbags round a soldier who has bedded in: a horseshoe, open at the back
   function bags() { const p = P(); for (const [n, r, y, k] of [[7, 0.36, 0, 0], [6, 0.35, 0.09, 0.5]]) for (let i = 0; i < n; i++) { const a = (i + k - 3) * 0.62; p.box(Math.cos(a) * r, y, Math.sin(a) * r, 0.12, 0.1, 0.23, C.sand, { ry: -a, b: 0.03 }); } return p.done(); }
@@ -458,5 +467,5 @@
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, rubble, scaffold, wire, trap, mine, bags, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

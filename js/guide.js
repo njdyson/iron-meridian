@@ -2,13 +2,14 @@
 // The same file also makes the stand-alone guide page (tools/guide.js). It needs only data.js and tree.js, so it works without a battle and without graphics.
 // Names, prices and numbers all come from data.js, and a new unit turns up here by itself. Its extra abilities, if any, go in MORE.
 (function (G) {
-  const { U, B, W, WARHEAD, PLANTS, GATE, MISSILE, LAY, BED, ROOM, SPY, ORE, PACE, LOAD, SPAN } = G.data, T = G.tree, def = k => U[k] || B[k];
+  const { U, B, W, WARHEAD, PLANTS, GATE, MISSILE, LAY, CHARGE, BAY, BED, ROOM, SPY, ORE, PACE, LOAD, SPAN } = G.data, T = G.tree, def = k => U[k] || B[k];
   const money = n => '$' + n.toLocaleString('en-US'), clock = s => s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`, pc = n => Math.round(n * 100) + '%';
   const names = l => l.map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1'), hold = W.snipe.dmg, tough = Object.keys(U).filter(k => U[k].armor === 'inf' && U[k].hp > hold);
 
   // What each can do besides what its tip says
   const MORE = {
-    engineer: [`Lays barbed wire (${money(LAY.wire.cost)}), tank traps (${money(LAY.trap.cost)}) and hidden mines (${money(LAY.mine.cost)})`, 'Finds and clears enemy mines', `Puts a fallen bridge back up in ${clock(SPAN.time)}, or ${clock(SPAN.time / 3)} with two others. It is not used up, and it costs nothing`, `Sees through a spy from ${SPY.see.engineer} cells away`],
+    engineer: ['Makes explosives safe by getting into the building before they go off', `Puts a fallen bridge back up in ${clock(SPAN.time)}, or ${clock(SPAN.time / 3)} with two others. It is not used up, and it costs nothing`, `Sees through a spy from ${SPY.see.engineer} cells away`],
+    sapper: [`Mines cost ${money(LAY.mine.cost)} each. They only go off under enemies, and never under an enemy Sapper`, `Needs ${CHARGE.set} seconds beside a building to rig it. ${CHARGE.fuse} seconds later that takes ${CHARGE.dmg.toLocaleString('en-US')} health off it`, 'An engineer who gets inside in time makes the charge safe', 'It is not used up, and the charge costs nothing'],
     gate: ['Soldiers, vehicles and harvesters can use it, and soldiers ride along inside carriers. Aircraft cannot', `One at a time: ${GATE.foot} second for a soldier, ${GATE.car} for a vehicle`, `The second needs someone of yours on the ground within ${GATE.near} cells, and must be ${GATE.clear} cells or more from any enemy building you have seen`, 'Nothing else can be built off it, so it has to be guarded', 'An ally can use yours'],
     medic: [`Heals every soldier within ${U.medic.heal.r} cells, allies too`],
     spy: ['What it steals depends on the building: see Spies below', `Stays exposed for ${SPY.bare} seconds once spotted`],
@@ -17,14 +18,13 @@
     harvester: [`Carries ${money(LOAD)} of ore a trip, and finds the next patch by itself`, 'Runs over soldiers'],
     miner: ['Runs over soldiers'],
     buggy: ['The fastest thing on the ground', `Sees through a spy from ${SPY.see.buggy} cells away`],
-    tank: ['Flattens barbed wire'],
     carrier: ['Soldiers inside cannot fire out', `If it is destroyed, those inside lose ${pc(U.carrier.spill)} of their health`],
     flak: [`Reaches ${W.flak.airRange} cells against aircraft, ${W.flak.range} on the ground`],
     fixer: [`Mends everything within ${U.fixer.heal.r} cells, allies too`],
     hail: [`Cannot hit anything closer than ${W.hail.min} cells`],
     jam: [`Each hit stops the target for ${W.jam.stun.toFixed(1)} seconds`],
     howitzer: [`Cannot hit anything closer than ${W.howitzer.min} cells`, 'Shells damage everything near where they land'],
-    heavy: ['Runs over soldiers and flattens barbed wire'],
+    heavy: ['Runs over soldiers'],
     lance: ['Best against vehicles and buildings, poor against soldiers'],
     mcv: ['A second headquarters lets you build in a new place, and builds faster'],
     gunship: ['Easy prey for anything that can shoot upwards, so clear missile sites first'],
@@ -38,11 +38,12 @@
     dynamo: [`The blast reaches ${B.dynamo.blast.r} cells`, 'Does not blow up if you sell it'],
     barracks: ['More than one trains faster'], factory: ['More than one builds faster', 'Each one lets you hold a missile'],
     airpad: ['Kestrels come here to rearm'],
+    wall: ['Not built like the rest: pick it, then click or drag a line on the ground', 'Stops every shell and soldier but the ones on your side, whose guns fire over it', 'Sell a piece to open a gap. Repairing one piece mends all that are joined to it', 'Hover tanks and soldiers cannot cross it either. Aircraft can'],
     tower: [`Soldiers on top shoot ${pc(B.tower.high - 1)} further`, `Can stand up to ${B.tower.reach} cells outside your base`, `Sees through a spy from ${SPY.see.tower} cells away`],
     turret: ['Short of power, it still fires, but at half the rate'], sam: ['Goes dead without power'], battery: ['Goes dead without power'],
     bastion: [`Cannot hit anything closer than ${W.bastion.min} cells`, 'Goes dead without power'],
     silo: [`A missile flattens an area ${6 * 2} cells across, anywhere on the map`, 'It hurts your own side too', 'It lands about seven seconds after launch'],
-    depot: [`Can stand up to ${B.depot.reach} cells outside your base`],
+    depot: [`Can stand up to ${B.depot.reach} cells outside your base`, `Takes one vehicle at a time, and the rest wait outside. A wreck is as good as new in ${BAY.time} seconds, for ${pc(BAY.price)} of its price`, 'Damaged vehicles standing close by with nothing to do go in by themselves'],
     derrick: ['$500 when you capture it', `Then about ${money(20 * PACE.oil * 30)} a minute`, 'Destroyed, it belongs to nobody until an engineer repairs it. No $500 for that one'],
     house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one', `From a cabin that hides ${Math.min(...G.data.HOMES.map(h => h.seats))} to a barn or chapel that hides ${Math.max(...G.data.HOMES.map(h => h.seats))}`, 'To knock one down, use Force fire'],
     bridge: ['Nobody shoots at one unless told to: use Force fire, or hold Ctrl and click it', 'Missiles, and plants that blow up, bring one down too', `One engineer mends it in ${clock(SPAN.time)}, three in ${clock(SPAN.time / 3)}`],
@@ -52,8 +53,8 @@
     ['Soldiers', Object.keys(U).filter(inf), ['Trained at a barracks. As many as you like.', `Anyone with a gun can bed in behind sandbags (B): after ${BED.dig} seconds they take ${pc(1 - BED.take)} less damage.`, 'They can climb watchtowers, hide in houses, ride in Troop carriers and Herons, and parachute from an airfield.', 'Tanks and harvesters can run them over.', 'On a computer you can be any of them yourself in a battle on your own (C), and walk into a house to shoot from its windows (E).']],
     ['Vehicles', Object.keys(U).filter(k => !inf(k) && !U[k].fly), [`Built at a war factory. You can have ${ROOM} at once, not counting harvesters and mobile headquarters.`, 'A repair bay or a repair truck mends them.', 'On a computer you can drive any of them yourself in a battle on your own (C), ram other vehicles and run over soldiers.']],
     ['Aircraft', Object.keys(U).filter(k => U[k].fly), [`Each airfield has room for ${B.airpad.hangar}, and each runway for ${B.strip.jets} jets.`, 'In the air, only rockets, flak, missiles and other jets can reach them. Parked, anything can.']],
-    ['Defences', Object.keys(B).filter(k => B[k].w1 || k === 'tower'), ['Built beside your base, a captured oil derrick or a repair bay, but never off another defence.']],
-    ['Buildings', Object.keys(B).filter(k => !B[k].w1 && k !== 'tower'), ['Built close to the ones you have.', 'An engineer who gets inside an enemy building captures it.', 'Fixing a damaged one costs money. Selling one gives some back.']],
+    ['Defences', Object.keys(B).filter(k => B[k].w1 || k === 'tower' || k === 'wall'), ['Built beside your base, a captured oil derrick or a repair bay, but never off another defence.']],
+    ['Buildings', Object.keys(B).filter(k => !B[k].w1 && k !== 'tower' && k !== 'wall'), ['Built close to the ones you have.', 'An engineer who gets inside an enemy building captures it.', 'Fixing a damaged one costs money. Selling one gives some back.']],
   ];
   const ARMOR = { inf: 'Soldier', light: 'Light armour', heavy: 'Heavy armour', air: 'Aircraft' };
   // What a weapon does to one common target of each kind: damage a shot, shots until it is destroyed and the seconds that takes, or null if it can't hit it.

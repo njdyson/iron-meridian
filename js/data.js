@@ -65,7 +65,8 @@
   const U = {
     rifle: { name: 'Rifleman', cost: 200, time: 4, hp: 125, armor: 'inf', speed: 1.9, r: 0.23, sight: 6, w: 'rifle', q: 'inf', req: ['barracks'], tip: 'Cheap and good against infantry. Weak against tanks.' },
     rocket: { name: 'Rocket trooper', cost: 300, time: 6, hp: 110, armor: 'inf', speed: 1.7, r: 0.23, sight: 7, w: 'rocket', q: 'inf', req: ['barracks'], tip: 'Hits tanks and aircraft hard. Weak against infantry.' },
-    engineer: { name: 'Engineer', cost: 500, time: 8, hp: 80, armor: 'inf', speed: 1.8, r: 0.23, sight: 5, q: 'inf', req: ['barracks'], tip: 'Lays wire, mines and tank traps, and clears the enemy\'s. Captures buildings and oil derricks, puts a destroyed derrick back to work, or fully repairs a building of yours, and is used up doing it. Also mends broken bridges, slowly, and faster with others helping.' },
+    engineer: { name: 'Engineer', cost: 500, time: 8, hp: 80, armor: 'inf', speed: 1.8, r: 0.23, sight: 5, q: 'inf', req: ['barracks'], tip: 'Captures buildings and oil derricks, puts a destroyed derrick back to work, or fully repairs a building of yours, and is used up doing it. Also mends broken bridges, slowly, and faster with others helping.' },
+    sapper: { name: 'Sapper', cost: 600, time: 9, hp: 100, armor: 'inf', speed: 1.9, r: 0.23, sight: 6, q: 'inf', req: ['barracks'], tip: 'Lays hidden mines, and finds and clears the enemy\'s. Can rig a rival building with explosives if it gets there alive, and then do it again. Unarmed.' },
     medic: { name: 'Medic', cost: 350, time: 7, hp: 110, armor: 'inf', speed: 1.8, r: 0.23, sight: 5, q: 'inf', req: ['barracks', 'refinery'], heal: { inf: 1, r: 3, rate: 9 }, tip: 'Heals soldiers standing nearby. Unarmed.' },
     spy: { name: 'Spy', cost: 800, time: 10, hp: 90, armor: 'inf', speed: 1.9, r: 0.23, sight: 7, q: 'inf', req: ['barracks', 'radar'], tip: 'Passes for one of the enemy\'s own riflemen. Slip into a rival building to steal plans, money or secrets, and is used up doing it. Watchtowers, scout cars and engineers see through the disguise.' },
     flame: { name: 'Flame trooper', cost: 400, time: 7, hp: 165, armor: 'inf', speed: 1.8, r: 0.23, sight: 6, w: 'flame', q: 'inf', req: ['barracks', 'works'], tip: 'Burns infantry and buildings up close. Poor against tanks.' },
@@ -116,13 +117,14 @@
     tower: { name: 'Watchtower', w: 1, h: 1, hp: 450, cost: 400, time: 7, power: 0, sight: 17, reach: 15, seats: 2, ports: 1, high: 1.4, over: 1, spill: 0.5, q: 'def', req: ['hq', 'barracks'], tip: 'Sees more than twice as far as a soldier, and can stand well outside your base. Two soldiers can climb it and shoot much further from the top.' },
     bunker: { name: 'Bunker', w: 1, h: 1, hp: 700, cost: 500, time: 8, power: 0, sight: 7, w1: 'bunker', turret: 7, q: 'def', req: ['hq', 'barracks'], tip: 'Machine guns that stop infantry. Needs no power.' },
     turret: { name: 'Gun turret', w: 1, h: 1, hp: 850, cost: 700, time: 10, power: -15, sight: 8, w1: 'turret', turret: 3, q: 'def', req: ['hq', 'barracks'], tip: 'Anti-tank gun.' },
+    wall: { name: 'Wall', w: 1, h: 1, hp: 500, cost: 50, time: 5, power: 0, sight: 0, line: 1, reach: 8, q: 'def', req: ['hq', 'barracks'], tip: 'Drawn on the ground as a line, up to 8 cells from your buildings, for $50 a piece. Nobody walks or drives through it, your own side included, so leave a gap. Guns fire over it, and attackers have to shoot their way through. Nothing can be built off a wall.' }, // not in Sim.blds: see js/forts.js
     sam: { name: 'Missile site', w: 1, h: 1, hp: 700, cost: 800, time: 11, power: -25, sight: 10, w1: 'sam', turret: 5, q: 'def', req: ['hq', 'radar'], tip: 'Shoots down aircraft. Cannot hit ground targets.' },
     arc: { name: 'Arc tower', w: 1, h: 1, hp: 1000, cost: 1500, time: 16, power: -70, sight: 8, w1: 'arc', turret: 0, q: 'def', req: ['hq', 'dynamo'], tip: 'Devastating lightning. Goes dead without power.' },
     battery: { name: 'Rocket battery', w: 1, h: 1, hp: 900, cost: 1000, time: 12, power: -30, sight: 9, w1: 'battery', turret: 4, q: 'def', req: ['hq', 'yard'], tip: 'Rockets for both aircraft and vehicles.' },
     bastion: { name: 'Bastion gun', w: 2, h: 2, hp: 1600, cost: 1700, time: 18, power: -50, sight: 9, w1: 'bastion', turret: 1.6, q: 'def', req: ['hq', 'works'], tip: 'A fortress gun with very long range. Slow, and helpless up close.' },
     silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 3500, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Builds huge missiles, one at a time, when you order them: $2,500 each and about three minutes. You can hold one for each war factory you have. One silo to a player.' },
     gate: { name: 'Teleporter', w: 2, h: 2, hp: 900, cost: 2500, time: 30, power: -120, sight: 6, q: 'bld', req: ['hq', 'lab'], max: 2, tip: 'Build two, and whoever you send into one comes out at the other. The first goes in your base. The second can go anywhere you have troops on the ground, but not close to an enemy building. Both go dead when power is low.' },
-    depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], max: 4, reach: 25, tip: 'Repairs any vehicle that stands beside it, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
+    depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], front: 1, spin: 1, max: 4, reach: 25, tip: 'Vehicles drive in one at a time and come out as good as new, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
     derrick: { name: 'Oil derrick', w: 2, h: 2, hp: 900, cost: 1000, time: 0, power: 0, sight: 5, req: [], neutral: 1, tip: 'Send an engineer to capture it for steady income. Once it is yours you can build defences beside it. A destroyed one can be repaired by an engineer, who takes it over.' },
     house: { name: 'House', w: 2, h: 2, hp: 1000, cost: 300, time: 0, power: 0, sight: 5, seats: 5, ports: 1, high: 1.15, spill: 0.4, req: [], neutral: 1, tip: 'Soldiers can hide in it and fire from the windows: two in a cabin, eight in a barn or chapel. Nobody sees them until they shoot or an enemy comes close.' },
     bridge: { name: 'Bridge', w: 9, h: 5, hp: 2500, cost: 0, time: 0, power: 0, sight: 0, req: [], neutral: 1, tip: 'Anyone can cross it, and anyone can shoot it down with Force fire. Whoever is on it goes down with it. Engineers can mend it from the bank.' }, // not a building: see Sim.spans
@@ -136,17 +138,16 @@
     { name: 'Row of shops', w: 3, h: 2, seats: 8, hp: 1500 }, { name: 'Windmill', w: 2, h: 2, seats: 3, hp: 900, high: 1.25 },
   ].map(d => Object.assign({}, B.house, d));
 
-  // What engineers lay on open ground, one to a cell. All of it troubles enemies only: your own side knows the way through.
-  // time = seconds of work, slow = what is left of an enemy's speed, wear = health lost for each second an enemy spends in it.
-  // for = who it works on: inf or veh. Mines are out of sight until an enemy engineer comes near or one goes off.
+  // What Sappers lay on open ground, one to a cell. It troubles enemies only: your own side knows the way through.
+  // time = seconds of work. Mines are out of sight until an enemy Sapper comes near or one goes off.
   const LAY = {
-    wire: { name: 'Barbed wire', cost: 30, time: 1.5, hp: 100, for: 'inf', slow: 0.2, wear: 11, max: 80, tip: 'Enemy soldiers crawl through it. Tanks flatten it.' },
-    trap: { name: 'Tank traps', cost: 80, time: 3, hp: 100, for: 'veh', slow: 0.12, wear: 9, max: 60, tip: 'Enemy vehicles have to grind their way through. Soldiers walk past.' },
     mine: { name: 'Mines', cost: 100, time: 2.5, hp: 1, dmg: 200, foot: 130, splash: 1.1, max: 40, tip: 'Hidden. One goes off when an enemy drives or walks over it.' },
   };
   const BED = { dig: 4, out: 1.5, take: 0.65 }; // soldiers bedded in behind sandbags: seconds to dig in and to pack up, and what is left of the damage they take
+  // Explosives a Sapper puts on a building: seconds to set, seconds until they go off, damage to the building, and to soldiers and vehicles within r cells
+  const CHARGE = { set: 4, fuse: 10, dmg: 1000, r: 1.6, man: 110 };
   const ROOM = 25; // vehicles each player can have, not counting harvesters, mobile HQs and aircraft
-  const BAY = { r: 1.8, time: 45, price: 0.3 }; // a depot mends vehicles this close: seconds for a wreck to be as good as new, and what that costs as a share of its price
+  const BAY = { time: 16, price: 0.3, near: 4.5 }; // a repair bay takes one vehicle at a time: seconds for a wreck to be as good as new, and what that costs as a share of its price. near: damaged vehicles with nothing to do this close go in by themselves
   // Spies. see: how far off each enemy unit or building spots one, in cells. Anyone else has to all but bump into them (near). bare: seconds a spy
   // stays exposed after being spotted or hurt. The plans of an advanced plant let you build one at the plain price, whatever else you have. vets: which new units start as veterans from then on, for each
   // kind of building; with that already known, or where there is nothing to learn, it is money instead.
@@ -158,7 +159,7 @@
     vets: { barracks: 'inf', factory: 'veh', lab: 'veh', airpad: 'air', strip: 'air', hq: '', armoury: '' },
   };
   const SPAN = { time: 90 }; // seconds one engineer takes to put a bridge back up from nothing. Two take half as long, and so on
-  const LINE = 20, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off an engineer spots mines, seconds to clear one thing
+  const LINE = 30, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off a Sapper spots mines, seconds to clear one
 
   const DIFF = {
     easy: { name: 'Easy', rate: 0.6, income: 0.9, first: 660, gap: 260, wave: 5, grow: 2, maxWave: 12, harv: 2, def: 3, ref: 1, tier: 1, mix: 0.6 },
@@ -196,6 +197,7 @@
     flame: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 9, brake: 14, range: 3.4, cd: 0.25, take: 0.7, sight: 4, wild: [0.05, 0.05], scope: 0.7, zoom: 1.6, fat: 0.25 },
     coil: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 8, brake: 14, range: 5.6, cd: 1.7, take: 0.7, sight: 4, wild: [0.05, 0.03], scope: 0.6, zoom: 2, fat: 0.15 },
     engineer: { foot: 1, speed: 1.25, back: 0.7, turn: 0, pull: 10, brake: 14, take: 0.7, sight: 4, scope: 0.6, zoom: 4 },
+    sapper: { foot: 1, speed: 1.25, back: 0.7, turn: 0, pull: 10, brake: 14, take: 0.7, sight: 4, scope: 0.6, zoom: 4 },
     medic: { foot: 1, speed: 1.25, back: 0.7, turn: 0, pull: 10, brake: 14, take: 0.7, sight: 4, scope: 0.6, zoom: 4 },
     spy: { foot: 1, speed: 1.2, back: 0.7, turn: 0, pull: 10, brake: 14, take: 0.7, sight: 4, scope: 0.6, zoom: 4 },
   };
@@ -218,5 +220,5 @@
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 29 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 30 };
 })(globalThis.G = globalThis.G || {});
