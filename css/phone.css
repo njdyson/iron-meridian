@@ -16,6 +16,18 @@ dialog { inset: var(--st) var(--sr) env(safe-area-inset-bottom, 0px) var(--sl); 
 #btn-box { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 13px; } #btn-box svg { width: 22px; height: 22px; fill: currentColor; }
 #puts { display: flex; flex-wrap: wrap; gap: 6px; } #puts button { height: 44px; padding: 0 14px; background: var(--gold); color: #2a1a08; }
 
+/* driving or walking with your thumbs. The whole screen is the pad: what isn't a button or the stick looks round */
+#ride-pad { display: none; } .touch #ride-keys { display: none; } .touch #ride-pad { display: block; position: absolute; inset: 0; padding: 0 calc(var(--sr) + 10px) 0 0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#ride-pad button { position: absolute; background: #26312fb0; text-shadow: 0 1px 3px #000; line-height: 1.05; } #ride-pad button.on { background: var(--gold); color: #2a1a08; text-shadow: none; }
+#ride-out { left: calc(var(--sl) + 8px); top: calc(var(--st) + 8px); height: 44px; padding: 0 14px; }
+#ride-stick { position: absolute; left: calc(var(--sl) + 26px); bottom: calc(var(--sb) + 34px); width: 116px; height: 116px; border-radius: 50%; background: #0b100f50; box-shadow: inset 0 0 0 2px #ffffff50; pointer-events: none; } #ride-stick i { position: absolute; inset: 31px; border-radius: 50%; background: #f4ead2b0; }
+#ride-pad :is(#ride-fire, #ride-mg, #ride-eye, #ride-in, #ride-less) { border-radius: 50%; padding: 0; } #ride-fire { right: calc(var(--sr) + 22px); bottom: calc(var(--sb) + 34px); width: 84px; height: 84px; font-size: 20px; } #ride-pad #ride-fire:not(.on) { background: #a8321fc0; }
+#ride-mg { right: calc(var(--sr) + 116px); bottom: calc(var(--sb) + 24px); width: 64px; height: 64px; font-size: 14px; } #ride-eye { right: calc(var(--sr) + 34px); bottom: calc(var(--sb) + 130px); width: 60px; height: 60px; font-size: 14px; }
+#ride-in, #ride-less { width: 48px; height: 48px; font-size: 26px; } #ride-in { right: calc(var(--sr) + 104px); bottom: calc(var(--sb) + 136px); } #ride-less { right: calc(var(--sr) + 116px); bottom: calc(var(--sb) + 78px); }
+#ride-pad :is(#ride-use, #ride-men) { left: 50%; transform: translateX(-50%); height: 46px; padding: 0 16px; white-space: nowrap; bottom: calc(var(--sb) + 204px); } #ride-use:not(.on) { color: #f8cd5a; }
+.touch .ride #msgs { left: calc(var(--sl) + 8px); top: calc(var(--st) + 62px); margin: 0; max-width: calc(100vw - var(--sl) - var(--sr) - 130px); } .touch .ride #truce { left: calc(var(--sl) + 8px); right: auto; top: calc(var(--st) + 62px); }
+@media (max-height: 520px) { #ride-pad :is(#ride-use, #ride-men) { bottom: calc(var(--sb) + 30px); } }
+
 @media (max-width: 760px), (max-height: 520px) {
   #side { width: auto; border-left: 0; gap: 5px; z-index: 1; box-shadow: 0 0 0 2px var(--edge); background: var(--steel); }
   html:not(.shelf) :is(#cap, #grid, #digs, #side footer) { display: none !important; } html:not(.shelf) #tabs button.on { background: var(--steel2); }

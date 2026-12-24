@@ -9,13 +9,14 @@
   let spoke = false;
   function tap(e) { wake(); if (e.type !== 'touchend' || spoke || !set.voice || set.sound <= 0) return; spoke = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* no speech here */ } } // the first words must come from a tap as well
   for (const t of ['touchend', 'click']) addEventListener(t, tap, true);
-  document.addEventListener('visibilitychange', () => { if (document.hidden || !ac || !matchMedia('(pointer: coarse)').matches) return; ac.suspend().then(() => ac.resume()).catch(() => {}); }); // it can say it is running and be silent: off and on again cures that
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !ac || !pocket) return; ac.suspend().then(() => ac.resume()).catch(() => {}); }); // it can say it is running and be silent: off and on again cures that
+  const pocket = matchMedia('(pointer: coarse)').matches, LOUD = pocket ? 0.5 : 0.4; // a phone's speaker has no bass, so there the music is louder and its bass line is doubled higher up
   function init() {
     if (ac) { wake(); return; }
     session();
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     out = ac.createDynamicsCompressor(); out.threshold.value = -16; out.ratio.value = 6; out.connect(ac.destination);
-    sfx = ac.createGain(); sfx.gain.value = set.sound; sfx.connect(out); mus = ac.createGain(); mus.gain.value = set.music * 0.4; mus.connect(out);
+    sfx = ac.createGain(); sfx.gain.value = set.sound; sfx.connect(out); mus = ac.createGain(); mus.gain.value = set.music * LOUD; mus.connect(out);
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   function chain(v, pan, to) { const g = ac.createGain(); g.gain.value = v; if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(p); p.connect(to || sfx); } else g.connect(to || sfx); return g; }
@@ -74,11 +75,11 @@
     while (next < ac.currentTime + 0.25) {
       const b = step % 16, bar = (step / 16 | 0) % 8, r = ROOT[(bar / 2) | 0], t = next, f = n => 41.2 * Math.pow(2, (n + r) / 12);
       if (b % 4 === 0) { tone(mus, t, 0.2, 130, 38, 1); hiss(mus, t, 0.03, 2500, 500, 0.3); } if (b % 8 === 4) { hiss(mus, t, 0.17, 3200, 900, 0.7, 'bandpass', 0.8); tone(mus, t, 0.09, 210, 130, 0.4, 'triangle'); } if (b % 2 === 0) hiss(mus, t, 0.035, 9000, 7000, 0.2, 'highpass'); if (bar === 7 && b > 11) hiss(mus, t, 0.1, 3200, 1200, 0.5, 'bandpass', 0.8);
-      tone(mus, t, sp * 0.95, f(RIFF[b]) * 2, f(RIFF[b]) * 2, 0.26, 'sawtooth'); tone(mus, t, sp * 0.95, f(RIFF[b]), f(RIFF[b]), 0.5, 'square');
+      tone(mus, t, sp * 0.95, f(RIFF[b]) * 2, f(RIFF[b]) * 2, 0.26, 'sawtooth'); tone(mus, t, sp * 0.95, f(RIFF[b]), f(RIFF[b]), 0.5, 'square'); if (pocket) tone(mus, t, sp * 0.95, f(RIFF[b]) * 8, f(RIFF[b]) * 8, 0.12, 'square');
       if (bar > 3 && (b === 0 || b === 6 || b === 12)) for (const n of [24, 31, 36]) tone(mus, t, sp * (b === 12 ? 3.5 : 2), f(n), f(n) * 0.995, 0.1, 'sawtooth'); step++; next += sp;
     }
   }
-  function apply(o) { Object.assign(set, o); if (ac) session(); if (sfx) sfx.gain.value = set.sound; if (mus) mus.gain.value = set.music * 0.4; if (!timer) timer = setInterval(tick, 80); if (!set.voice) try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
+  function apply(o) { Object.assign(set, o); if (ac) session(); if (sfx) sfx.gain.value = set.sound; if (mus) mus.gain.value = set.music * LOUD; if (!timer) timer = setInterval(tick, 80); if (!set.voice) try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
   // The engine of the vehicle you sit in, tone times as high as a tank's. v: 0 to 1, how fast; push: 0 to 1, how hard it is working
   let eng = null;
   function engine(on, v = 0, push = 0, tone = 1) {
