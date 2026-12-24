@@ -53,10 +53,10 @@
         }
       }
     }
-    // Which plant to work towards: any of the three to begin with, and much later, with money to spare, a second. Never the third.
+    // Which plant to work towards: any of the three to begin with, and much later, with money to spare, the others.
     goal() {
       const { s, P, d } = this; if (!this.first) this.first = Object.keys(PLANTS)[Math.floor(s.rnd() * 3)]; const L = Object.keys(PLANTS).filter(k => !this.n(k)); if (L.length === 3) return this.first;
-      if (L.length < 2 || d.tier < 2 || s.tick < 900 * PACE.bld * TPS || !this.n('lab')) return ''; return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
+      if (!L.length || d.tier < 2 || s.tick < (L.length > 1 ? 900 : 1500) * PACE.bld * TPS || !this.n('lab')) return ''; return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
     }
     want(sec) {
       const { P, d, s } = this, n = t => this.n(t), spare = P.supply - P.drain;
@@ -78,6 +78,7 @@
         if (n('refinery') < d.ref && sec > 300) return 'refinery';
         if (!n('strip') && this.jets < 5 && n('lab') && n('airpad') && sec > 520 && P.credits > 2600 && s.allowed(P.id, 'strip')) return spare < 50 ? 'power' : 'strip';
         if (n('lab') && !n('silo') && spare < 150) return 'power';
+        if (n('lab') && !n('gate') && P.credits > 3200 && (n('silo') || sec > 700) && s.allowed(P.id, 'gate')) return spare < 260 ? 'power' : 'gate'; // room for the second one too
       }
       if (P.credits > 3500 && n('factory') < 2) return 'factory';
       if (!n('atom') && n('lab') && spare < 150 && P.credits > 3200 && s.allowed(P.id, 'atom')) return 'atom';
@@ -85,13 +86,24 @@
       if (spare < 100 && P.credits > 2500) return 'power';
       return null;
     }
+    // The second teleporter goes up where an attack has gathered
+    plant(type) {
+      const { s, P, meet: m } = this, D = B[type]; let best = null, bs = 1e9; if (!m) return null;
+      for (let y = Math.max(1, (m.y | 0) - 7); y < Math.min(N - D.h, m.y + 7); y++) for (let x = Math.max(1, (m.x | 0) - 7); x < Math.min(N - D.w, m.x + 7); x++) { const q = hyp(x + 1 - m.x, y + 1 - m.y); if (q < bs && s.canPlace(P.id, type, x, y)) { bs = q; best = { x, y }; } }
+      return best;
+    }
+    // The teleporter to go to, if there is a pair and the far one saves whoever is at home a long walk to (t)
+    portal(t) {
+      const { s, P } = this, h = this.home, far = q => hyp(q.x - t.x, q.y - t.y), b = s.blds.find(b => b.p === P.id && b.type === 'gate' && !b.dead && !s.noWarp(b) && hyp(b.x - h.x, b.y - h.y) < 25), e = b && s.exitOf(b);
+      return e && far(e) < far(h) - 20 ? { b, e } : null;
+    }
     place(k) {
       const { s, P } = this, type = P.q[k].type, D = B[type], h = this.home, foe = this.front;
       const fx = foe.x - h.x, fy = foe.y - h.y, fl = hyp(fx, fy) || 1;
-      let best = null, bs = 1e9;
+      let best = null, bs = 1e9; const out = type === 'gate' && s.has(P.id, type);
       const ore = type === 'refinery' ? this.oreSpot() : null;
       const own = s.blds.filter(b => b.p === P.id && !b.dead && b.type !== 'derrick'), hot = own.find(b => B[b.type].blast); // hot: something that may blow up, to keep away from
-      for (let y = Math.max(2, (h.y | 0) - 20); y < Math.min(N - 4, h.y + 20); y++) for (let x = Math.max(2, (h.x | 0) - 20); x < Math.min(N - 4, h.x + 20); x++) {
+      if (out) best = this.plant(type); else for (let y = Math.max(2, (h.y | 0) - 20); y < Math.min(N - 4, h.y + 20); y++) for (let x = Math.max(2, (h.x | 0) - 20); x < Math.min(N - 4, h.x + 20); x++) {
         const cx = x + D.w / 2, cy = y + D.h / 2; let sc;
         const dh = hyp(cx - h.x, cy - h.y);
         if (type === 'tower') { const f = ((cx - h.x) * fx + (cy - h.y) * fy) / fl; sc = Math.abs(dh - 15) - f * 0.5; for (const b of own) if (b.type === type) sc += Math.max(0, 14 - hyp(b.x - cx, b.y - cy)); }
@@ -163,7 +175,7 @@
       return best;
     }
     fight() {
-      const { s, d } = this, army = this.army();
+      const { s, d, P } = this, army = this.army();
       for (const id of this.wave) if (!s.get(id)) this.wave.delete(id);
       this.limp(army); const home = army.filter(u => !this.wave.has(u.id) && u.ord.t !== 'service' && u.ord.t !== 'guard' && !this.post.has(u.id));
       if (this.al && s.tick - this.al.at < 100) {
@@ -183,8 +195,9 @@
         const t = this.target(); if (t) this.gather(go, t);
         this.waves++; this.size = Math.min(d.maxWave, this.size + d.grow); this.next = s.tick + d.gap * TPS;
       }
-      const m = this.meet; if (m) { // everyone has arrived, or enough time has passed: go in together
-        const L = m.ids.map(i => s.get(i)).filter(Boolean), here = L.filter(u => hyp(u.x - m.x, u.y - m.y) < 7).length; if (here < L.length * 0.8 && s.tick < m.until) return;
+      const m = this.meet; if (m && !m.gate && P.credits > 2500 && !P.q.bld && this.n('gate') === 1 && s.has(P.id, 'gate') && s.allowed(P.id, 'gate') && s.tick < m.until - 40 * TPS) { m.gate = 1; this.cmd({ t: 'build', type: 'gate' }); }
+      if (m) { // everyone has arrived, or enough time has passed: go in together
+        const L = m.ids.map(i => s.get(i)).filter(Boolean), here = L.filter(u => hyp(u.x - m.x, u.y - m.y) < 7).length; if ((here < L.length * 0.8 || (P.q.bld && P.q.bld.type === 'gate' && here)) && s.tick < m.until) return; // or the way back is still being built
         this.meet = null; const t = this.target(); if (t && L.length) this.cmd({ t: 'amove', ids: L.map(u => u.id), x: t.x, y: t.y });
       }
       const idle = [...this.wave].map(i => s.get(i)).filter(u => u && u.ord.t === 'idle' && !u.tgt);
@@ -207,6 +220,7 @@
     }
     // Fast and slow units meet short of the target first, so they don't arrive one at a time.
     gather(go, t) {
+      const g = this.portal(t); if (g) { this.meet = { ids: go.map(u => u.id), x: g.e.x, y: g.e.y, until: this.s.tick + 120 * TPS }; this.cmd({ t: 'warp', ids: this.meet.ids, id: g.b.id }); return; }
       const { s } = this, h = this.home, l = hyp(t.x - h.x, t.y - h.y) || 1, k = Math.max(0.3, 1 - 24 / l), c = s.nearest(h.x + (t.x - h.x) * k, h.y + (t.y - h.y) * k, s.regionOf(h)), ids = go.map(u => u.id); if (c < 0) { this.cmd({ t: 'amove', ids, x: t.x, y: t.y }); return; }
       this.meet = { ids, x: c % N + 0.5, y: (c / N | 0) + 0.5, until: s.tick + 100 * TPS }; this.cmd({ t: 'amove', ids, x: this.meet.x, y: this.meet.y });
     }

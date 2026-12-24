@@ -94,6 +94,13 @@
       b.box(0, 0.05, 1.1, 0.8, 0.45, 0.5, C.conc).box(0, 0.5, 1.1, 0.86, 0.07, 0.56, C.team, T1).box(0, 0.22, 1.36, 0.55, 0.14, 0.02, C.glass, { g: 0.6, b: 0 }).each([-1.15, 1.15], (p, x) => p.box(x, 0.05, 0, 0.3, 0.42, 0.7, C.drab2).each([-0.2, 0, 0.2], (q, z) => q.box(x * 1.14, 0.15, z, 0.02, 0.22, 0.1, C.black, { b: 0 }))).each([-0.35, 0.35], (p, x) => p.box(x, 0.12, 1.37, 0.12, 0.12, 0.015, C.brass, { b: 0 }));
       return def([{ g: b.done() }], 2.2);
     },
+    gate: () => { // a ring standing on edge between two pylons, filled with light, over a round plate to step onto
+      const GLOW = 0x35c4f0, b = slab(2, 2).cyl(0, 0.05, 0, 0.72, 0.66, 0.1, C.conc, { s: 20 }).ring(0, 0.15, 0, 0.56, 0.03, GLOW, { g: 1, s: 24 }).cyl(0, 0.14, 0, 0.5, 0.5, 0.02, C.dark, { s: 20 });
+      for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, c = Math.cos(a), s = Math.sin(a); b.box(c * 0.6, 0.86 + s * 0.6 - 0.06, 0, 0.13, 0.25, 0.2, i % 4 ? C.steel : C.team, { rz: a, t: i % 4 ? 0 : 1, b: 0.012 }).box(c * 0.51, 0.86 + s * 0.51 - 0.02, 0, 0.03, 0.2, 0.1, GLOW, { rz: a, g: 1, b: 0 }); }
+      b.cyl(0, 0.86, 0, 0.5, 0.5, 0.03, 0x1c7fb8, { ax: 'z', s: 24, g: 0.7 }).cyl(0, 0.86, 0, 0.27, 0.27, 0.045, 0x8fe6ff, { ax: 'z', s: 20, g: 0.8 });
+      for (const x of [-1, 1]) b.box(x * 0.78, 0.05, 0, 0.24, 0.95, 0.4, C.conc2).box(x * 0.78, 1, 0, 0.3, 0.07, 0.46, C.team, T1).cyl(x * 0.78, 1.07, 0, 0.04, 0.02, 0.4, C.dark, { s: 6 }).sph(x * 0.78, 1.5, 0, 0.05, GLOW, { g: 1, s: 8, v: 6 }).box(x * 0.72, 0.05, -0.66, 0.34, 0.36, 0.42, C.drab2).box(x * 0.72, 0.41, -0.66, 0.38, 0.05, 0.46, C.team, T1).bar([x * 0.72, 0.3, -0.48], [x * 0.72, 0.5, -0.18], 0.035, 0.035, C.black, { s: 5 });
+      return def([{ g: b.done() }], 1.6);
+    },
     atom: () => { // a round reactor hall, a big cooling tower and a turbine house between them
       const b = slab(3, 3), V = (r, y) => new THREE.Vector2(r, y), GLOW = 0xb6ff8a;
       b.cyl(-0.62, 0.05, -0.5, 0.74, 0.74, 0.62, C.conc, { s: 24 }).add(new THREE.LatheGeometry([V(0.74, 0), V(0.71, 0.22), V(0.6, 0.44), V(0.4, 0.61), V(0.18, 0.7), V(0, 0.72)], 24), -0.62, 0.67, -0.5, C.white).ring(-0.62, 0.68, -0.5, 0.75, 0.05, C.team, { t: 1, s: 28 }).cyl(-0.62, 1.37, -0.5, 0.12, 0.1, 0.12, C.steel, { s: 10 });

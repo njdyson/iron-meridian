@@ -155,6 +155,7 @@
         case 'wall': this.build(P, c); break;
         case 'bed': for (const u of mine(c.ids)) if (this.canBed(u)) this.bed(u, c.on !== false); break;
         case 'service': { const b = this.get(c.id); if (this.bay(p, b)) for (const u of mine(c.ids)) if (this.canService(u)) this.order(u, { t: 'service', id: b.id }); break; }
+        case 'warp': { const b = this.get(c.id); if (!b || b.unit) break; if (this.barred(p, b)) { this.emit('deny', { p, why: 'truce' }); break; } for (const u of mine(c.ids)) if (this.canWarp(u, b) && !this.noWarp(b)) this.order(u, { t: 'warp', id: b.id }); break; }
         case 'lay': { // a line of mines, shared out among the Sappers. Or clear the enemy's round one place. add: after what they are already doing
           const give = (u, o) => { if (c.add && u.ord.t === 'lay' && !u.crew) { const q = u.ord.next = u.ord.next || []; if (q.length < 20) q.push(o); } else this.order(u, o); };
           const us = mine(c.ids).filter(u => u.type === 'sapper'); if (!us.length) break;
@@ -815,7 +816,7 @@
       if (type === 'house' && !home) home = { k: 0, rot: 0 }; const d = home ? Object.assign({}, HOMES[home.k], G.map.homeSize(home)) : Object.assign({}, B[type], this.span(type, r4));
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
-        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, arms: 0, want: 0, mis: null,
+        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, arms: 0, want: 0, mis: null, warm: 0, turn: 0,
       };
       b.pt = b.ta; if (home) { b.k = home.k; b.rot = home.rot; }
       this.blds.push(b); this.ents.set(b.id, b);
@@ -833,7 +834,7 @@
       const L = [], [fx, fy] = FACE[r]; for (let k = 0; k < deep; k++) for (let j = 0; j < (fx ? h : w); j++) { const x = fx > 0 ? cx + w + k : fx < 0 ? cx - 1 - k : cx + j, y = fy > 0 ? cy + h + k : fy < 0 ? cy - 1 - k : cy + j; if (x >= 0 && y >= 0 && x < N && y < N) L.push(y * N + x); } return L;
     }
     canPlace(p, type, cx, cy, r = 0) {
-      const D = B[type], d = this.span(type, r); if (cx < 1 || cy < 1 || cx + d.w > N - 1 || cy + d.h > N - 1 || !this.nearBase(p, cx, cy, d.w, d.h, D.reach || 4, D.q === 'def' && type !== 'silo')) return false; // the test that rules out most places comes first: the computer tries hundreds
+      const D = B[type], d = this.span(type, r); if (cx < 1 || cy < 1 || cx + d.w > N - 1 || cy + d.h > N - 1 || !(this.nearBase(p, cx, cy, d.w, d.h, D.reach || 4, D.q === 'def' && type !== 'silo') || (type === 'gate' && this.outpost(p, cx, cy, d.w, d.h)))) return false; // the test that rules out most places comes first: the computer tries hundreds
       const P = this.players[p]; if (D.front) for (const i of this.apron(cx, cy, d.w, d.h, r, 1)) if (!this.pass(i) || this.map.type[i] !== T.GROUND || !P.expl[i]) return false;
       for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
         const i = (cy + y) * N + cx + x;
@@ -843,10 +844,10 @@
       for (const u of this.units) if (!u.fly && u.p !== p && !u.dead && u.x > cx && u.x < cx + d.w && u.y > cy && u.y < cy + d.h) return false;
       return true;
     }
-    // Is this within reach of the base? guard: for a defence, which may also stand beside a derrick or a repair bay. Nothing is ever built off a defence, so they can't creep forward
+    // Is this within reach of the base? guard: for a defence, which may also stand beside a derrick or a repair bay. Nothing is ever built off a defence or a teleporter, so they can't creep forward
     nearBase(p, cx, cy, w, h, far, guard) {
       for (const b of this.blds) {
-        if (b.p !== p || b.dead || b.wp || b.type === 'tower' || (!guard && (b.type === 'derrick' || b.type === 'depot'))) continue;
+        if (b.p !== p || b.dead || b.wp || b.type === 'tower' || b.type === 'gate' || (!guard && (b.type === 'derrick' || b.type === 'depot'))) continue;
         const gx = Math.max(b.cx - (cx + w), cx - (b.cx + b.w), 0), gy = Math.max(b.cy - (cy + h), cy - (b.cy + b.h), 0);
         if (Math.max(gx, gy) <= far) return true;
       }
@@ -863,10 +864,13 @@
     }
     has(p, type) { for (const b of this.blds) if (b.p === p && b.type === type && !b.dead && b.up >= 1) return true; return false; }
     count(p, type) { let n = 0; for (const e of (U[type] ? this.units : this.blds)) if (e.p === p && e.type === type && !e.dead) n++; if (U[type]) for (const e of this.inside()) if (e.p === p && e.type === type && !e.dead) n++; return n; }
+    // Whether player p has as many of type as there can be, and what they still have to build before it can be: nothing for a plant whose plans they stole
+    full(p, type) { const d = U[type] || B[type]; return !!d.max && this.count(p, type) >= d.max; }
+    missing(p, type) { return PLANTS[type] && this.players[p].plans.includes(type) ? [] : (U[type] || B[type]).req.filter(r => !this.has(p, r)); }
     allowed(p, type) { return !this.full(p, type) && !this.missing(p, type).length; }
     enqueue(P, type) {
       const d = U[type] || B[type]; if (!d || !d.q || d.line || !this.allowed(P.id, type)) return;
-      if (!U[type]) { if (!P.q[d.q]) P.q[d.q] = { type, prog: 0, paid: 0, ready: false, cost: this.price(P.id, type) }; return; }
+      if (!U[type]) { if (!P.q[d.q]) P.q[d.q] = { type, prog: 0, paid: 0, ready: false }; return; }
       const q = P.q[d.q]; if (q.length < 30) q.push({ type, prog: 0, paid: 0 });
     }
     dequeue(P, type) {
@@ -887,7 +891,7 @@
       for (const k of ['bld', 'def']) {
         const it = P.q[k]; if (!it || it.ready) continue;
         if (!this.has(P.id, 'hq')) { P.credits += it.paid; P.q[k] = null; continue; }
-        if (advance(it, { cost: it.cost, time: B[it.type].time }, this.count(P.id, 'hq'))) { it.ready = true; this.emit('ready', { p: P.id, type: it.type }); }
+        if (advance(it, B[it.type], this.count(P.id, 'hq'))) { it.ready = true; this.emit('ready', { p: P.id, type: it.type }); }
       }
       for (const b of this.blds) if (b.want && b.p === P.id && !b.dead) { b.mis = b.mis || { prog: 0, paid: 0 }; if (advance(b.mis, MISSILE, 1)) { b.mis = null; b.want--; b.arms++; this.emit('superready', { p: P.id, id: b.id }); } }
       for (const [k, home] of [['inf', 'barracks'], ['veh', 'factory'], ['air', 'airpad']]) {
@@ -895,7 +899,7 @@
         const from = this.blds.filter(b => b.p === P.id && b.type === (D.from || home) && !b.dead && b.up >= 1);
         if (!from.length || !this.allowed(P.id, q[0].type)) { if (!from.length && k !== 'air') { for (const it of q) P.credits += it.paid; q.length = 0; } else { P.credits += q[0].paid; q.shift(); } continue; }
         q[0].full = !this.fits(P.id, q[0].type); if (q[0].full) continue; // waits until there is room
-        if (!advance(q[0], { cost: this.price(P.id, q[0].type), time: D.time }, from.length, k === 'veh' ? 1 / P.slow : 1)) continue;
+        if (!advance(q[0], D, from.length, k === 'veh' ? 1 / P.slow : 1)) continue;
         const it = q.shift(), b = this.outlet(P.id, D.from || home);
         const door = this.before(b, -0.4), u = this.addUnit(it.type, P.id, k === 'air' ? b.x : door.x, k === 'air' ? b.y : door.y, door.a);
         P.stat.built++; if (P.vets[k]) { u.rank = 1; u.xp = D.cost * 2.5; }
@@ -1099,6 +1103,7 @@
       if (u.crew) { this.helm(u); return; }
       if (u.bay) { this.inBay(u); return; } if (u.ghost && !ORE[u.type]) u.ghost = 0;
       if (o.t === 'service') { this.service(u, o); if (ORE[u.type] && u.ord === o) { this.drive(u); if (D.turret) u.ta = u.a; return; } if (u.ord !== o) return; }
+      if (o.t === 'warp') { this.warping(u, o); if (u.ord === o) { this.drive(u); if (D.turret) u.ta = u.a; } return; }
       if (ORE[u.type]) { this.harvest(u); this.drive(u); if (D.turret) this.cover(u); return; }
       if (D.jet) { this.jet(u); return; } if (D.plane) { this.lift(u); return; }
       if (D.fly && u.hp < u.max && this.tick % 20 === 0) { const b = this.padOf(u); if (b && hyp(b.x - u.x, b.y - u.y) < 2.5) u.hp = Math.min(u.max, u.hp + u.max * 0.03 * PACE.mend); }
@@ -1306,7 +1311,7 @@
     sum() {
       let h = this.tick; const mix = v => { h = (Math.imul(h ^ (v | 0), 16777619) + 12345) | 0; };
       for (const u of this.units.concat(this.inside())) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); mix(u.in); }
-      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.arms * 16 + b.want); if (b.mis) mix(b.mis.prog * 1e6); } for (const b of this.spans) { mix(b.hp * 10); mix(b.dead); } for (const b of this.bricks) { mix(b.id); mix(b.hp * 10); } for (const q of this.bombs) mix(q.at); for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
+      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.arms * 16 + b.want); mix(b.warm); if (b.mis) mix(b.mis.prog * 1e6); } for (const b of this.spans) { mix(b.hp * 10); mix(b.dead); } for (const b of this.bricks) { mix(b.id); mix(b.hp * 10); } for (const q of this.bombs) mix(q.at); for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
       return h;
     }
   }
