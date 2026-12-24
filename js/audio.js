@@ -1,8 +1,18 @@
 // All sound is synthesised in the browser: no audio files.
 (function (G) {
   let ac = null, out, sfx, mus, noise; const last = {}; const set = { sound: 0.7, music: 0, voice: true };
+  // An iPhone mutes a page's sounds along with its ringer unless the page says it plays media, as a video does. That also stops
+  // music from other apps, so with the sound turned off here it is given back.
+  function session() { try { if (navigator.audioSession) navigator.audioSession.type = set.sound > 0 || set.music > 0 ? 'playback' : 'ambient'; } catch (e) { /* not on this browser */ } }
+  // Phones stop the sound after a call or a look at another app ('interrupted' on an iPhone), and only let a finished tap start it
+  function wake() { if (ac && ac.state !== 'running') ac.resume().catch(() => {}); }
+  let spoke = false;
+  function tap(e) { wake(); if (e.type !== 'touchend' || spoke || !set.voice || set.sound <= 0) return; spoke = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* no speech here */ } } // the first words must come from a tap as well
+  for (const t of ['touchend', 'click']) addEventListener(t, tap, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !ac || !matchMedia('(pointer: coarse)').matches) return; ac.suspend().then(() => ac.resume()).catch(() => {}); }); // it can say it is running and be silent: off and on again cures that
   function init() {
-    if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
+    if (ac) { wake(); return; }
+    session();
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     out = ac.createDynamicsCompressor(); out.threshold.value = -16; out.ratio.value = 6; out.connect(ac.destination);
     sfx = ac.createGain(); sfx.gain.value = set.sound; sfx.connect(out); mus = ac.createGain(); mus.gain.value = set.music * 0.4; mus.connect(out);
@@ -68,7 +78,7 @@
       if (bar > 3 && (b === 0 || b === 6 || b === 12)) for (const n of [24, 31, 36]) tone(mus, t, sp * (b === 12 ? 3.5 : 2), f(n), f(n) * 0.995, 0.1, 'sawtooth'); step++; next += sp;
     }
   }
-  function apply(o) { Object.assign(set, o); if (sfx) sfx.gain.value = set.sound; if (mus) mus.gain.value = set.music * 0.4; if (!timer) timer = setInterval(tick, 80); if (!set.voice) try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
+  function apply(o) { Object.assign(set, o); if (ac) session(); if (sfx) sfx.gain.value = set.sound; if (mus) mus.gain.value = set.music * 0.4; if (!timer) timer = setInterval(tick, 80); if (!set.voice) try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
   // The engine of the vehicle you sit in, tone times as high as a tank's. v: 0 to 1, how fast; push: 0 to 1, how hard it is working
   let eng = null;
   function engine(on, v = 0, push = 0, tone = 1) {
