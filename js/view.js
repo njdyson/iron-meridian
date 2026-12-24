@@ -268,10 +268,14 @@
         const e = s.get(id); if (!e || !this.seen(e)) continue; const mine = e.p === this.viewer, pal = !mine && this.viewer >= 0 && s.ally && s.ally(this.viewer, e.p), c = mine ? [0.75, 1, 0.55] : pal ? [0.45, 0.75, 1] : e.p < 0 ? [1, 0.95, 0.7] : [1, 0.35, 0.25];
         if (e.unit) { const x = e.px + (e.x - e.px) * al, z = e.py + (e.y - e.py) * al; g.put(x, this.floor(e, x, z) + 0.05, z, (e.r + 0.16) * 2.3, 0, 7, c[0], c[1], c[2], 0.95, 0.2); }
         else if (e.deck) { const d = e.deck, [ux, uy] = s.lane(d), n = Math.round(d.len / 0.55); for (let i = 0; i <= n; i++) for (const k of [-1, 1]) { const a = (i / n - 0.5) * d.len, q = k * (d.w / 2 - 0.35); g.put(e.x + ux * a - uy * q, 0.16, e.y + uy * a + ux * q, 0.24, 0, 0, c[0], c[1], c[2], 0.9, 0.4); } }
-        else { for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) g.put(e.cx + x + 0.5, w.raw(e.x, e.y) + 0.12, e.cy + y + 0.5, 1.12, 0, 6, c[0], c[1], c[2], 0.35, 0.3); if (mine && e.rally) { const y0 = w.at(e.x, e.y) + 0.15, y1 = w.at(e.rally.x, e.rally.y) + 0.1; const o = s.before(e, 0), d = hyp(e.rally.x - o.x, e.rally.y - o.y), n = Math.min(80, Math.floor(d / 0.5)); void y0; for (let i = 1; i < n; i++) { const x = o.x + (e.rally.x - o.x) * i / n, z = o.y + (e.rally.y - o.y) * i / n; g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, 0.2, 0, 0, c[0], c[1], c[2], 0.85, 0.4); } this.push(this.flagG, this.base(e.rally.x, y1 - 0.1, e.rally.y, Math.sin(this.t * 2.3) * 0.25 - 0.6, false, 1.3), this.color(e.p), 0, 0); g.put(e.rally.x, y1, e.rally.y, 0.7, 0, 7, c[0], c[1], c[2], 0.9, 0.2); } }
+        else { for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) g.put(e.cx + x + 0.5, w.raw(e.x, e.y) + 0.12, e.cy + y + 0.5, 1.12, 0, 6, c[0], c[1], c[2], 0.35, 0.3); if (e.type === 'gate' && mine) { const o = s.exitOf(e); if (o) { const d = hyp(o.x - e.x, o.y - e.y), n = Math.floor(d / 0.7); for (let i = 1; i < n; i++) { const f = (i + this.t * 2 % 1) / n, x = e.x + (o.x - e.x) * f, z = e.y + (o.y - e.y) * f; g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, 0.2, 0, 0, 0.45, 0.95, 1, 0.8, 0.5); } } } if (mine && e.rally) { const y0 = w.at(e.x, e.y) + 0.15, y1 = w.at(e.rally.x, e.rally.y) + 0.1; const o = s.before(e, 0), d = hyp(e.rally.x - o.x, e.rally.y - o.y), n = Math.min(80, Math.floor(d / 0.5)); void y0; for (let i = 1; i < n; i++) { const x = o.x + (e.rally.x - o.x) * i / n, z = o.y + (e.rally.y - o.y) * i / n; g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, 0.2, 0, 0, c[0], c[1], c[2], 0.85, 0.4); } this.push(this.flagG, this.base(e.rally.x, y1 - 0.1, e.rally.y, Math.sin(this.t * 2.3) * 0.25 - 0.6, false, 1.3), this.color(e.p), 0, 0); g.put(e.rally.x, y1, e.rally.y, 0.7, 0, 7, c[0], c[1], c[2], 0.9, 0.2); } }
       }
       if (this.aim) g.put(this.aim.x, w.raw(this.aim.x, this.aim.y) + 0.1, this.aim.y, (this.aim.r || 5.5) * 2, this.t * 0.5, 3, 1, 0.25, 0.15, 0.9, 0.5);
       for (const q of s.shots) if (q.k === 'nuke' && q.p === this.viewer) g.put(q.tx, w.raw(q.tx, q.ty) + 0.1, q.ty, 10 + Math.sin(this.t * 8), 0, 3, 1, 0.25, 0.15, 0.9, 0.5);
+    }
+    zap(x, z) { // someone goes into a teleporter or comes out of one
+      if (this.viewer >= 0 && !this.sim.players[this.viewer].vis[(z | 0) * N + (x | 0)]) return; const fx = this.fx, y = this.world.at(x, z), c = [0.45, 0.95, 1];
+      fx.flash(x, y + 0.35, z, 1.7, c, 0.22); fx.glow(x, y, z, 3.2, [0.2, 0.7, 0.9], 0.35); fx.wave(x, y + 0.08, z, 2.4, 0.4, c); fx.sparks(x, y + 0.3, z, 10, 2, [0.6, 0.95, 1]); for (let i = 0; i < 3; i++) fx.line({ a: [x + (i - 1) * 0.16, y, z], b: [x + (i - 1) * 0.16, y + 1.5 - Math.abs(i - 1) * 0.5, z], w: 0.07, c, life: 0.3, al: 0.8 });
     }
     ghosts() { // building about to be placed
       const { type, x, y, ok, r = 0 } = this.ghost, D = B[type], d = this.sim.span(type, r), g = this.fx.gnd, w = this.world, h = w.raw(x + d.w / 2, y + d.h / 2);
@@ -320,6 +324,7 @@
 
     // ---------- turning events into pictures ----------
     event(e) {
+      if (e.t === 'warp') { this.zap(e.x, e.y); this.zap(e.tx, e.ty); return; }
       const fx = this.fx, w = this.world, near = Math.abs(e.x - this.x) + Math.abs(e.y - this.z) < this.focus.r * 2.6;
       if (e.x !== undefined && this.viewer >= 0) { const v = this.sim.players[this.viewer].vis; if (!v[(e.y | 0) * N + (e.x | 0)] && !(e.t === 'span' && this.sim.get(e.id).cells.some(i => v[i])) && !(e.t === 'fire' && v[(e.ty | 0) * N + (e.tx | 0)])) return; }
       if (e.x !== undefined && !near && e.t !== 'nuke') return;

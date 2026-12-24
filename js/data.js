@@ -50,7 +50,7 @@
     coax: { dmg: 8, cd: 0.15, range: 7, head: 'bullet', v: 0 }, // the machine gun beside the cannon, only for a tank driven by a person
   };
 
-  // The three advanced plants, by building type. Everyone starts alike: a research centre lets you build one, and the plant
+  // The three advanced plants, by building type. Everyone starts alike: a research centre lets you build all three, and each plant
   // opens its units and a defence. What is gained and lost besides lasts while the plant stands: veh is the share of damage that gets
   // through to vehicles and slow how much longer they take to build, spd the speed of everything. The plants' prices, walls and power are in B.
   const PLANTS = {
@@ -58,8 +58,6 @@
     yard: { spd: 1.05, gain: 'Everyone moves 5% faster', loss: 'Thin walls: the easiest plant to knock down' },
     dynamo: { gain: 'Beams and lightning that armour hardly stops', loss: 'Uses a lot of power, and blows up when destroyed' },
   };
-  // What a further plant takes besides: this much more for each one you have, and a weapons lab. Meant so that one comes early and another only late in a battle.
-  const NEXT = { cost: 2000, req: 'lab', most: 2 }; // most: how many plants a player can have at once
   // Missiles are built to order in a silo, one at a time, and paid for as they go. A player can hold as many as they have war factories.
   const MISSILE = { cost: 2500, time: 112 };
 
@@ -109,9 +107,9 @@
     radar: { name: 'Radar station', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -50, sight: 11, q: 'bld', req: ['hq', 'factory'], tip: 'Switches on the minimap, and opens the way to everything advanced. Needs power.' },
     airpad: { name: 'Airfield', w: 3, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 6, spin: 1, hangar: 4, seats: 8, spill: 0.4, q: 'bld', req: ['hq', 'radar'], tip: 'Builds aircraft, and has room for four. Send up to eight soldiers in and a plane drops them by parachute anywhere you have explored.' },
     strip: { name: 'Runway', w: 5, h: 2, hp: 1300, cost: 1800, time: 18, power: -40, sight: 7, jets: 4, q: 'bld', req: ['hq', 'airpad'], tip: 'Extends your airfield so that it can fly jets. Has places for four. Jets on the ground are lost with it.' },
-    lab: { name: 'Weapons lab', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar'], tip: 'Opens the missile silo, the nuclear plant, the best unit of each advanced plant you have, and a second plant.' },
+    lab: { name: 'Weapons lab', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar'], tip: 'Opens the missile silo, the nuclear plant, the teleporter and the best unit of each advanced plant you have.' },
     mill: { name: 'Ore mill', w: 2, h: 2, hp: 1000, cost: 1500, time: 16, power: -40, sight: 5, q: 'bld', req: ['hq', 'radar'], max: 1, tip: 'All ore you bring in is worth 20% more.' },
-    armoury: { name: 'Research centre', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 5, q: 'bld', req: ['hq', 'radar'], tip: 'Lets you build the three advanced plants: Heavy works, Coastal yard and Arc plant. Each opens new units and a defence of its own. You can have two plants at once. If you lose the centre, the plants you have go on working.' },
+    armoury: { name: 'Research centre', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 5, q: 'bld', req: ['hq', 'radar'], tip: 'Lets you build the three advanced plants: Heavy works, Coastal yard and Arc plant. Each opens new units and a defence of its own. If you lose the centre, the plants you have go on working.' },
     works: { name: 'Heavy works', w: 3, h: 3, hp: 2000, cost: 2500, time: 45, power: -60, sight: 6, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens flame troopers, Hail launchers, bastion guns and, with a weapons lab, the Behemoth. Vehicles take 18% less damage while it stands, but 8% longer to build.' },
     yard: { name: 'Coastal yard', w: 3, h: 2, hp: 800, cost: 2500, time: 45, power: -40, sight: 6, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens marksmen, Skimmers that cross water, rocket batteries and, with a weapons lab, the Kestrel bomber. Everyone moves 5% faster while it stands. Its walls are thin.' },
     dynamo: { name: 'Arc plant', w: 3, h: 3, hp: 1200, cost: 2500, time: 45, power: -200, sight: 6, blast: { r: 5.5, dmg: 1000 }, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens coil gunners, Jammers, arc towers and, with a weapons lab, the Lancer. Uses a great deal of power, and when it is destroyed it blows up and takes everything near it along, yours too. Leave room round it.' },
@@ -122,7 +120,8 @@
     arc: { name: 'Arc tower', w: 1, h: 1, hp: 1000, cost: 1500, time: 16, power: -70, sight: 8, w1: 'arc', turret: 0, q: 'def', req: ['hq', 'dynamo'], tip: 'Devastating lightning. Goes dead without power.' },
     battery: { name: 'Rocket battery', w: 1, h: 1, hp: 900, cost: 1000, time: 12, power: -30, sight: 9, w1: 'battery', turret: 4, q: 'def', req: ['hq', 'yard'], tip: 'Rockets for both aircraft and vehicles.' },
     bastion: { name: 'Bastion gun', w: 2, h: 2, hp: 1600, cost: 1700, time: 18, power: -50, sight: 9, w1: 'bastion', turret: 1.6, q: 'def', req: ['hq', 'works'], tip: 'A fortress gun with very long range. Slow, and helpless up close.' },
-    silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 3500, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Builds huge missiles, one at a time, when you order them: $2,500 each and about three minutes. You can hold one for each war factory you have.' },
+    silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 3500, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Builds huge missiles, one at a time, when you order them: $2,500 each and about three minutes. You can hold one for each war factory you have. One silo to a player.' },
+    gate: { name: 'Teleporter', w: 2, h: 2, hp: 900, cost: 2500, time: 30, power: -120, sight: 6, q: 'bld', req: ['hq', 'lab'], max: 2, tip: 'Build two, and whoever you send into one comes out at the other. The first goes in your base. The second can go anywhere you have troops on the ground, but not close to an enemy building. Both go dead when power is low.' },
     depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], max: 4, reach: 25, tip: 'Repairs any vehicle that stands beside it, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
     derrick: { name: 'Oil derrick', w: 2, h: 2, hp: 900, cost: 1000, time: 0, power: 0, sight: 5, req: [], neutral: 1, tip: 'Send an engineer to capture it for steady income. Once it is yours you can build defences beside it. A destroyed one can be repaired by an engineer, who takes it over.' },
     house: { name: 'House', w: 2, h: 2, hp: 1000, cost: 300, time: 0, power: 0, sight: 5, seats: 5, ports: 1, high: 1.15, spill: 0.4, req: [], neutral: 1, tip: 'Soldiers can hide in it and fire from the windows: two in a cabin, eight in a barn or chapel. Nobody sees them until they shoot or an enemy comes close.' },
@@ -151,6 +150,9 @@
   // Spies. see: how far off each enemy unit or building spots one, in cells. Anyone else has to all but bump into them (near). bare: seconds a spy
   // stays exposed after being spotted or hurt. The plans of an advanced plant let you build one at the plain price, whatever else you have. vets: which new units start as veterans from then on, for each
   // kind of building; with that already known, or where there is nothing to learn, it is money instead.
+  // Teleporters. r: how close the edge of a unit has to get, foot and car: seconds before the next one can go through, near: how close to your own troops one can
+  // be built away from the base, clear: how far it has to be from any enemy building you have seen
+  const GATE = { r: 0.7, foot: 1, car: 2, near: 5, clear: 14 };
   const SPY = {
     see: { tower: 7, buggy: 5, engineer: 3.5, spy: 3.5, bunker: 2.5 }, near: 0.8, bare: 6, dark: 40, peek: 90, cash: 2000,
     vets: { barracks: 'inf', factory: 'veh', lab: 'veh', airpad: 'air', strip: 'air', hq: '', armoury: '' },
@@ -216,5 +218,5 @@
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, NEXT, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 28 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 29 };
 })(globalThis.G = globalThis.G || {});

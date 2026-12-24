@@ -11,7 +11,7 @@
   // All players must have exactly the same rules. This is a fingerprint of the files that make up the battle.
   const rules = (async () => {
     if (!/^http/.test(location.protocol)) return ''; // opened as a file: no online play
-    let h1 = 5381, h2 = 52711; for (const f of ['data', 'num', 'map', 'custom', 'sim', 'air', 'spy', 'plants', 'truce', 'ai']) { const el = document.querySelector(`script[src*="js/${f}.js"]`), t = await (await fetch(el.src)).text(); for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 13) continue; h1 = Math.imul(h1, 33) ^ c; h2 = Math.imul(h2, 65599) + c | 0; } }
+    let h1 = 5381, h2 = 52711; for (const f of ['data', 'num', 'map', 'custom', 'sim', 'air', 'spy', 'gate', 'truce', 'ai']) { const el = document.querySelector(`script[src*="js/${f}.js"]`), t = await (await fetch(el.src)).text(); for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 13) continue; h1 = Math.imul(h1, 33) ^ c; h2 = Math.imul(h2, 65599) + c | 0; } }
     return G.data.VERSION + '-' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
   })(); rules.catch(() => { /* said again when someone tries to play */ });
 
@@ -24,7 +24,7 @@
       if (typeof v === 'number') { if (!Number.isFinite(v) || Math.abs(v) > 1e9) return null; o[k] = v; } else if (typeof v === 'string') { if (v.length > 40 || (k !== 't' && own(Object.prototype, v))) return null; o[k] = v; } else if (typeof v === 'boolean') o[k] = v;
       else if (Array.isArray(v)) { if (v.length > 1000 || !v.every(Number.isInteger)) return null; o[k] = v.slice(); } else if (v !== null && v !== undefined) return null;
     }
-    const need = { move: 'ixy', amove: 'ixy', attack: 'in', stop: 'i', harvest: 'ic', dock: 'in', enter: 'in', mend: 'in', service: 'in', load: 'in', unload: 'i', jump: 'nxy', guard: 'in', bed: 'i', explore: 'i', patrol: 'ip', deploy: 'i', lay: 'ixyk', rally: 'ixy', place: 'xyb', sell: 'n', repair: 'n', primary: 'n', super: 'xy', crew: 'n', helm: 'h', missile: 'n', scrap: 'n', build: 't', cancel: 't' }[c.t] || '';
+    const need = { move: 'ixy', amove: 'ixy', attack: 'in', stop: 'i', harvest: 'ic', dock: 'in', enter: 'in', mend: 'in', service: 'in', warp: 'in', load: 'in', unload: 'i', jump: 'nxy', guard: 'in', bed: 'i', explore: 'i', patrol: 'ip', deploy: 'i', lay: 'ixyk', rally: 'ixy', place: 'xyb', sell: 'n', repair: 'n', primary: 'n', super: 'xy', crew: 'n', helm: 'h', missile: 'n', scrap: 'n', build: 't', cancel: 't' }[c.t] || '';
     for (const q of need) if (!{ i: () => Array.isArray(o.ids), p: () => Array.isArray(o.pts), x: () => typeof o.x === 'number', y: () => typeof o.y === 'number', n: () => Number.isInteger(o.id), h: () => ['f', 's', 'a', 'r', 'g'].every(k => typeof o[k] === 'number'), c: () => o.cell === undefined || Number.isInteger(o.cell), t: () => typeof o.type === 'string', k: () => typeof o.k === 'string' && (o.x2 === undefined) === (o.y2 === undefined) && [o.x2, o.y2].every(v => v === undefined || typeof v === 'number'), b: () => own(B, o.type) && Number.isInteger(o.x) && Number.isInteger(o.y) && (o.r === undefined || [0, 1, 2, 3].includes(o.r)) }[q]()) return null;
     return o;
   }
