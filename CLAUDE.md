@@ -55,6 +55,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - Smoke piles up many layers deep, so `Quads` in `fx.js` works out fog and colour once per puff, not per pixel. Keep its fragment shader to one texture read.
 - `View.draw` moves `info.render.frame` on before it renders. Without that three.js skips new positions in frames without a shadow pass, and units move at half the frame rate from detail level 2.
 - Shadows are read straight from the shadow map's depth picture (`World.shadows`), one read per pixel. Change its size only through that function. `World.fitSun` turns the map with the camera and fits it to what is on screen, which keeps shadow edges sharp: `aimSun`, a plain square, is only for the tank view.
+- Vehicles lie on their four corners (`View.rest`), 24 degrees at most (`STEEP`), flat on bridges, and ease from one slope to the next: Nick saw them stand on impossible angles at the foot of cliffs. `World.heights` keeps the foot of a cliff half a cell behind where vehicles must stop, for the same reason. It is all picture: the rules know no heights.
 - `Sim.field(goal, hov, here)` works out distances only as far as `here`. Walk downhill from `here` and read nothing else from it.
 - `View.level(0..5)` steps detail down when frames are slow and back up when they are smooth. Lower sharpness last: small units blur first.
 - Soldiers are posed in `View.model` (legs, aim, kneel). Wrecks and fallen soldiers (`View.remains`) are pictures only and must never reach the simulation.
@@ -122,6 +123,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `node test/garrison.js [map]`: towers, houses and the marksman's scope on the real page, with pictures.
 - `node test/spans.js`: the rules for bridges falling and being mended, and derricks repaired. `node test/fall.js [map]`: the same on the real page with a mouse, with pictures.
 - `node test/ride.js [map]`: driving a tank and a scout car and walking a rifleman on the real page, with a replay check. Numbers for handling, ramming and soldiers are in `test/rules.js`.
+- `node test/lie.js [map,map]`: how vehicles lie on the ground at every place they can stand.
 - `node test/crowd.js [map] [seed]`: how much fighting units overlap. Badly overlapped should stay near or under 1%.
 - `node test/bridge.js [seed]`: units stay between the railings (`Sim.deck`).
 - `node test/play.js`: real page, real mouse and keyboard. `node test/phone.js`: touch layout.
