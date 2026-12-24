@@ -16,7 +16,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/forts.js`: walls, mines, explosives and the repair bay. Also part of `Sim`, so all its rules apply.
 - `js/gate.js`: teleporters. Also part of `Sim`.
 - `js/truce.js`: the opening truce, also part of `Sim`, plus `G.truce` (lengths, border lines) for the page.
-- `js/tree.js`: the tech tree, a pop-up diagram (I, or the Tech tree button in a battle). Nick asked for it so that it is clear what each building does. Lines and lists come from `req` in `data.js`, so a new unit turns up by itself. A new building needs a place and a few words in `AT`.
+- `js/tree.js`: the tech tree, a pop-up diagram (I, or the Tech tree button in a battle). Nick asked for it so that it is clear what each building does. Lines and lists come from `req` in `data.js`, so a new unit turns up by itself. A new building needs a place and a few words in `AT`. All boxes are one colour, and the words don't repeat what the lines show: Nick's wish.
 - `js/guide.js`, `css/guide.css`: the guide on the setup screen (Guide), with the tech tree and every unit and building. Nick asked for it. It reads `data.js` and `tree.js`, so a new unit turns up by itself; extra abilities go in `MORE`. The tables of damage, shots and time (`kill`) must match `Sim.fire`, which the test checks: Nick found bare percentages unclear. A new building needs a place in `WIDE` and `SLIM`. `node tools/guide.js out` makes the same thing as a stand-alone page, for the Claude artifact.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
 - `js/models2.js`: models for the later units and buildings, plus the parachute.
