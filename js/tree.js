@@ -6,10 +6,10 @@
   const AT = {
     hq: [1, 2, 'Puts up buildings'], power: [1, 3, 'Makes power'], barracks: [2, 4, 'Trains soldiers'], refinery: [2, 3, 'Turns ore into money'],
     factory: [3, 3, 'Builds vehicles'], radar: [3, 4, 'Opens all to its right'], depot: [3, 1, 'Vehicles drive in for repairs'],
-    armoury: [4, 2, 'Opens advanced plants'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens the strongest weapons'], airpad: [4, 7, 'Aircraft and paratroopers'],
-    works: [5, 1, 'Tougher vehicles'], yard: [5, 2, 'Everyone is faster'], dynamo: [5, 3, 'Beams and lightning'], silo: [5, 4, 'Builds huge missiles'], gate: [5, 5, 'Two make a short cut'], atom: [5, 6, 'Lots of power, huge blast'], strip: [5, 7, 'Jets for quick strikes'],
+    armoury: [4, 2, 'Opens advanced plants'], mill: [4, 3, 'Ore is worth 20% more'], lab: [4, 4, 'Opens advanced technology'], airpad: [4, 7, 'Aircraft and paratroopers'],
+    works: [5, 1, 'Tougher vehicles'], yard: [5, 2, 'Fast raiders, everyone faster'], dynamo: [5, 3, 'Beams and lightning'], silo: [5, 4, 'Builds huge missiles'], gate: [5, 5, 'Two make a short cut'], atom: [5, 6, 'Lots of power, huge blast'], strip: [5, 7, 'Jets for quick strikes'],
   };
-  const MADE = { inf: 'barracks', veh: 'factory', air: 'airpad' }, needsOf = k => B[k].req, star = k => !AT[k] && home[k] !== 'lab' && def(k).req.includes('lab'); // star: made at a plant, but needs the lab as well
+  const MADE = { inf: 'barracks', veh: 'factory', air: 'airpad' }, needsOf = k => B[k].req, star = k => !AT[k] && home[k] !== 'lab' && def(k).req.includes('lab'); // star: made at a plant, but needs the research centre (`lab`) as well
   const above = {}; for (const k in AT) (function up(q) { if (!above[q]) { above[q] = new Set(); for (const r of needsOf(q)) { above[q].add(r); up(r); for (const s of above[r]) above[q].add(s); } } })(k); // everything that has to come first
   const from = k => needsOf(k).filter(r => !needsOf(k).some(s => s !== r && above[s].has(r))); // without what goes without saying
   // The building that opens k: the plant if there is one, or else the one that comes last
@@ -43,7 +43,7 @@
   function tell(k) { // the words underneath, and the way there lit up
     k = k || pin; const o = $('tr-info'), at = AT[k] ? k : home[k], path = new Set(at ? [at, ...above[at]] : []); if (k && !AT[k]) for (const r of def(k).req) { path.add(r); for (const q of above[r]) path.add(q); }
     for (const q in AT) $('tn-' + q).classList.toggle('path', path.has(q)); for (const p of [...document.querySelectorAll('#tr-lines path')]) { const on = path.has(p.dataset.a) && path.has(p.dataset.b); p.classList.toggle('on', on); if (on) p.parentNode.append(p); } document.querySelectorAll('#tr-map button').forEach(b => b.classList.toggle('on', !!k && b.dataset.k === k)); o.textContent = '';
-    if (!k) { el('p', '', 'Work your way to a radar station. From there, choose: a research centre for the three advanced plants, a weapons lab for missiles and teleporters, or an airfield.', o); el('p', '', `Each advanced plant opens its own soldiers, vehicles and defence. ★ means it needs a weapons lab too.`, o); el('p', '', (document.documentElement.classList.contains('touch') ? 'Tap anything to see what it does.' : 'Point at anything to see what it does. Click to keep it there.'), o); return; }
+    if (!k) { el('p', '', 'Work your way to a radar station. From there, choose: a weapons lab for the three advanced plants, a research centre for teleporters, missiles and nuclear power, or an airfield.', o); el('p', '', `Each advanced plant opens its own soldiers, vehicles and defence. ★ means it needs a research centre too.`, o); el('p', '', (document.documentElement.classList.contains('touch') ? 'Tap anything to see what it does.' : 'Point at anything to see what it does. Click to keep it there.'), o); return; }
     const d = def(k), h = el('h3', '', d.name, o), w = d.w1 ? W[d.w1] : d.w && W[d.w]; el('span', '', [d.cost ? money(d.cost) : '', d.power ? `${d.power > 0 ? '+' : ''}${d.power} power` : '', w ? `fires ${w.range} cells` : ''].filter(Boolean).join(', '), h); el('p', '', d.tip, o);
     const f = AT[k] ? from(k) : reqs(k), made = !AT[k] && MADE[d.q];
     const facts = el('p', 'facts', '', o); if (f.length) facts.append(el('span', '', `Needs: ${all(f)}`));

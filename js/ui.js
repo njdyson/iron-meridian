@@ -13,8 +13,8 @@
     ['bld', 'Buildings (Q)', 'M3 21V9l6-4v4l6-4v4l6-4v16H3zm4-3h3v-4H7v4zm6 0h3v-4h-3v4z'], ['def', 'Defences (W)', 'M12 2l8 3v6c0 5-3.4 9.300-8 11-4.600-1.700-8-6-8-11V5l8-3z'],
     ['inf', 'Infantry (E)', 'M12 2a4 4 0 014 4H8a4 4 0 014-4zM9 7h6a3 3 0 01-6 0zM6 12h12l1 5h-3v5H8v-5H5l1-5z'], ['veh', 'Vehicles and aircraft (T)', 'M9 7h7l1 3h2a3 3 0 013 3v1H2v-1a3 3 0 013-3h2l2-3zM16 8h7v1.500h-6.500zM4 15h16a2.500 2.500 0 010 5H4a2.500 2.500 0 010-5z'],
   ];
-  const def = k => U[k] || B[k], plantOf = k => def(k).req.find(r => PLANTS[r]), ours = k => !plantOf(k) || sim.count(ME, plantOf(k)) > 0; // the plant that opens something, and whether that is close enough to show it
-  const itemsOf = t => (t === 'inf' || t === 'veh' ? Object.keys(U).filter(k => U[k].q === t || (t === 'veh' && U[k].q === 'air')) : Object.keys(B).filter(k => B[k].q === t)).filter(ours);
+  const def = k => U[k] || B[k], queued = k => { const q = me().q[def(k).q]; return !!q && (U[k] ? q.some(i => i.type === k) : q.type === k); }, offered = k => sim.allowed(ME, k) || queued(k); // the lists hold what can be ordered now, and what is on order. The tech tree shows the rest
+  const kinds = t => t === 'inf' || t === 'veh' ? Object.keys(U).filter(k => U[k].q === t || (t === 'veh' && U[k].q === 'air')) : Object.keys(B).filter(k => B[k].q === t), itemsOf = t => kinds(t).filter(offered);
   const me = () => sim.players[ME], cmd = c => net ? net.cmd(c) : sim.issue(ME, c), chosen = () => [...sel].map(i => sim.get(i)).filter(e => e && !e.dead && !e.in);
   const known = e => sim.known(ME, e); // whose something is, as far as we can tell: an enemy may be hiding in a house
   const army = () => chosen().filter(e => e.unit && e.p === ME);
@@ -26,7 +26,7 @@
   let out = false, watching = false; // our base is gone while others fight on, and whether we stayed to watch
   function begin(s, log, link) { // link: an online battle, and which seat we have
     G.ride.stop(); net = link || null; ME = net ? s.players.findIndex(p => p.seat === net.side) : 0; out = watching = false; setup = s; const old = sim; sim = newSim(s); void old;
-    const go = () => { mode = 'play'; shownCash = me().credits; body.className = ''; paused = false; acc = 0; groups = {}; act = null; shelf(false); G.phone.awake(true); view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = slim() && innerWidth < innerHeight ? 34 : 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); drawTabs(); drawGrid(); info(); sidebar(); };
+    const go = () => { mode = 'play'; shownCash = me().credits; body.className = ''; paused = false; acc = 0; groups = {}; act = null; met = null; listed = ''; shelf(false); G.phone.awake(true); view.load(sim, ME); const hq = sim.blds.find(b => b.p === ME); if (hq) view.look(hq.x, hq.y); view.dist = view.tdist = slim() && innerWidth < innerHeight ? 34 : 27; tab = 'bld'; $('msgs').textContent = ''; $('load').hidden = true; layout(); art = view.cameos(s.players[ME].color, 144, 104); drawTabs(); drawGrid(); info(); sidebar(); };
     if (!log) { if (!s.test && !net) store.del('save'); go(); say('Establishing battlefield control. Stand by.'); note(`${nameOf(s.map)}. You against ${list(foes().map(p => many() || net ? p.name : (/^[aeiou]/i.test(p.name) ? 'an ' : 'a ') + p.name.toLowerCase()))}.`); if (mates().length) note(`Your ally is ${mates()[0].name}.`); note('Build a power plant first, then a refinery.'); if (sim.truce) note(`There is a truce for ${s.truce} minutes. Nobody can cross the white line until it is over.`); return; }
     $('load').querySelector('p').textContent = 'Restoring your battle'; $('load').hidden = false; mode = 'load'; let k = 0;
     const chunk = () => {
@@ -183,7 +183,6 @@
         case 'die': A.play(U[e.type].armor === 'inf' ? 'die' : 'boom', 0.8 * v, pan); if (mine && ORE[e.type]) { note('Harvester lost', 1); say('Harvester lost.'); } break;
         case 'bdie': A.play('bigboom', Math.max(0.3, v), pan); if (mine) { note(`${B[e.type].name} destroyed`, 1); if (every('bdie', 4000)) say('Structure lost.'); } else if (e.p >= 0) note(`${whose(e.p)} ${B[e.type].name.toLowerCase()} destroyed`, sim.ally(ME, e.p)); break;
         case 'ready': if (mine) { A.play('ready', 0.7); say('Construction complete.'); note(`${B[e.type].name} ready to place`); } break;
-        case 'built': if (mine) drawGrid(); break;
         case 'unit': if (mine) { A.play('ready', 0.4); if (every('unit', 5000)) say('Unit ready.', { low: 1 }); } break;
         case 'place': if (mine && !e.instant) A.play('place', 0.9); break;
         case 'truce': if (e.left) { const m = e.left / 60, t = `The truce ends in ${m} minute${m > 1 ? 's' : ''}.`; note(t); say(t); } else { A.play('alert', 0.7); note('The truce is over. The whole map is open.', 1); say('The truce is over.'); info(); } break;
@@ -200,11 +199,11 @@
         case 'low': if (mine) { note('Low power. Build a power plant.', 1); if (every('low', 15000)) say('Low power.'); } break;
         case 'attacked': if (mine) { const base = (!e.unit && e.type !== 'house') || ORE[e.type]; if (base) { alertAt = { x: e.x, y: e.y, t: performance.now() }; if (every('att', 22000)) { A.play('alert', 0.6); const h = ORE[e.type]; note(h ? 'Harvester under attack (Space to look)' : 'Our base is under attack (Space to look)', 1); say(h ? 'Harvester under attack.' : 'Our base is under attack.'); } } } break;
         case 'span': A.play(e.up ? 'ready' : 'bigboom', Math.max(0.35, v), pan); alertAt = { x: e.x, y: e.y, t: performance.now() }; note(e.up ? 'A bridge is open again (Space to look)' : 'A bridge has been destroyed (Space to look)', !e.up); break; // everyone hears of it, since it changes everyone's way
-        case 'capture': if (mine && e.ruin) { note(`${B[e.type].name} repaired. It is ours now`); say('Repairs complete.'); drawGrid(); } else if (mine) { note(`${B[e.type].name} captured`); say('Building captured.'); drawGrid(); } else if (e.old === ME) { note(`Enemy captured our ${B[e.type].name.toLowerCase()}`, 1); say('Building lost to the enemy.'); } break;
+        case 'capture': if (mine && e.ruin) { note(`${B[e.type].name} repaired. It is ours now`); say('Repairs complete.'); } else if (mine) { note(`${B[e.type].name} captured`); say('Building captured.'); } else if (e.old === ME) { note(`Enemy captured our ${B[e.type].name.toLowerCase()}`, 1); say('Building lost to the enemy.'); } break;
         case 'warp': { const [v2, pan2] = hear({ x: e.tx, y: e.ty }); A.play('warp', 0.5 * Math.max(v, v2), v2 > v ? pan2 : pan); break; }
         case 'jet': A.play('jet', 0.6 * v, pan); break;
         case 'spotted': if (mine) { note('Our spy has been spotted', 1); A.play('alert', 0.4); } else if (sim.foe(ME, e.p) && v > 0) { note('Enemy spy! That was no rifleman of ours', 1); A.play('alert', 0.5); } break;
-        case 'spied': if (mine) { note(booty(e)); say({ plan: 'Enemy plans acquired.', cash: 'Funds transferred.', dark: 'Enemy power is down.', peek: 'We are in their radar.' }[e.k] || 'Our spy got through.'); A.play('ready', 0.7); drawGrid(); } else if (e.old === ME) { alertAt = { x: e.x, y: e.y, t: performance.now() }; note(`A spy got into our ${B[e.type].name.toLowerCase()}: ${{ plan: 'they have its plans', vets: 'they know how we train', cash: `$${e.what} is gone`, dark: 'our power is out', peek: 'they see what we see', silo: e.what ? 'a missile is ruined' : 'the missile in the works is ruined' }[e.k]}`, 1); say('A spy has infiltrated our base.'); A.play('alert', 0.6); } break;
+        case 'spied': if (mine) { note(booty(e)); say({ plan: 'Enemy plans acquired.', cash: 'Funds transferred.', dark: 'Enemy power is down.', peek: 'We are in their radar.' }[e.k] || 'Our spy got through.'); A.play('ready', 0.7); } else if (e.old === ME) { alertAt = { x: e.x, y: e.y, t: performance.now() }; note(`A spy got into our ${B[e.type].name.toLowerCase()}: ${{ plan: 'they have its plans', vets: 'they know how we train', cash: `$${e.what} is gone`, dark: 'our power is out', peek: 'they see what we see', silo: e.what ? 'a missile is ruined' : 'the missile in the works is ruined' }[e.k]}`, 1); say('A spy has infiltrated our base.'); A.play('alert', 0.6); } break;
         case 'fixed': if (mine) { A.play('ready', 0.6); note('Repairs complete'); } break;
         case 'rank': if (mine) { A.play('ready', 0.6); if (every('rank', 8000)) say('Unit promoted.'); } break;
         case 'sell': if (mine) A.play('sell', 0.8); break;
@@ -245,9 +244,16 @@
   function rooms() { const el = $('cap'); el.hidden = tab !== 'veh'; if (el.hidden) return; const a = sim.room(ME), b = sim.room(ME, 1), c = sim.room(ME, 2), t = `Vehicles ${a[0]} of ${a[1]}` + (b[1] ? `, aircraft ${b[0]} of ${b[1]}` : '') + (c[1] ? `, jets ${c[0]} of ${c[1]}` : ''); if (el.textContent !== t) el.textContent = t; el.classList.toggle('full', a[0] >= a[1]); } // how much room is taken
   // Under the defences: what Sappers do, without having to find one first
   $('digs').innerHTML = '<span>Sappers</span>'; for (const [k, key, t] of [['mine', 'M', 'Lay mines'], ['clear', 'N', 'Clear mines']]) { const b = document.createElement('button'), s = document.createElement('small'); b.id = 'g-' + k; b.textContent = t; s.textContent = LAY[k] ? '$' + LAY[k].cost : key; b.append(s); b.title = LAY[k] ? `${LAY[k].name} (${key}). ${LAY[k].tip} Click the map for a ready-made line, or drag your own. $${LAY[k].cost} apiece` : 'Find and remove enemy mines round the place you click (N)'; b.onclick = () => { G.audio.init(); aimLay(k); b.blur(); }; $('digs').append(b); }
+  // The lists follow the battle. A new thing is announced once, since it may be behind another tab
+  let listed = '', met = null;
+  function lists() {
+    const all = TABS.flatMap(t => itemsOf(t[0])), key = all.join(); if (key === listed) return; listed = key;
+    const fresh = met ? all.filter(k => !met.has(k)) : []; met = met || new Set(); all.forEach(k => met.add(k)); if (fresh.length) note(`Now available: ${fresh.map(k => def(k).name).join(', ')}`); drawGrid();
+  }
+  function nothing(t) { const need = kinds(t).map(lacks).filter(l => l.length).sort((a, b) => a.length - b.length)[0]; return need ? `Nothing to order yet. Build ${need.join(' and ')} first.` : 'Nothing to order.'; }
   function drawGrid() {
     $('digs').hidden = tab !== 'def'; $('tip').hidden = true;
-    const g = $('grid'); g.innerHTML = itemsOf(tab).map(k => `<button class="item" id="it-${k}" data-k="${k}"><img src="${art[k] || ''}" alt=""><span class="clk"></span><span class="n"></span><em></em><b>${def(k).name}</b><span class="x" hidden title="Cancel">×</span><span class="c">$${def(k).cost.toLocaleString()}</span></button>`).join('');
+    const g = $('grid'); g.innerHTML = itemsOf(tab).map(k => `<button class="item" id="it-${k}" data-k="${k}"><img src="${art[k] || ''}" alt=""><span class="clk"></span><span class="n"></span><em></em><b>${def(k).name}</b><span class="x" hidden title="Cancel">×</span><span class="c">$${def(k).cost.toLocaleString()}</span></button>`).join(''); if (!g.children.length && !watching) { const p = document.createElement('p'); p.textContent = nothing(tab); g.append(p); }
     TABS.forEach(t => $('tab-' + t[0]).classList.toggle('on', t[0] === tab));
     g.querySelectorAll('.item').forEach(b => {
       const k = b.dataset.k; let hold = 0, told = false; b.onpointerdown = e => { told = false; clearTimeout(hold); $('tip').hidden = true; if (e.pointerType === 'touch') hold = setTimeout(() => { told = true; tip(k, b); }, 380); }; b.onpointerup = b.onpointercancel = () => clearTimeout(hold); b.onclick = e => { if (told) { told = false; return; } if (e.target.className === 'x') cancelItem(k); else clickItem(k, e.shiftKey ? 5 : 1); b.blur(); }; b.oncontextmenu = e => { e.preventDefault(); if (!touchy) cancelItem(k); };
@@ -255,24 +261,23 @@
     }); items();
   }
   const lacks = k => sim.missing(ME, k).map(r => 'a ' + B[r].name.toLowerCase()); // what is missing before it can be built
-  const enough = d => `You already have ${d.max === 1 ? 'one' : ['two', 'three', 'four'][d.max - 2] || d.max}, the most there can be`;
   function tip(k, el) {
     const d = def(k), t = $('tip'), need = lacks(k), opens = B[k] ? G.tree.opens(k) : []; t.textContent = ''; const add = (tag, tx, c) => { const n = document.createElement(tag); n.textContent = tx; if (c) n.className = c; t.append(n); };
-    add('b', d.name); if (d.line) add('span', `$${d.cost} a piece`); else add('span', `$${d.cost}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); if (U[k] && sim.needs(k)) add('span', `Takes ${sim.needs(k)} of ${sim.room(ME, sim.berths(k))[1]} places`); add('p', d.tip); if (opens.length) add('p', `Opens: ${opens.map(q => def(q).name).join(', ')}`, 'opens'); if (sim.full(ME, k)) add('p', enough(d), 'need'); else if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
+    add('b', d.name); if (d.line) add('span', `$${d.cost} a piece`); else add('span', `$${d.cost}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); if (U[k] && sim.needs(k)) add('span', `Takes ${sim.needs(k)} of ${sim.room(ME, sim.berths(k))[1]} places`); add('p', d.tip); if (opens.length) add('p', `Opens: ${opens.map(q => def(q).name).join(', ')}`, 'opens'); if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
   }
   function clickItem(k, n) {
     const d = def(k), P = me(); G.audio.init(); if (d.line) { aimLay(k); return; }
     if (B[k]) { const q = P.q[d.q]; if (q && q.type === k) { if (q.ready) { shelf(false); act = { t: 'place', type: k }; if (touchy) act.g = berth(k); G.audio.play('click'); if (d.spin && !touchy && every('turning', 120000)) note('Press R to turn it'); if (k === 'gate' && sim.has(ME, k)) note('Place it near your base, or beside troops of yours out in the field'); } return; } if (q) { G.audio.play('deny', 0.6); note(`Still busy with ${B[q.type].name.toLowerCase()}`, 1); return; } }
-    if (!sim.allowed(ME, k)) { G.audio.play('deny', 0.6); const need = lacks(k); if (sim.full(ME, k)) note(enough(d), 1); else if (need.length) note(`${d.name} needs ${need.join(' and ')}`, 1); return; }
+    if (!sim.allowed(ME, k)) { G.audio.play('deny', 0.6); const need = lacks(k); if (need.length) note(`${d.name} needs ${need.join(' and ')}`, 1); return; }
     if (U[k] && !sim.fits(ME, k) && every('room', 3000)) note(d.jet ? 'No room for more jets. Build another runway, or it will wait for a place.' : d.fly ? 'No room for more aircraft. It will wait for a place at an airfield.' : `You have ${sim.room(ME)[1]} vehicles, the most there can be. This one waits until you lose one.`, 1);
     G.audio.play('click'); for (let i = 0; i < (U[k] ? n : 1); i++) cmd({ t: 'build', type: k }); if (every('bld', 1500)) say(B[k] ? 'Building.' : 'Training.', { low: 1 });
   }
   function cancelItem(k) { if (act && act.k === k) { act = null; return; } if (act && act.type === k) act = null; cmd({ t: 'cancel', type: k }); G.audio.play('click', 0.6); }
   function items() {
     if (mode !== 'play') return; const P = me();
-    for (const el of $('grid').children) {
+    for (const el of $('grid').querySelectorAll('.item')) {
       const k = el.dataset.k, d = def(k), q = P.q[d.q]; let it = null, n = 0; if (!U[k]) { if (q && q.type === k) it = q; } else { n = q.filter(i => i.type === k).length; if (q[0] && q[0].type === k) it = q[0]; }
-      const ok = sim.allowed(ME, k), other = !U[k] && q && q.type !== k && !d.line; if (d.line) el.classList.toggle('on', !!act && act.t === 'lay' && act.k === k); el.classList.toggle('no', !it && !n && (!ok || !!other)); el.classList.toggle('busy', !!it); el.classList.toggle('ready', !!(it && it.ready));
+      const other = !U[k] && q && q.type !== k && !d.line; if (d.line) el.classList.toggle('on', !!act && act.t === 'lay' && act.k === k); el.classList.toggle('no', !it && !n && !!other); el.classList.toggle('busy', !!it); el.classList.toggle('ready', !!(it && it.ready));
       const [, clk, nn, em, , x, c] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.full ? 'No room' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : ''; x.hidden = !it && !n; c.hidden = !!it || n > 0; c.classList.toggle('poor', P.credits < def(k).cost);
       if (it && it.wait && every('funds', 25000)) { say('Insufficient funds.'); note('Insufficient funds', 1); }
     }
@@ -282,7 +287,7 @@
   function sidebar() {
     const P = me(); shownCash = Math.abs(P.credits - shownCash) < 12 ? P.credits : Math.round(shownCash + (P.credits - shownCash) * 0.35); $('cash').textContent = shownCash.toLocaleString();
     const w = $('pow'), r = P.supply ? P.drain / P.supply : P.drain ? 2 : 0; w.className = r > 1 ? 'low' : r > 0.85 ? 'mid' : ''; w.firstChild.style.width = Math.min(1, r) * 100 + '%'; w.lastChild.textContent = `Power ${P.drain} of ${P.supply}` + (r > 1 ? ', low' : '');
-    items(); rooms(); { const b = $('c-patrol'), t = act && act.t === 'patrol' ? 'Set off' : 'Patrol'; if (b && b.firstChild.data !== t) b.firstChild.data = t; } { const b = $('c-bed'); if (b) { const t = army().some(u => sim.canBed(u) && !u.dug) ? 'Bed in' : 'Pack up'; if (b.firstChild.data !== t) b.firstChild.data = t; } } if (tab === 'def') for (const k of ['mine', 'clear']) $('g-' + k).classList.toggle('on', !!act && act.t === 'lay' && act.k === k); $('btn-fix').classList.toggle('on', !!act && act.t === 'repair'); $('btn-sell').classList.toggle('on', !!act && act.t === 'sell');
+    lists(); items(); rooms(); { const b = $('c-patrol'), t = act && act.t === 'patrol' ? 'Set off' : 'Patrol'; if (b && b.firstChild.data !== t) b.firstChild.data = t; } { const b = $('c-bed'); if (b) { const t = army().some(u => sim.canBed(u) && !u.dug) ? 'Bed in' : 'Pack up'; if (b.firstChild.data !== t) b.firstChild.data = t; } } if (tab === 'def') for (const k of ['mine', 'clear']) $('g-' + k).classList.toggle('on', !!act && act.t === 'lay' && act.k === k); $('btn-fix').classList.toggle('on', !!act && act.t === 'repair'); $('btn-sell').classList.toggle('on', !!act && act.t === 'sell');
     const s = $('super'), n = sim.blds.reduce((a, b) => b.p === ME && !b.dead ? a + b.arms : a, 0), m = sim.blds.find(b => b.p === ME && b.mis && !b.dead); s.hidden = !n && !m; if (!s.hidden) { s.className = n ? 'go' : ''; s.textContent = n ? (act && act.t === 'super' ? 'Pick a target' : 'Launch missile' + (n > 1 ? ` (${n} ready)` : '')) : missileIn(m); } if (act && act.t === 'super' && !n) act = null;
     minimap(); sets(); if (sel.size) infoStats();
   }
@@ -367,7 +372,7 @@
   const drive = () => { const u = pilot(); if (u) { act = null; mouse.drag = null; for (const k in keys) keys[k] = false; G.audio.init(); G.ride.enter(u.id); } };
   const tally = L => { const c = {}; for (const u of L) c[u.type] = (c[u.type] || 0) + 1; return list(Object.keys(c).map(k => `${c[k]} ${c[k] > 1 ? plural(U[k].name.toLowerCase()) : U[k].name.toLowerCase()}`)); };
   // What a spy brings back, or would
-  const booty = l => ({ plan: () => `The plans of the ${B[l.what].name.toLowerCase()}. You can build one yourself for $${B[l.what].cost.toLocaleString()}, without a research centre`, vets: () => `Training secrets. New ${{ inf: 'infantry', veh: 'vehicles', air: 'aircraft' }[l.what]} start as veterans`, cash: () => `$${l.what} from their account`, dark: () => `Their power is out for ${l.what} seconds`, peek: () => `You see everything they see for ${l.what} seconds`, silo: () => l.what ? 'One of their missiles is ruined' : 'The missile they are building is ruined' }[l.k]());
+  const booty = l => ({ plan: () => `The plans of the ${B[l.what].name.toLowerCase()}. You can build one yourself for $${B[l.what].cost.toLocaleString()}, without a weapons lab`, vets: () => `Training secrets. New ${{ inf: 'infantry', veh: 'vehicles', air: 'aircraft' }[l.what]} start as veterans`, cash: () => `$${l.what} from their account`, dark: () => `Their power is out for ${l.what} seconds`, peek: () => `You see everything they see for ${l.what} seconds`, silo: () => l.what ? 'One of their missiles is ruined' : 'The missile they are building is ruined' }[l.k]());
   const plural = s => s === 'spy' ? 'spies' : /man$/.test(s) ? s.slice(0, -2) + 'en' : s + 's';
   const stop = () => { const u = army(); if (u.length) { cmd({ t: 'stop', ids: u.map(e => e.id) }); G.audio.play('order', 0.6); } }, deploy = () => { const u = army().filter(e => e.type === 'mcv'); if (u.length) cmd({ t: 'deploy', ids: u.map(e => e.id) }); };
 
