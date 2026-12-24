@@ -37,7 +37,7 @@
       this.ore = this.map.ore; this.gem = this.map.gem; this.oreVer = 1;
       this.occ = new Int32Array(NN);      // building id on a cell
       this.rsv = new Uint8Array(NN);      // kept clear: exits and docks
-      this.block = new Uint8Array(NN); this.blockH = new Uint8Array(NN); // terrain that stops ground units, and hover units
+      this.felled = []; this.stump = new Uint8Array(NN); this.block = new Uint8Array(NN); this.blockH = new Uint8Array(NN); // terrain that stops ground units, and hover units
       this.decks = this.map.bridges; this.down = new Uint8Array(NN); this.shores(); // the bridges that stand, and the cells of those that don't
       this.bricks = []; this.bombs = []; // pieces of wall, and explosives about to go off: js/forts.js
       this.obs = new Map(); // mines, by cell: { i, k, p, hp, seen }. seen: one bit for each player who knows of it
@@ -472,7 +472,7 @@
     lane(d) { return d.dir === 1 ? [Math.SQRT1_2, Math.SQRT1_2] : d.dir === 2 ? [1, 0] : d.dir === 3 ? [0, 1] : [Math.SQRT1_2, -Math.SQRT1_2]; } // which way a bridge points
     shores() { // what stops ground units (block) and hover units (blockH). Houses are buildings, and leave open ground when they fall
       const t = this.map.type; for (let i = 0; i < NN; i++) {
-        const land = t[i] === T.GROUND || t[i] === T.HOUSE, gone = this.down[i] === 1; this.block[i] = land || (t[i] === T.BRIDGE && !gone) ? 0 : 1;
+        const land = t[i] === T.GROUND || t[i] === T.HOUSE || this.stump[i] === 1, gone = this.down[i] === 1; this.block[i] = land || (t[i] === T.BRIDGE && !gone) ? 0 : 1;
         this.blockH[i] = land || ((t[i] === T.WATER || gone) && !this.byBridge(i % N + 0.5, (i / N | 0) + 0.5)) ? 0 : 1; // hover units also cross water, but keep clear of bridges, which are walled off by their railings
       }
       if (this.truce) this.fence();
@@ -675,6 +675,7 @@
       // the hull turns under its own speed, and grip takes up what is left going sideways
       const ct = G.num.cos(turn), st = G.num.sin(turn), v = c.v, l = c.l; c.v = v * ct + l * st; c.l = near(l * ct - v * st, 0, K.grip * DT); u.a = wrap(u.a + turn);
       const x = u.x, y = u.y, ca = G.num.cos(u.a), sa = G.num.sin(u.a), dx = (ca * c.v - sa * c.l) * DT, dy = (sa * c.v + ca * c.l) * DT, d = hyp(dx, dy);
+      if (K.mass >= RAM.fell && d > top * RAM.fast * DT) this.timber(u, c, K, dx, dy, top * DT);
       if (d && d < 0.06 && this.tick - c.wall < 4) { this.nudge(u, dx, dy); const m = hyp(u.x - x, u.y - y); if (m < d * 0.3) { u.x = x; u.y = y; c.v = c.l = 0; c.wall = this.tick; u.sp = 0; u.goal = null; c.tw = auto ? 0 : turn; c.tow += c.tw; u.ta = D.turret ? turnTo(wrap(u.ta + turn), c.a + c.tw, D.turret * DT) : u.a; this.arms(u, c, K, D, w); return; } u.x = x; u.y = y; } // leaning on a wall or a tree: it just stands there
       if (d) { this.nudge(u, dx, dy); for (let k = 0.5; k > 0.1; k /= 2) { const X = dx - (u.x - x), Y = dy - (u.y - y); if (hyp(X, Y) > d * 0.1) this.nudge(u, X * k, Y * k); } } // right up to whatever is in the way, not a step short of it
       const wx = Math.abs(dx - u.x + x) > 0.004 && Math.abs(dx - u.x + x) > d * 0.08, wy = Math.abs(dy - u.y + y) > 0.004 && Math.abs(dy - u.y + y) > d * 0.08, mx = wx ? 0 : u.x - x, my = wy ? 0 : u.y - y, m = hyp(mx, my), lost = hyp(wx ? dx : 0, wy ? dy : 0) / DT; // lost: the speed it meets the wall at
@@ -685,6 +686,12 @@
       }
       u.sp = hyp(u.x - x, u.y - y); u.goal = u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null; // on the move, friends make way
       c.tw = auto ? 0 : turn; c.tow += c.tw; u.ta = D.turret ? turnTo(wrap(u.ta + turn), c.a + c.tw, D.turret * DT) : u.a; this.arms(u, c, K, D, w);
+    }
+    // Something heavy at speed knocks down the trees in its way, and loses some of that speed on each. Where a tree stood anyone can pass from then on, but nothing can be built among the stumps.
+    timber(u, c, K, dx, dy, top) {
+      const m = 0.45, hit = (x, y, v) => { if (Math.abs(v) < top * 0.35 || x < 0 || y < 0 || x >= N || y >= N) return; const i = (y | 0) * N + (x | 0); if (this.map.type[i] !== T.TREE || this.stump[i] || (this.truce && this.zone[i] < 0)) return;
+        const a = G.num.atan2(dy, dx); this.stump[i] = 1; this.felled.push({ i, a, t: this.tick }); this.shores(); this.ver++; const k = 1 - RAM.trunk / K.mass; c.v *= k; c.l *= k; this.emit('fell', { p: u.p, id: u.id, x: i % N + 0.5, y: (i / N | 0) + 0.5, a }); };
+      hit(u.x + dx + Math.sign(dx) * m, u.y, dx); hit(u.x, u.y + dy + Math.sign(dy) * m, dy);
     }
     arms(u, c, K, D, w) { // whom it hits on the way, and its guns
       u.tgt = 0; if (c.mg > 0) c.mg--;
@@ -1333,7 +1340,7 @@
     sum() {
       let h = this.tick; const mix = v => { h = (Math.imul(h ^ (v | 0), 16777619) + 12345) | 0; };
       for (const u of this.units.concat(this.inside())) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); mix(u.in); }
-      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.arms * 16 + b.want); mix(b.warm); if (b.mis) mix(b.mis.prog * 1e6); } for (const b of this.spans) { mix(b.hp * 10); mix(b.dead); } for (const b of this.bricks) { mix(b.id); mix(b.hp * 10); } for (const q of this.bombs) mix(q.at); for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
+      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.arms * 16 + b.want); mix(b.warm); if (b.mis) mix(b.mis.prog * 1e6); } for (const b of this.spans) { mix(b.hp * 10); mix(b.dead); } for (const b of this.bricks) { mix(b.id); mix(b.hp * 10); } for (const q of this.bombs) mix(q.at); mix(this.felled.length); for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
       return h;
     }
   }

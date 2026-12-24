@@ -18,7 +18,7 @@
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 1536; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) if (!/^house\d/.test(k)) this.models[k] = G.models.make[k](); this.models.house0 = this.models.house; // the other houses wait for load()
-      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.mineG = G.models.mine(); this.postG = G.models.post(); this.armG = G.models.arm(); this.bagG = G.models.bags(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
+      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.mineG = G.models.mine(); this.postG = G.models.post(); this.armG = G.models.arm(); this.bagG = G.models.bags(); this.stumpG = G.models.stump(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
@@ -130,7 +130,7 @@
         if (p.flag) o.rotation.y = Math.sin(t * 2.3) * 0.25 + 0.5; if (p.tilt) { o.rotation.x = Math.sin(t * 0.9) * 0.4; o.rotation.z = Math.cos(t * 0.7) * 0.4; }
         if (p.pulse) o.scale.setScalar(s.off ? 0.5 : 1 + Math.sin(t * 6 + (s.seed || 0)) * 0.12); if (p.load) { if (!s.load) continue; o.scale.setScalar(0.35 + 0.65 * s.load); }
         if (p.missile) y += (s.missile || 0) * 0.75;
-        o.position.set(x, y, z); o.updateMatrix(); this.M2.multiplyMatrices(base, o.matrix); this.push(p.g, this.M2, s.team, s.hit, own || s.dmg);
+        o.position.set(x, y, z); o.updateMatrix(); this.M2.multiplyMatrices(p.turret && s.blown || base, o.matrix); this.push(p.g, this.M2, s.team, s.hit, own || s.dmg);
       }
     }
     // How a vehicle lies on the ground, from where its four corners touch: [lift, slope along x, slope along z]. A bump under one corner tips it only so far (STEEP).
@@ -150,7 +150,7 @@
       const s = this.sim, w = this.world, fx = this.fx; this.t += dt; G.shared.uTime.value = this.t;
       // Soldiers are drawn a little larger from far away, so they stay readable.
       this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); if (this.ride) { G.shared.uPlain.value = 0; this.saddle(al, dt); } else { this.place(); this.scale(); } this.big = 1.04 + 0.2 * Math.min(1, Math.max(0, (this.dist - 22) / 24)); const F = this.focus;
-      w.syncFog(this.viewer >= 0 ? s.players[this.viewer] : null, dt); w.syncOre(); w.syncSpans();
+      w.syncFog(this.viewer >= 0 ? s.players[this.viewer] : null, dt); w.syncOre(); w.syncSpans(); w.syncTrees();
       const near = this.ride ? (x, z, k) => this.front(x, z, k) && (this.fine(x, z), true) : (x, z, k) => Math.abs(x - F.x) + Math.abs(z - F.z) < F.r * 2 + k, lerp = (a, b) => a + (b - a) * al;
       const live = new Set();
       for (const b of s.blds) {
@@ -160,13 +160,13 @@
         const home = b.type === 'house'; if (home && this.ride && this.ride.fp && this.ride.at === b.id) { this.indoors(b, h, al, live, dt); continue; } // seen from inside
         if (this.ride && this.ride.at === b.id && this.ride.glass && this.ride.zoom > 1.4) continue; // the lamp and the flagpole would fill the scope
         if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
-        this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.66 ? (0.66 - hp) * 1.5 : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
+        this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.75 ? G.scar(1, (0.78 - hp) * 1.25, b.id) : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
         if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.kind(b).top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6), this.color(p), 0, 0); }
         an.a += dt; if (b.ruin) { if (an.a > 0.3) { an.a = 0; fx.smoke(b.x + 0.7, h + 0.35, b.y, 1, 0.24, 2.2, 0.12, 0.7); } continue; } // a thin trail from the well
         if (up < 1) { const o = this.o; o.position.set(b.x, h, b.y); o.rotation.set(0, 0, 0); o.scale.set(b.w - 0.1, Math.min(1, 1.6 * (1 - up) + 0.25) * (top * 0.8 + 0.1), b.h - 0.1); o.updateMatrix(); this.push(this.scafG, o.matrix, NEUTRAL, 0, 0); if (Math.random() < dt * 5) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + e * top, b.y + b.h * 0.45, 3, 1, [0.7, 0.85, 1]); if (an.a > 0.05) { an.a = 0; const q = Math.random() * 6.3; fx.smoke(b.x + Math.cos(q) * b.w * 0.55, h + 0.1, b.y + Math.sin(q) * b.h * 0.55, 1, 0.5, 0.8, 0.5, 0.25); } continue; }
         const md = this.kind(b); if (b.men.length && md.floor && !(this.ride && this.ride.at === b.id) && (this.viewer < 0 || s.players[this.viewer].vis[b.cy * N + b.cx])) this.crew(b, h + 0.03 + md.floor, al, live, dt); if (md.smoke && !(b.p >= 0 && s.players[b.p].low) && an.a > 0.16) { an.a = 0; const q = md.smoke[Math.random() * md.smoke.length | 0]; const c = Math.cos(b.r4 * Math.PI / 2), n = Math.sin(b.r4 * Math.PI / 2); fx.smoke(b.x + q[0] * c - q[2] * n, h + q[1], b.y + q[0] * n + q[2] * c, 1, 0.26, 2.2, 0.72, 0.55); }
         if (b.stun > s.tick && Math.random() < dt * 7) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + top * 0.6, b.y + (Math.random() - 0.5) * b.h, 3, 1.4, [0.6, 0.8, 1]);
-        an.b += dt; if (hp < 0.6 && an.b > 0.1) { an.b = 0; const sx = b.x + Math.sin(b.id * 5) * b.w * 0.28, sz = b.y + Math.cos(b.id * 3) * b.h * 0.28; fx.smoke(sx, h + top * 0.55, sz, 1, 0.45, 1.8, 0.1, 1); if (hp < 0.4) { fx.fire(sx, h + top * 0.45, sz, 1, 0.36, 0.5); fx.fire(b.x - Math.sin(b.id * 5) * b.w * 0.25, h + top * 0.35, b.y + 0.3, 1, 0.3, 0.5); } }
+        an.b += dt; if (hp < 0.6 && an.b > (hp < 0.4 ? 0.1 : 0.2)) { an.b = 0; const sx = b.x + Math.sin(b.id * 5) * b.w * 0.28, sz = b.y + Math.cos(b.id * 3) * b.h * 0.28; fx.smoke(sx, h + top * 0.55, sz, 1, hp < 0.4 ? 0.45 : 0.32, 1.8, hp < 0.4 ? 0.1 : 0.42, 1); if (hp < 0.4) { fx.fire(sx, h + top * 0.45, sz, 1, 0.36, 0.5); fx.fire(b.x - Math.sin(b.id * 5) * b.w * 0.25, h + top * 0.35, b.y + 0.3, 1, 0.3, 0.5); } }
         if (b.fix && Math.random() < dt * 8) fx.sparks(b.x + (Math.random() - 0.5) * b.w * 0.7, h + top * 0.5, b.y + (Math.random() - 0.5) * b.h * 0.7, 3, 1.2, [0.7, 0.85, 1]);
       }
       for (const u of s.units) {
@@ -183,17 +183,17 @@
         if (u.land > s.tick) { const o = this.o; o.position.set(x, y + 0.35, z); o.rotation.set(Math.sin(this.t * 1.6 + u.id) * 0.12, u.id, Math.cos(this.t * 1.3 + u.id) * 0.12); o.scale.setScalar(1.25); o.updateMatrix(); this.push(this.chuteG, o.matrix, this.color(u.p), 0, 0); }
         if (u.mend && s.tick - u.mend < 12 && !inf && Math.random() < dt * 9) { const k = Math.random() * 6.3; fx.sparks(x + Math.cos(k) * u.r * 0.8, y + 0.15 + Math.random() * 0.35, z + Math.sin(k) * u.r * 0.8, 4, 1.3, [1, 0.85, 0.55]); }
         if (u.stun > s.tick && Math.random() < dt * 9) { const r = () => (Math.random() - 0.5) * u.r * 2, p = [x + r(), y + 0.15, z + r()], q = [x + r(), y + 0.45 + Math.random() * 0.2, z + r()]; fx.line({ a: p, b: q, w: 0.04, c: [0.45, 0.75, 1], life: 0.15, al: 1 }); fx.sparks(q[0], q[1], q[2], 2, 1, [0.6, 0.85, 1]); }
-        this.model(type, bs, { ta: ta - a, off: u.low, team: this.color(mask ? this.viewer : u.p), recoil: Math.max(0, 1 - (s.tick + al - (u.shot || -99)) / 7), walk: an.walk, move: an.mv, aim: an.aim, kneel: an.kn, load: u.cargo / G.data.LOAD, seed: u.id, hit: Math.max(0, 0.3 - (s.tick + al - u.hit) * 0.07) * (inf ? 0.25 : 0.22), dmg: u.armor !== 'inf' && u.hp < u.max * 0.6 ? 0.6 - u.hp / u.max * 0.6 : 0 });
+        this.model(type, bs, { ta: ta - a, off: u.low, team: this.color(mask ? this.viewer : u.p), recoil: Math.max(0, 1 - (s.tick + al - (u.shot || -99)) / 7), walk: an.walk, move: an.mv, aim: an.aim, kneel: an.kn, load: u.cargo / G.data.LOAD, seed: u.id, hit: Math.max(0, 0.3 - (s.tick + al - u.hit) * 0.07) * (inf ? 0.25 : 0.22), dmg: !inf && u.hp < u.max * 0.75 ? G.scar(0, (0.78 - u.hp / u.max) * 1.25, u.id) : 0 });
         an.a += dt; an.b += d;
         if (!u.fly && u.armor !== 'inf') {
           if (an.b > 0.42) { an.b = 0; if (w.map.type[(z | 0) * N + (x | 0)] === 0) { fx.mark(x - Math.cos(a) * 0.3, w.raw(x, z) + 0.02, z - Math.sin(a) * 0.3, (u.r + 0.12) * 1.3, 5, 0.42, 14, a + Math.PI / 2); if (Math.random() < 0.6) fx.add({ x: x - Math.cos(a) * 0.5, y: y + 0.08, z: z - Math.sin(a) * 0.5, vx: 0, vy: 0.25, vz: 0, k: 1, c: this.dust || (this.dust = [0.6, 0.52, 0.4]), s0: 0.25, s1: 0.75, life: 0.8, al: 0.28, vr: 0.4 }); } }
-          if (u.hp < u.max * 0.45 && an.a > 0.12) { an.a = 0; fx.smoke(x - Math.cos(a) * 0.3, y + 0.45, z - Math.sin(a) * 0.3, 1, 0.26, 1.2, 0.12, 0.9); }
+          const f = u.hp / u.max; if (f < 0.5 && an.a > (f < 0.25 ? 0.12 : 0.22)) { an.a = 0; const X = x - Math.cos(a) * 0.3, Z = z - Math.sin(a) * 0.3; fx.smoke(X, y + 0.45, Z, 1, f < 0.25 ? 0.26 : 0.18, 1.2, f < 0.25 ? 0.12 : 0.45, 0.9); if (f < 0.15) fx.fire(X, y + 0.36, Z, 1, 0.16, 0.35); } // thin and grey at first, black near the end
         }
       }
       if (this.t - (this.lastGc || 0) > 5) { this.lastGc = this.t; for (const k of this.anim.keys()) if (!s.ents.has(k)) this.anim.delete(k); }
       for (const q of s.shots) this.shot(q, al, dt);
-      this.obstacles(near); this.walls(near); this.fuses(); this.spans(near, live, dt);
-      this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, 0.4); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
+      this.obstacles(near); this.logs(near, al); this.walls(near); this.fuses(); this.spans(near, live, dt);
+      this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, c.team ? 0 : G.scar(2, 0.7, 1)); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) this.laying(this.plot.cells, this.plot.ok ? [0.45, 1, 0.4] : [1, 0.2, 0.12], 0.85); if (this.todo && this.todo.length) this.laying(this.todo, [0.95, 0.85, 0.45], 0.4);
       if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
       if (this.ride) this.arms(this.ride);
@@ -208,15 +208,17 @@
     }
     // Fallen soldiers and burnt-out vehicles stay for a while, then sink. They are only pictures: the battle knows nothing of them.
     remains(dt, near) {
-      const y0 = f => this.world.raw(f.x, f.z); let w = 0; const L = this.fallen, black = this.soot || (this.soot = new THREE.Color(0.16, 0.14, 0.13)), M2 = this.M3 || (this.M3 = new THREE.Matrix4());
+      const y0 = f => this.world.raw(f.x, f.z); let w = 0; const L = this.fallen, M2 = this.M3 || (this.M3 = new THREE.Matrix4());
       for (const f of L) {
-        if (f.rub) { f.t += dt; if (f.t >= f.life || this.sim.blds.some(b => !b.dead && Math.abs(b.x - f.x) < (b.w + f.w) / 2 && Math.abs(b.y - f.z) < (b.h + f.h) / 2)) continue; L[w++] = f; if (!near(f.x, f.z, 4)) continue; const q = Math.max(0, f.t - f.life + 4) / 4; this.push(f.rub, this.base(f.x, this.world.raw(f.x, f.z) + 0.02 - q * q * 0.5, f.z, 0), f.team, 0, 0.3); f.s += dt; if (f.t < 14 && f.s > 0.2) { f.s = 0; const a = Math.sin(f.t * 7) * f.w * 0.3, c = Math.cos(f.t * 5) * f.h * 0.3; this.fx.smoke(f.x + a, y0(f) + 0.15, f.z + c, 1, 0.5, 2.4, 0.1, 0.9); if (f.t < 8) this.fx.fire(f.x + c, y0(f) + 0.1, f.z + a, 1, 0.32, 0.6); } continue; }
+        if (f.rub) { f.t += dt; if (f.t >= f.life || this.sim.blds.some(b => !b.dead && Math.abs(b.x - f.x) < (b.w + f.w) / 2 && Math.abs(b.y - f.z) < (b.h + f.h) / 2)) continue; L[w++] = f; if (!near(f.x, f.z, 4)) continue; const q = Math.max(0, f.t - f.life + 4) / 4; this.push(f.rub, this.base(f.x, this.world.raw(f.x, f.z) + 0.02 - q * q * 0.5, f.z, 0), f.team, 0, G.scar(1, 0.35, f.x)); f.s += dt; if (f.t < 14 && f.s > 0.2) { f.s = 0; const a = Math.sin(f.t * 7) * f.w * 0.3, c = Math.cos(f.t * 5) * f.h * 0.3; this.fx.smoke(f.x + a, y0(f) + 0.15, f.z + c, 1, 0.5, 2.4, 0.1, 0.9); if (f.t < 8) this.fx.fire(f.x + c, y0(f) + 0.1, f.z + a, 1, 0.32, 0.6); } continue; }
         f.t += dt; if (!f.inf && f.t > 0.7 && f.t < f.life - 1.5 && this.sim.units.some(u => !u.dead && !u.fly && Math.abs(u.x - f.x) + Math.abs(u.y - f.z) < 0.9)) f.t = f.life - 1.5; // driven over: it goes under at once, so wrecks never hide the living
         const life = f.life; if (f.t >= life) continue; L[w++] = f; if (!near(f.x, f.z, 2)) continue;
         const sink = Math.max(0, f.t - life + (f.inf ? 2.5 : 1.5)) / (f.inf ? 2.5 : 1.5), y = this.world.at(f.x, f.z) - sink * sink * (f.inf ? 0.25 : 0.8);
         if (f.inf) { const q = f.flat ? 1 : Math.min(1, f.t / 0.45), k = q * q; const m = this.base(f.x, y + 0.07 * k, f.z, f.a, false, this.big); m.multiply(M2.makeRotationZ(f.side * 1.5 * k)); this.model(f.type, m, { team: f.team, walk: f.seed, move: 0.55 * k, aim: 1 - k * 0.6, seed: f.seed }); continue; }
-        this.model(f.type, this.base(f.x, y - 0.12, f.z, f.a, this.rest(f.x, f.z, f.a, 0.45), 0.88), { ta: f.ta, team: black, seed: 0, recoil: 0.4, dmg: 1, off: 1 });
-        f.s += dt; if (f.t < 7 && f.s > 0.13) { f.s = 0; this.fx.smoke(f.x, y + 0.4, f.z, 1, 0.34, 1.7, 0.08, 1); if (f.t < 4) this.fx.fire(f.x + Math.sin(f.t * 9) * 0.2, y + 0.3, f.z, 1, 0.26, 0.45); }
+        const M = this.base(f.x, y - 0.06, f.z, f.a, this.rest(f.x, f.z, f.a, 0.45), 0.95); M.multiply(M2.makeRotationX(f.tip)); let off = null;
+        if (f.toss) { const q = Math.min(1, f.t / 0.55), o = this.o; o.position.set(-0.5 * q, -0.24 * q + 2.2 * q * (1 - q), f.toss * 0.62 * q); o.rotation.set(f.toss * 0.5 * q, 0, q * (1 - q) * 3); o.scale.setScalar(1); o.updateMatrix(); off = (this.M4 || (this.M4 = new THREE.Matrix4())).multiplyMatrices(M, o.matrix); } // the turret is thrown off, and lies beside or half across the hull
+        this.model(f.type, M, { ta: f.ta, team: f.team, seed: 0, recoil: 0.4, dmg: G.scar(2, f.burn, f.seed * 2.6), off: 1, blown: off });
+        f.s += dt; if (f.t < 4 + 7 * f.burn && f.s > (f.t < 5 ? 0.13 : 0.25)) { f.s = 0; this.fx.smoke(f.x, y + 0.4, f.z, 1, 0.2 + 0.14 * f.burn, 1.7, f.burn > 0.6 && f.t < 6 ? 0.08 : 0.4, 1); if (f.t < 6 && f.burn > 0.6) this.fx.fire(f.x + Math.sin(f.t * 9) * 0.2, y + 0.3, f.z, 1, 0.26, 0.45); }
       }
       L.length = w;
     }
@@ -229,13 +231,21 @@
         this.push(this.mineG, this.base(x, w.at(x, z) - 0.01, z, (q.i * 7 % 13) * 0.5), NEUTRAL, 0, 0); const c = this.color(q.p); g.put(x, w.at(x, z) + 0.04, z, 0.75, 0, 7, c.r + 0.15, c.g + 0.15, c.b + 0.15, 0.8, 0.3);
       }
     }
+    // Trees that have been knocked down: over in half a second, then flat on the ground beside their stump. Boulders on desert maps go to pieces
+    logs(near, al) {
+      const L = this.world.logs, o = this.o, S = this.M2; for (const q of L) {
+        if (!near(q.x, q.z, 2)) continue; const f = Math.min(1, (this.sim.tick + al - q.t) / 13), k = Math.max(0, f * f); if (q.p.stone) { for (let i = 0; i < 4; i++) { const a = q.r + i * 1.6, d = i ? 0.34 * k * q.s : 0; o.position.set(q.x + Math.cos(a) * d, q.y, q.z + Math.sin(a) * d); o.rotation.set(0, a * 3, 0); o.scale.set(q.s * (1 - 0.5 * k), q.s * (1 - 0.72 * k), q.s * (1 - 0.5 * k)); o.updateMatrix(); this.push(q.p.lo, o.matrix, NEUTRAL, 0, 0); } continue; }
+        o.position.set(0, 0, 0); o.rotation.set(0, q.r, 0); o.scale.setScalar(q.s); o.updateMatrix(); const M = this.M.makeRotationAxis(this.ax || (this.ax = new V3()), 0); this.ax.set(Math.sin(q.a), 0, -Math.cos(q.a)); M.makeRotationAxis(this.ax, 1.5 * k).multiply(o.matrix).premultiply(S.makeScale(1, 1 - 0.5 * k, 1)); M.setPosition(q.x, q.y + 0.13 * k, q.z); this.push(q.p.lo, M, NEUTRAL, 0, 0);
+        o.position.set(q.x, q.y, q.z); o.scale.setScalar(q.s); o.updateMatrix(); this.push(this.stumpG, o.matrix, NEUTRAL, 0, 0);
+      }
+    }
     // A post in each cell, and half a length towards every neighbour of the same side. Slanting pieces only where no straight ones lead round the corner
     walls(near) {
       const s = this.sim, w = this.world, o = this.o; if (!s.bricks.length) return; const at = (b, x, y) => { const q = s.get(s.occ[(b.cy + y) * N + b.cx + x]); return !!q && q.type === 'wall' && q.p === b.p && this.seen(q); };
       for (const b of s.bricks) {
         if (b.dead || !this.seen(b) || !near(b.x, b.y, 1)) continue; const up = Math.max(0, b.up); if (!up) { this.fx.gnd.put(b.x, w.at(b.x, b.y) + 0.1, b.y, 0.9, 0, 6, 0.95, 0.85, 0.45, 0.4, 0.2); continue; }
-        const hp = b.hp / b.max, team = this.color(b.p), hit = Math.max(0, 0.22 - (s.tick - b.hit) * 0.05), dmg = up === 1 && hp < 0.66 ? (0.66 - hp) * 1.5 : 0, y = w.at(b.x, b.y) - (1 - up) * 0.6 - dmg * 0.12;
-        const part = (geo, a, l) => { o.position.set(b.x, y, b.y); o.rotation.set(0, -a, 0); o.scale.set(l, 1, 1); o.updateMatrix(); this.push(geo, o.matrix, team, hit, dmg); };
+        const hp = b.hp / b.max, team = this.color(b.p), hit = Math.max(0, 0.22 - (s.tick - b.hit) * 0.05), dmg = up === 1 && hp < 0.66 ? (0.66 - hp) * 1.5 : 0, y = w.at(b.x, b.y) - (1 - up) * 0.6 - dmg * 0.12, scar = G.scar(1, dmg, b.id);
+        const part = (geo, a, l) => { o.position.set(b.x, y, b.y); o.rotation.set(0, -a, 0); o.scale.set(l, 1, 1); o.updateMatrix(); this.push(geo, o.matrix, team, hit, scar); };
         part(this.postG, 0, 1); for (const [x, z, a] of [[1, 0, 0], [0, 1, 1], [-1, 0, 2], [0, -1, 3]]) if (at(b, x, z)) part(this.armG, a * Math.PI / 2, 1);
         for (const [x, z, a] of [[1, 1, 1], [-1, 1, 3], [-1, -1, 5], [1, -1, 7]]) if (at(b, x, z) && !at(b, x, 0) && !at(b, 0, z)) part(this.armG, a * Math.PI / 4, Math.SQRT2);
       }
@@ -377,16 +387,17 @@
         case 'hit': {
           const h = y + (e.air ? 2.3 : e.b ? 0.5 : 0.25);
           { const k = { howitzer: 0.95, bomb: 1.15, hail: 0.6, bastion: 0.8 }[e.k]; if (k) { fx.blast(e.x, y, e.y, k); break; } }
-          fx.flash(e.x, h, e.y, 1.15, null, 0.1); fx.fire(e.x, h, e.y, 4, 0.26, 0.3); fx.smoke(e.x, h, e.y, 2, 0.3, 0.8, 0.22, 0.5); fx.sparks(e.x, h, e.y, 6, 2); if (!e.air && !e.b) fx.mark(e.x, y + 0.02, e.y, 0.6, 4, 0.6, 25); break;
+          fx.flash(e.x, h, e.y, 1.15, null, 0.1); fx.fire(e.x, h, e.y, 4, 0.26, 0.3); fx.smoke(e.x, h, e.y, 2, 0.3, 0.8, 0.22, 0.5); fx.sparks(e.x, h, e.y, 6, 2); if (!e.air && !e.b) fx.mark(e.x, y + 0.02, e.y, 0.75, 10, 0.85, 40); break;
         }
         case 'die': {
           const d = U[e.type], team = this.color(e.p);
           if (d.armor === 'inf') { fx.smoke(e.x, y + 0.1, e.y, 2, 0.24, 0.6, 0.4, 0.15); fx.mark(e.x, y + 0.02, e.y, 0.6, 4, 0.5, 18, undefined, [1, 0.3, 0.2]); }
           else fx.blast(e.x, y + (e.fly ? 2 : 0.1), e.y, d.r > 0.5 ? 1.3 : 1, team);
-          if (e.sunk) { this.splash(e.x, e.y, 6); break; } if (!e.fly && w.map.type[(e.y | 0) * N + (e.x | 0)] !== G.map.T.WATER) { if (this.fallen.length > 50) this.fallen.shift(); this.fallen.push({ type: e.type, x: e.x, z: e.y, a: e.a, inf: d.armor === 'inf', flat: e.flat, team, life: d.armor === 'inf' ? 6 : w.at(e.x, e.y) !== w.raw(e.x, e.y) ? 3.5 : 6, side: Math.random() < 0.7 ? 1 : -1, seed: Math.random() * 6, ta: (Math.random() - 0.5) * 2.4, t: 0, s: 0 }); }
+          if (e.sunk) { this.splash(e.x, e.y, 6); break; } if (!e.fly && w.map.type[(e.y | 0) * N + (e.x | 0)] !== G.map.T.WATER) { if (this.fallen.length > 50) this.fallen.shift(); this.fallen.push({ type: e.type, x: e.x, z: e.y, a: e.a, inf: d.armor === 'inf', flat: e.flat, team, life: d.armor === 'inf' ? 6 : w.at(e.x, e.y) !== w.raw(e.x, e.y) ? 3.5 : 12, burn: 0.5 + Math.random() * 0.48, tip: (Math.random() - 0.5) * 0.24, toss: d.turret && Math.random() < 0.4 ? Math.random() < 0.5 ? 1 : -1 : 0, side: Math.random() < 0.7 ? 1 : -1, seed: Math.random() * 6, ta: (Math.random() - 0.5) * 2.4, t: 0, s: 0 }); }
           break;
         }
         case 'bdie': { const team = this.color(e.p), n = e.w * e.h, rk = e.w + 'x' + e.h; this.fallen.push({ rub: this.rub[rk] || (this.rub[rk] = G.models.rubble(e.w, e.h)), x: e.x, z: e.y, w: e.w, h: e.h, team, t: 0, s: 0, life: 40 }); fx.blast(e.x, y + 0.3, e.y, 1 + n * 0.13, team); for (let i = 0; i < n; i++) { const X = e.x + (Math.random() - 0.5) * e.w, Z = e.y + (Math.random() - 0.5) * e.h; setTimeout(() => { if (this.world === w) { fx.blast(X, w.raw(X, Z) + 0.15, Z, 0.7 + Math.random() * 0.5, team); } }, 60 + i * 80 + Math.random() * 90); } for (let i = 0; i < n * 2; i++) fx.smoke(e.x + (Math.random() - 0.5) * e.w, y + 0.2, e.y + (Math.random() - 0.5) * e.h, 1, 1.1, 3.2, 0.28, 0.5); fx.mark(e.x, y + 0.03, e.y, Math.max(e.w, e.h) * 1.7, 4, 1, 120); break; }
+        case 'fell': { const c = Math.cos(e.a), n = Math.sin(e.a), green = this.leaf || (this.leaf = new THREE.Color()); green.setHex({ desert: 0x8c8a48, snow: 0x7d968c }[w.map.theme] || 0x3d5a2a); fx.smoke(e.x, y + 0.3, e.y, 2, 0.4, 0.8, 0.42, 0.3); fx.debris(e.x + c * 0.3, y + 0.6, e.y + n * 0.3, 9, 1.3, green); setTimeout(() => { if (this.world === w) for (let i = 0; i < 3; i++) fx.smoke(e.x + c * (0.4 + i * 0.35), y + 0.05, e.y + n * (0.4 + i * 0.35), 1, 0.42, 0.9, 0.45, 0.15); }, 500); break; }
         case 'laid': fx.smoke(e.x, y + 0.1, e.y, 3, 0.3, 0.7, 0.5, 0.3); break;
         case 'unlaid': if (e.why === 'blow') fx.blast(e.x, y, e.y, 0.95); break;
         case 'crumble': fx.smoke(e.x, y + 0.25, e.y, 6, 0.5, 1.2, 0.5, 0.4); fx.sparks(e.x, y + 0.3, e.y, 5, 1.6); fx.mark(e.x, y + 0.02, e.y, 1, 4, 0.6, 40); break;

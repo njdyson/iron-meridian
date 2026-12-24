@@ -177,6 +177,7 @@
       view.event(e); G.ride.event(e); if (mode !== 'play') continue;
       const [v, pan] = hear(e), mine = e.p === ME, A = G.audio;
       switch (e.t) {
+        case 'fell': A.play('timber', 0.7 * v, pan); break;
         case 'fire': { const s = SND[e.k]; if (s) A.play(s[0], s[1] * v, pan); break; }
         case 'hit': { const b = ['howitzer', 'bomb', 'bastion'].includes(e.k); A.play(b ? 'boom' : 'hit', (b ? 0.7 : 0.4) * v, pan); } break;
         case 'die': A.play(U[e.type].armor === 'inf' ? 'die' : 'boom', 0.8 * v, pan); if (mine && ORE[e.type]) { note('Harvester lost', 1); say('Harvester lost.'); } break;
@@ -301,7 +302,7 @@
   function minimap() { // same diamond orientation as the battlefield view
     const P = me(), all = view.viewer < 0; $('static').hidden = P.radar || all; $('btn-wide').hidden = !P.radar && !all; if (!P.radar && !all && G.warmap.on) { G.warmap.close(); note('The radar is down', 1); } if (!P.radar && !all) { $('static').textContent = sim.count(ME, 'radar') ? 'Radar offline, not enough power' : 'Build a radar station to see the map'; return; }
     const w = mini.width, h = mini.height; if (!mimg) { mimg = mx.createImageData(N, N); mbase = new Uint8ClampedArray(N * N * 4); }
-    const key = setup.seed + ':' + sim.oreVer + ':' + sim.spans.map(b => b.dead ? 1 : 0).join(''); if (key !== mkey) { mkey = key; const th = G.THEMES[sim.map.theme]; paintMap(mbase, sim.map, sim.ore, th); for (const b of sim.spans) if (b.dead) for (const i of b.cells) { mbase[i * 4] = th.wD >> 16; mbase[i * 4 + 1] = th.wD >> 8 & 255; mbase[i * 4 + 2] = th.wD & 255; } }
+    const key = setup.seed + ':' + sim.oreVer + ':' + sim.felled.length + ':' + sim.spans.map(b => b.dead ? 1 : 0).join(''); if (key !== mkey) { mkey = key; const th = G.THEMES[sim.map.theme]; paintMap(mbase, sim.map, sim.ore, th); for (const { i } of sim.felled) { mbase[i * 4] = th.gA >> 16; mbase[i * 4 + 1] = th.gA >> 8 & 255; mbase[i * 4 + 2] = th.gA & 255; } for (const b of sim.spans) if (b.dead) for (const i of b.cells) { mbase[i * 4] = th.wD >> 16; mbase[i * 4 + 1] = th.wD >> 8 & 255; mbase[i * 4 + 2] = th.wD & 255; } }
     const d = mimg.data; for (let i = 0; i < N * N; i++) { const k = all || P.vis[i] ? 1 : P.expl[i] ? 0.55 : 0, j = i * 4; d[j] = k ? mbase[j] * k : 24; d[j + 1] = k ? mbase[j + 1] * k : 31; d[j + 2] = k ? mbase[j + 2] * k : 30; d[j + 3] = 255; } mx.putImageData(mimg, 0, 0);
     const col = p => p < 0 ? '#d8d2bd' : '#' + COLORS[sim.players[p].color].hex.toString(16).padStart(6, '0'), bright = p => p === ME ? '#fff' : col(p);
     for (const b of sim.blds) if (view.seen(b)) { mx.fillStyle = col(view.holder(b)); mx.fillRect(b.cx, b.cy, b.w, b.h); } for (const b of sim.bricks) if (view.seen(b)) { mx.fillStyle = col(b.p); mx.fillRect(b.cx, b.cy, 1, 1); } for (const u of sim.units) if (view.seen(u)) { mx.fillStyle = bright(view.hid(u) ? ME : u.p); mx.fillRect(u.x - 1.1, u.y - 1.1, 2.2, 2.2); }

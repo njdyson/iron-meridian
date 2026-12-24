@@ -193,6 +193,7 @@
   R.event = e => { // after a tick
     if (!R.on) return;
     if (e.t === 'strike' && e.p === P.me()) { const s = hits[hits.length - 1]; if (s && s.id === e.id && s.t < 0.35 && !e.dead && e.n < 20) { s.n += e.n; s.t = 0; } else hits.push({ id: e.id, n: e.n, dead: e.dead, where: e.where, name: (U[e.type] || B[e.type]).name, inf: !!U[e.type] && U[e.type].armor === 'inf', t: 0 }); if (hits.length > 5) hits.shift(); if (e.n >= 20 || e.dead) G.audio.play(e.dead ? 'ready' : 'click', 0.35); }
+    if (e.t === 'fell' && e.id === cam.id) { P.view.fx.shake = Math.max(P.view.fx.shake, 0.2); cam.sp[0] -= 0.35; }
     if ((e.t === 'bump' || e.t === 'ram') && e.id === cam.id) { // into a wall, or into someone
       if (e.t === 'bump') cam.knock = true; const f = Math.min(1, e.n / 3), v = P.view; G.audio.play('crash', 0.25 + f * 0.6); v.fx.shake = Math.max(v.fx.shake, 0.12 + f * 0.3); cam.sp[0] -= f * 0.9; if (e.t === 'ram') { const y = v.world.at(e.x, e.y) + 0.35; v.fx.sparks(e.x, y, e.y, 4 + f * 12 | 0, 2 + f * 2); v.fx.smoke(e.x, y - 0.2, e.y, 2, 0.35, 0.8, 0.5, 0.2); }
     }

@@ -22,6 +22,10 @@
       const drop = (R, tip) => { const a = Math.acos(R / (tip - 46)); x.beginPath(); x.moveTo(tip, 64); x.lineTo(46 + Math.cos(a) * R, 64 + Math.sin(a) * R); x.arc(46, 64, R, a, 6.2832 - a); x.closePath(); x.fill(); };
       x.fillStyle = 'rgba(70,70,70,.9)'; drop(36, 122); x.fillStyle = '#fff'; drop(27, 106);
     });
+    tile(10, () => { // a shell hole: earth thrown up in a rough ring and out in clods, dark in the middle
+      for (let i = 0; i < 60; i++) { const a = r() * 6.3, d = 24 + r() * 14; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 6 + r() * 9, 0.3, r() < 0.55 ? '122,98,70' : '58,44,30'); }
+      for (let i = 0; i < 46; i++) { const a = r() * 6.3, d = 34 + r() * 26; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 1.5 + r() * 4, 0.75, r() < 0.5 ? '96,76,54' : '46,35,25'); }
+      blob(64, 66, 30, 0.95, '18,14,10'); blob(60, 60, 20, 0.7, '10,8,6'); });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; /* read as it is, see Quads */ t.premultiplyAlpha = false; t.flipY = false; return t;
   }
 
@@ -112,7 +116,7 @@
       const s = 0.55 * k; this.glow(x, y, z, 6.5 * k, [1, 0.5, 0.2], 0.4); this.flash(x, y + 0.2 * k, z, 3 * k, [1, 0.75, 0.4], 0.13); this.smoke(x, y + 0.35 * k, z, Math.round(2 + 1.6 * k), s * 1.45, 1.7 + 0.5 * k, 0.09, 1.1); this.fire(x, y + 0.2 * k, z, Math.round(3 + 2 * k), s * 1.4, 0.5 + 0.12 * k); this.sparks(x, y + 0.2, z, Math.round(12 * k), 3 + k); this.wave(x, y + 0.08, z, 3 * k, 0.22, [0.2, 0.16, 0.11]);
       for (let i = 0, n = Math.round(5 + 2 * k); i < n; i++) { const a = i / n * 6.283 + Math.random() * 0.3, v = (2.6 + Math.random()) * k; this.add({ x, y: y + 0.12, z, vx: Math.cos(a) * v, vy: 0.15, vz: Math.sin(a) * v, k: 1, c: [0.4, 0.34, 0.27], s0: 0.3 * k, s1: 0.95 * k, life: 0.7 + Math.random() * 0.4, al: 0.4, drag: 3.6 }); } // a skirt of dust
       for (let i = 0; i < 4 + k; i++) { const a = Math.random() * 6.283, v = 1.6 + Math.random() * 2; this.add({ x, y: y + 0.2, z, vx: Math.cos(a) * v, vy: 3 + Math.random() * 2, vz: Math.sin(a) * v, k: 2, c: [1, 0.6, 0.35], s0: 0.22 * k, s1: 0.06, life: 0.6 + Math.random() * 0.4, al: 0.95, add: 0.5, g: 8 }); } // burning lumps
-      this.mark(x, y + 0.02, z, 2.1 * k, 4, 0.9, 60); if (team) this.debris(x, y + 0.2, z, Math.round(7 * k), 2 + 0.7 * k, team); this.shake = Math.max(this.shake, 0.05 * k * k);
+      this.mark(x, y + 0.02, z, 2.1 * k, 4, 0.5, 60); this.mark(x, y + 0.025, z, 1.5 * k, 10, 0.9, 80); if (team) this.debris(x, y + 0.2, z, Math.round(7 * k), 2 + 0.7 * k, team); this.shake = Math.max(this.shake, 0.05 * k * k);
     }
     line(o) { o.t = 0; this.lines.push(o); }
     bolt(a, b) { // forked lightning
