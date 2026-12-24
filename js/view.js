@@ -81,9 +81,9 @@
     hid(u) { return this.viewer >= 0 && u.type === 'spy' && this.sim.hid(this.viewer, u); }
     alt(u) { const D = U[u.type]; return D.jet || D.lands || D.plane ? (D.lands ? 2.2 : 2.9) * u.alt : u.fly ? 2.3 * Math.min(1, (this.sim.tick - u.born) / 40) : u.land > this.sim.tick ? (u.land - this.sim.tick) * 0.13 : 0; } // paratroops float down
     floor(u, x, z) { const h = this.world.at(x, z); return u.hov ? Math.max(-0.34, h) + 0.1 : h; } // hover units ride on the water
-    pick(px, py) {
+    pick(px, py, slack = 12) {
       const s = this.sim; let best = null, bd = 1e9; const f = this.h / (2 * Math.tan(this.cam.fov * Math.PI / 360)) / this.dist;
-      for (const u of s.units) { if (u.dead || !this.seen(u) || this.hid(u)) continue; const p = this.project(u.x, this.floor(u, u.x, u.y) + this.alt(u) + (u.armor === 'inf' ? 0.3 : 0.25), u.y), d = hyp(p.x - px, p.y - py), R = Math.max(12, (u.r + 0.22) * f); if (d < R && d < bd) { bd = d; best = u; } }
+      for (const u of s.units) { if (u.dead || !this.seen(u) || this.hid(u)) continue; const p = this.project(u.x, this.floor(u, u.x, u.y) + this.alt(u) + (u.armor === 'inf' ? 0.3 : 0.25), u.y), d = hyp(p.x - px, p.y - py), R = Math.max(slack, (u.r + 0.22) * f); if (d < R && d < bd) { bd = d; best = u; } }
       if (best) return best;
       const g = this.ground(px, py); if (!g) return null;
       { const b = s.bricks.length && s.get(s.occ[(g.y | 0) * N + (g.x | 0)]); if (b && b.type === 'wall' && this.seen(b)) return b; }

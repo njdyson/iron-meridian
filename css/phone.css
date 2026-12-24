@@ -1,0 +1,55 @@
+/* Touch, and the small layout for phones: the battlefield fills the screen and the sidebar becomes a bar with a drawer.
+   "Small" is the same test as in js/phone.js. Upright, the bar is along the bottom. Sideways, it is down the right. */
+:root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sl: env(safe-area-inset-left, 0px); --sb: calc(env(safe-area-inset-bottom, 0px) * .6); }
+html { overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } button { -webkit-tap-highlight-color: transparent; }
+.by-touch { display: none; } .touch .by-touch { display: list-item; } .touch #keys { display: none; } .touch #dock kbd { display: none; }
+dialog { max-height: calc(100dvh - 32px); } #app ol { margin: 0; padding-left: 22px; } #app li { margin-bottom: 8px; } #app p { margin-top: 0; }
+#getapp { display: flex; align-items: center; gap: 12px; } #getapp button { height: 38px; padding: 0 16px; background: var(--cream); color: #2a1a08; } #getapp small { font-size: 15px; }
+#msgs .look { pointer-events: auto; cursor: pointer; }
+
+/* what a tap will do next, and ways to finish or give up */
+#does { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } #do-say { padding: 0 6px; font-size: 17px; font-weight: 600; text-shadow: 0 0 3px #000, 0 1px 4px #000; }
+#does button { height: 44px; padding: 0 16px; } #do-yes { background: var(--gold); color: #2a1a08; } #do-yes.no { filter: grayscale(.8) brightness(.75); }
+#btn-box { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 13px; } #btn-box svg { width: 22px; height: 22px; fill: currentColor; }
+#puts { display: flex; flex-wrap: wrap; gap: 6px; } #puts button { height: 44px; padding: 0 14px; background: var(--gold); color: #2a1a08; }
+
+@media (max-width: 760px), (max-height: 520px) {
+  #side { width: auto; border-left: 0; gap: 5px; z-index: 1; box-shadow: 0 0 0 2px var(--edge); background: var(--steel); }
+  html:not(.shelf) :is(#cap, #grid, #digs, #side footer) { display: none !important; } html:not(.shelf) #tabs button.on { background: var(--steel2); }
+  #tabs button { height: 46px; } #tabs svg { width: 28px; height: 28px; } #side footer button { height: 42px; padding: 0 4px; line-height: 1.1; }
+  #grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); overscroll-behavior: contain; } .item { height: 64px; } .item img { height: 50px; } .item em { top: 15px; font-size: 15px; } .item .x { width: 34px; height: 32px; line-height: 30px; }
+  #side header { position: fixed; left: calc(var(--sl) + 6px); right: calc(var(--sr) + 6px); top: calc(var(--st) + 6px); pointer-events: none; } #side header button { pointer-events: auto; margin-left: auto; height: 38px; width: 56px; padding: 0; }
+  #cash { flex: none; width: 104px; height: 38px; font-size: 20px; line-height: 38px; padding: 0 9px; } #pow { position: fixed; left: calc(var(--sl) + 116px); top: calc(var(--st) + 6px); width: 138px; height: 38px; pointer-events: none; } #pow span { line-height: 38px; }
+  #radar { position: fixed; top: calc(var(--st) + 50px); right: calc(var(--sr) + 6px); width: 112px; } #radar:has(#static:not([hidden])), #btn-wide { display: none; } #mini { cursor: pointer; }
+  #super { position: fixed; top: calc(var(--st) + 140px); right: calc(var(--sr) + 6px); width: 112px; padding: 0 4px; font-size: 14px; line-height: 1.1; }
+  #msgs { left: calc(var(--sl) + 8px); top: calc(var(--st) + 50px); max-width: calc(100vw - var(--sl) - var(--sr) - 138px); font-size: 15px; line-height: 1.25; } #msgs div:nth-last-child(n+4) { display: none; }
+  #truce { left: calc(var(--sl) + 6px); right: auto; top: calc(var(--st) + 50px); font-size: 15px; } #truce b { font-size: 18px; } body:has(#truce:not([hidden])) #msgs { padding: 0; top: calc(var(--st) + 88px); }
+  #hold { left: 50%; max-width: calc(100vw - 24px); }
+  #tip { left: calc(var(--sl) + 8px) !important; right: auto !important; top: calc(var(--st) + 50px) !important; width: min(330px, calc(100vw - 16px)); z-index: 5; }
+
+  #dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; max-width: none; } #does, #puts, #info { grid-column: 1 / -1; } .shelf #dock { display: none; }
+  #does { padding: 6px; background: #26312fee; border-radius: 4px; box-shadow: 0 0 0 2px var(--edge); } #does:not(:has(> :not([hidden]))) { display: none; } #does { flex-wrap: nowrap; } #does button { flex: none; padding: 0 13px; } #do-say { flex: 1 1 auto; font-size: 16px; line-height: 1.2; text-shadow: none; } #dock.acting > :is(#sets, #info, #puts) { display: none; }
+  #sets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-self: end; } #sets button { flex: none; height: 44px; } #btn-box { grid-column: 2; } #sets { grid-column: 1; }
+  #info { position: relative; grid-template-columns: auto minmax(0, 1fr); padding: 7px 8px; } #info .face { width: 50px; height: 38px; margin: 0 9px 6px 0; grid-row: 1 / 3; } #info h3 { font-size: 16px; line-height: 19px; padding-right: 84px; } #info .hp { grid-row: 3; grid-column: 1 / -1; height: 5px; margin: 0 0 6px; }
+  #info > p { grid-row: 2; margin: 0; font-size: 14px; line-height: 18px; padding-right: 84px; max-height: 36px; overflow: hidden; } #info > p:empty { display: none; }
+  #info .row, #info .kinds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; } #info .row button { flex: none; height: 42px; padding: 0 13px; } #info .kinds { margin: 5px 0 6px; } #info .kinds button { flex: none; min-width: 58px; height: 42px; } #info .row #c-none { position: absolute; top: 6px; right: 6px; height: 34px; padding: 0 10px; }
+
+  #warmap { padding: 10px; } #warmap h2 { font-size: 19px; } #warmap .u { display: none; }
+  #field { padding-top: calc(var(--st) + 12px) !important; } .foot { padding-bottom: calc(var(--sb) + 10px) !important; }
+}
+@media (max-width: 760px) and (min-height: 520.02px) {
+  #side { left: 0; top: auto; padding: 5px calc(var(--sr) + 6px) calc(var(--sb) + 5px) calc(var(--sl) + 6px); } #cap { order: 1; } #grid { order: 2; flex: 0 1 auto; max-height: 36dvh; } #digs { order: 3; } #side footer { order: 4; } #tabs { order: 5; }
+  #dock { left: calc(var(--sl) + 6px); right: calc(var(--sr) + 6px); bottom: calc(var(--sb) + 64px); }
+}
+@media (max-height: 520px) {
+  #side { display: grid; grid-template-columns: 56px; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: 6px calc(var(--sr) + 6px) calc(var(--sb) + 6px) 6px; } .shelf #side { grid-template-columns: 236px 56px; } #side > :is(#cap, #grid, #digs, footer) { grid-column: 1; } #cap { grid-row: 1; } #grid { grid-row: 2; } #digs { grid-row: 3; } #side footer { grid-row: 4; }
+  #tabs { grid-column: 1; grid-row: 1 / 5; align-self: end; grid-template-columns: 1fr; } .shelf #tabs { grid-column: 2; }
+  #radar { top: calc(var(--st) + 6px); right: calc(var(--sr) + 76px); } #super { top: calc(var(--st) + 96px); right: calc(var(--sr) + 76px); } .shelf :is(#radar, #super) { display: none; } #msgs { max-width: calc(100vw - var(--sl) - var(--sr) - 210px); } .shelf #msgs { max-width: calc(100vw - var(--sl) - var(--sr) - 330px); }
+  #dock { left: calc(var(--sl) + 6px); bottom: calc(var(--sb) + 6px); width: min(520px, calc(100vw - var(--sl) - var(--sr) - 84px)); } #info, #does { justify-self: start; } #btn-box { position: fixed; right: calc(var(--sr) + 76px); bottom: calc(var(--sb) + 6px); } #info, #does { max-width: 100%; } @media (max-width: 800px) { #dock:has(#btn-box:not([hidden])) { width: calc(100vw - var(--sl) - var(--sr) - 196px); } }
+  #pause { width: min(700px, calc(100vw - 24px)); padding: 12px 18px; } #pause h2 { font-size: 26px; margin-bottom: 6px; } #opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; } .opts > div { grid-template-columns: 90px 1fr; } #pause .row { margin-top: 10px; } #pause .note { margin-top: 8px; }
+}
+/* sideways, the map and the settings stand side by side */
+@media (max-width: 1000px) and (min-width: 600px) and (max-height: 520px) {
+  body.menu #title { display: grid; grid-template-columns: 1.1fr 1fr; overflow: hidden; } #field { overflow-y: auto; border: 0; padding-left: calc(var(--sl) + 14px); } #setup { overflow-y: auto; padding: calc(var(--st) + 12px) calc(var(--sr) + 14px) 0 14px; } .foot { position: sticky; margin-top: auto; padding-left: 0; padding-right: 0; box-shadow: none; } .foot .go { height: 46px; }
+  h1 { font-size: 25px; } #field > header { flex-wrap: wrap; } #field h1 { width: 100%; }
+}
