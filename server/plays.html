@@ -45,8 +45,8 @@ function draw() {
   $('say').textContent = battles.length ? 'One browser counts as one player, so the same person on a phone and a laptop shows twice.' : 'No battles yet. They show up here about a minute after someone starts one.'; $('all').hidden = !battles.length;
 }
 async function load() {
-  const key = location.hash.slice(1); if (!key) { $('say').textContent = 'This page needs its full private link.'; return; }
-  try { const r = await fetch('list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }); if (!r.ok) { $('say').textContent = r.status === 403 ? 'That link is not right. Use the full private link.' : 'The server did not answer. Try again in a minute.'; return; } last = await r.json(); draw(); } catch (e) { $('say').textContent = 'Can\'t reach the server. Try again in a minute.'; }
+  const store = v => { try { if (v) localStorage.setItem('im.stats', v); return localStorage.getItem('im.stats'); } catch (e) { return ''; } }, key = location.hash.slice(1) || store(); if (!key) { $('say').textContent = 'Open the full private link once in this browser. After that, this address is enough.'; return; }
+  try { const r = await fetch('list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }); if (!r.ok) { $('say').textContent = r.status === 403 ? 'That link is not right. Use the full private link.' : 'The server did not answer. Try again in a minute.'; return; } store(key); last = await r.json(); draw(); } catch (e) { $('say').textContent = 'Can\'t reach the server. Try again in a minute.'; }
 }
 $('more').onclick = () => { shown += 50; draw(); }; addEventListener('hashchange', load); setInterval(() => { if (!document.hidden) load(); }, 30000); load();
 </script>

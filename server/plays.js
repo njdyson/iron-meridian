@@ -1,7 +1,7 @@
 // Counts battles: who played, when, for how long and how it went. js/plays.js in the page sends the notes.
 // It runs beside the relay, not inside it, so that updating or breaking one never touches the other. No dependencies.
 // node server/plays.js [port] [folder]      The folder holds the records (plays.json) and the password (key, made on the first start).
-// The page that shows them is at .../plays/#<key>. The part after # never leaves the browser in an address, so it is in no log.
+// The page that shows them is at .../stats/#<key>, and the browser remembers the key, so after the first time .../stats is enough. The part after # is never sent as part of an address, so it is in no log.
 // Never put the records or the key in the repository: it is public. No addresses of players are kept.
 const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path');
 const MAX = { body: 2048, people: 3000, battles: 30000, posts: 40, fresh: 20 }, MIN = 60000; // posts: notes a minute from one address. fresh: new players an hour from one address
@@ -22,7 +22,6 @@ function make(dir) {
 
   function note(b, ip) {
     limit(ip, 0, MAX.posts, MIN); if (!ID.test(b.id)) throw new No(400); const t = Date.now();
-    if (b.forget === true) { if (people.delete(b.id)) { for (const [k, q] of battles) if (q.who === b.id) battles.delete(k); dirty = true; } return; }
     const g = b.battle; if (!g || typeof g !== 'object' || !ID.test(g.id)) throw new No(400);
     let q = battles.get(g.id), p = people.get(b.id); if (q && q.who !== b.id) throw new No(400);
     if (!p) { limit(ip, 1, MAX.fresh, 60 * MIN); if (people.size >= MAX.people) throw new No(503); people.set(b.id, p = { first: t }); }
@@ -36,7 +35,7 @@ function make(dir) {
 
   function handle(req, res) {
     const say = (status, body, type = 'application/json') => { if (!res.headersSent) res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'" }).end(body); };
-    const m = /\/plays\/(ping|note|list|)$/.exec(req.url.split('?')[0]); if (!m) { say(404, '{}'); return; }
+    const u = req.url.split('?')[0], m = /\/stats\/(ping|note|list|)$/.exec(u); if (/\/stats$/.test(u)) { res.writeHead(302, { location: 'stats/' }).end(); return; } if (!m) { say(404, '{}'); return; }
     if (m[1] === 'ping') { say(200, '{"plays":1}'); return; }
     if (!m[1]) { if (req.method !== 'GET') { say(405, '{}'); return; } fs.readFile(path.join(__dirname, 'plays.html'), (e, d) => e ? say(500, '{}') : say(200, d, 'text/html; charset=utf-8')); return; }
     if (req.method !== 'POST' || !/^application\/json/.test(req.headers['content-type'] || '')) { say(405, '{}'); return; } // JSON only, so another website can't post here from a visitor's browser
@@ -53,6 +52,6 @@ module.exports = { make };
 
 if (require.main === module) {
   const port = +(process.argv[2] || 8091), P = make(process.argv[3] || path.join(__dirname, '..', 'plays')), server = http.createServer(P.handle);
-  server.requestTimeout = 15000; server.headersTimeout = 10000; server.maxConnections = 300; server.listen(port, '127.0.0.1', () => console.log(`plays on http://localhost:${port}/plays/`)); server.on('error', e => { console.error(e.message); process.exit(1); });
+  server.requestTimeout = 15000; server.headersTimeout = 10000; server.maxConnections = 300; server.listen(port, '127.0.0.1', () => console.log(`plays on http://localhost:${port}/stats/`)); server.on('error', e => { console.error(e.message); process.exit(1); });
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { P.save(); process.exit(0); });
 }
