@@ -594,10 +594,10 @@
   const LEVELS = [[0, 'Off'], [0.35, 'Low'], [0.7, 'Mid'], [1, 'High']], level = v => v <= 0 ? 0 : v < 0.5 ? 0.35 : v < 0.85 ? 0.7 : 1;
   function options() {
     const rows = [net ? null : ['Game speed', 'speed', [[0.7, 'Slow'], [1, 'Normal'], [1.5, 'Fast']]], touchy ? null : ['Orders', 'classic', [[false, 'Right-click'], [true, 'Classic left-click']]], ['Graphics', 'gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]], ['Frame rate', 'fps', [[false, 'Hide'], [true, 'Show']]], touchy ? null : ['Edge scrolling', 'edge', [[true, 'On'], [false, 'Off']]], ['Voices', 'voice', [[true, 'On'], [false, 'Off']]], ...(touchy ? [['Sound', 'sound', LEVELS], ['Music', 'music', LEVELS]] : [])].filter(Boolean); // a slider at nothing is hard to catch hold of with a finger
-    $('opts').innerHTML = rows.map((r, i) => `<div><span>${r[0]}</span><div class="seg">${r[2].map((o, j) => `<button id="o-${i}-${j}" class="${(r[2] === LEVELS ? level(opt[r[1]]) : opt[r[1]]) === o[0] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>`).join('') + (touchy ? [] : ['sound', 'music']).map(k => `<div><label for="o-${k}">${k === 'sound' ? 'Sound' : 'Music'}</label><input id="o-${k}" type="range" min="0" max="1" step="0.05" value="${opt[k]}"></div>`).join('');
-    rows.forEach((r, i) => r[2].forEach((o, j) => $(`o-${i}-${j}`).onclick = () => { opt[r[1]] = o[0]; G.audio.init(); keep(); options(); })); if (!touchy) for (const k of ['sound', 'music']) $('o-' + k).oninput = e => { opt[k] = +e.target.value; G.audio.init(); keep(); };
+    $('opts').innerHTML = rows.map((r, i) => `<div><span>${r[0]}</span><div class="seg">${r[2].map((o, j) => `<button id="o-${i}-${j}" class="${(r[2] === LEVELS ? level(opt[r[1]]) : opt[r[1]]) === o[0] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>`).join('') + (touchy ? [] : ['sound', 'music']).map(k => `<div><label for="o-${k}">${k === 'sound' ? 'Sound' : 'Music'}</label><input id="o-${k}" type="range" min="0" max="1" step="0.05" value="${opt[k]}"></div>`).join('') + (G.phone.ios ? '<p class="note">An iPhone or iPad stops the music whenever the voice speaks, so only one of them can be on.</p>' : '');
+    rows.forEach((r, i) => r[2].forEach((o, j) => $(`o-${i}-${j}`).onclick = () => { opt[r[1]] = o[0]; if (r[1] === 'voice' && o[0] && G.phone.ios) opt.music = 0; G.audio.init(); keep(); options(); })); if (!touchy) for (const k of ['sound', 'music']) $('o-' + k).oninput = e => { opt[k] = +e.target.value; G.audio.init(); keep(); };
   } function gfx() { view.level(opt.gfx === 'low' ? 4 : 0); frames = 0; slow = 0; rose = false; wait = 900; layout(); $('fps').hidden = !opt.fps; }
-  function keep() { store.set('opt', opt); if (gfxWas !== opt.gfx + opt.fps) { gfxWas = opt.gfx + opt.fps; gfx(); } G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); }
+  function keep() { if (G.phone.ios && opt.music > 0) opt.voice = false; store.set('opt', opt); if (gfxWas !== opt.gfx + opt.fps) { gfxWas = opt.gfx + opt.fps; gfx(); } G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else prev = performance.now(); });
 
   // ---------- overlay: health bars, drag box ----------
@@ -657,7 +657,7 @@
         if (frames > 90 && slow > 0.024 && lv < 5) { if (rose && frames < 600) wait = Math.min(wait * 3, 40000); rose = false; set(lv + 1); } // the step up was too much: wait longer before the next try
         else if (lv && frames > wait && slow < 0.0185) { rose = true; set(lv - 1); }
       }
-      if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps, drawn at ' + Math.round(100 * view.ratio / Math.min(2, devicePixelRatio || 1)) + '%' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'very low', 'lowest'][view.lv] : '') + (navigator.standalone ? `, page ${innerHeight} of ${screen.height}` : ''); // an iPhone doesn't always give the page the whole screen
+      if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps, drawn at ' + Math.round(100 * view.ratio / Math.min(2, devicePixelRatio || 1)) + '%' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'very low', 'lowest'][view.lv] : '') + (navigator.standalone ? `, page ${innerHeight} of ${screen.height}` : '') + (touchy ? ', sound ' + G.audio.state() : ''); // an iPhone doesn't always give the page the whole screen
     }
   }
 

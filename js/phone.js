@@ -5,8 +5,10 @@
   const small = matchMedia('(max-width: 760px), (max-height: 520px)'); // the same words as in css/phone.css
   const alone = () => navigator.standalone === true || ['fullscreen', 'standalone'].some(m => matchMedia(`(display-mode: ${m})`).matches);
   const can = () => !!(document.fullscreenEnabled && root.requestFullscreen); // never on an iPhone: there the home screen is the only way
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // an iPad calls itself a Mac
   let offer = null, lock = null, want = false;
   const P = G.phone = {
+    ios,
     get slim() { return small.matches; }, get whole() { return alone() && !document.fullscreenElement; }, get touch() { return matchMedia('(pointer: coarse)').matches; }, can,
     full() { // called from a tap, which browsers insist on
       if (document.fullscreenElement) { document.exitFullscreen(); return; }
@@ -19,7 +21,7 @@
   document.addEventListener('visibilitychange', hold);
   function show() { $('getapp').hidden = !P.touch || alone(); $('btn-app').textContent = offer ? 'Install the game' : 'Play full screen'; }
   function steps() {
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), li = t => { const l = document.createElement('li'); l.textContent = t; return l; };
+    const li = t => { const l = document.createElement('li'); l.textContent = t; return l; };
     $('app-why').textContent = ios ? 'An iPhone only hides the browser for things on the home screen. It takes a moment:' : 'This browser can\'t do it from here. Put the game on your home screen instead:';
     $('app-steps').replaceChildren(...(ios ? ['Press Share, the square with an arrow. It may be behind the three dots.', 'Choose Add to Home Screen, then Add. If it offers Open as Web App, leave that on.', 'Start the game from its new icon.'] : ['Open the browser\'s menu.', 'Choose Install app or Add to Home screen.', 'Start the game from its new icon.']).map(li));
     $('app-note').textContent = 'A battle saved in the browser may not carry over to the icon, so finish that one here.'; if (!$('app').open) $('app').showModal();
