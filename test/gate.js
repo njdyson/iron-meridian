@@ -1,0 +1,25 @@
+// Teleporters on the real page, with mouse and pictures: one at home, one out in the field, and a group sent through. node test/gate.js
+const { chromium } = require(process.env.PW || 'playwright');
+const TMP = require('path').join(require('os').tmpdir(), 'gt-');
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: +(process.env.DPR || 1) }); let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); };
+  p.on('console', m => { if (/error/.test(m.type()) && !/ERR_|Failed to load/.test(m.text())) { bad++; console.log('[err]', m.text().slice(0, 500)); } }); p.on('pageerror', e => { bad++; console.log('PAGEERR', e.stack.slice(0, 500)); });
+  const D = f => p.evaluate(f), shot = n => p.screenshot({ path: `${TMP}${n}.png` }), said = t => D(`document.getElementById('msgs').textContent.includes(${JSON.stringify(t)})`);
+  const go = (n = 1) => p.evaluate(n => { const s = G.debug.sim; for (let i = 0; i < n; i++) s.step(); window.T = (window.T || performance.now()) + 200; G.debug.frame(window.T); }, n);
+  const look = (x, y, d = 22) => D(`(()=>{const v=G.debug.view;v.look(${x},${y});v.dist=v.tdist=${d}})()`), at = (x, y, h = 0) => D(`(()=>{const v=G.debug.view,q=v.project(${x},v.world.at(${x},${y})+${h},${y});return [q.x,q.y]})()`);
+  await p.goto('file://' + __dirname + '/../index.html?still'); await p.waitForTimeout(500); await p.click('#btn-go'); await go(3);
+  const [mx, my] = await D(`(()=>{const s=G.debug.sim,N=G.map.N,P=s.players[0],h=s.map.starts[0],q=s.map.starts[1];P.credits=60000;P.expl.fill(1);const site=t=>{for(let d=4;d<26;d++)for(let y=-d;y<=d;y++)for(let x=-d;x<=d;x++){if(Math.max(Math.abs(x),Math.abs(y))!==d)continue;if(s.canPlace(0,t,(h.x|0)+x,(h.y|0)+y))return s.addBuilding(t,0,(h.x|0)+x,(h.y|0)+y,true)}};
+    for(const t of ['power','power','power','power','refinery','barracks','factory','radar','lab'])site(t);window.A=site('gate');const c=s.nearest((h.x*2+q.x)/3,(h.y*2+q.y)/3,s.regionOf({x:h.x+5,y:h.y+5}));const m=[c%N+.5,(c/N|0)+.5];s.addUnit('buggy',0,m[0]-2.5,m[1],0);
+    window.MOB=['tank','tank','rifle','rifle','rocket','heavy','carrier'].map((t,i)=>{const j=s.nearest(A.x+4+i%4,A.y+4+(i/4|0)*1.5,0);return s.addUnit(t,0,j%N+.5,(j/N|0)+.5,0)});return m})()`); await go(5);
+  const g = await D('[A.x,A.y]'); await look(...g, 18); await go(2); await shot('home'); const box = async () => { const o = await D(`[MOB.reduce((a,u)=>a+u.x,0)/7,MOB.reduce((a,u)=>a+u.y,0)/7]`); await look(...o, 24); await go(1); const L = await D(`MOB.map(u=>{const v=G.debug.view,q=v.project(u.x,v.world.at(u.x,u.y)+0.2,u.y);return [q.x,q.y]})`), X = L.map(q => q[0]), Y = L.map(q => q[1]); await p.mouse.move(Math.min(...X) - 25, Math.min(...Y) - 25); await p.mouse.down(); await p.mouse.move(Math.max(...X) + 25, Math.max(...Y) + 25, { steps: 4 }); await p.mouse.up(); await go(1); await look(...g, 18); await go(1); };
+  const send = async () => { await p.mouse.click(...await at(...g, 0.6), { button: 'right' }); await go(2); };
+  await box(); await send(); ok('one alone says what it needs', await said('It needs a second teleporter'));
+  await p.click('#tab-bld'); await p.click('#it-gate'); for (let i = 0; i < 60 && !await D(`(G.debug.sim.players[0].q.bld||{}).ready`); i++) await go(100); await p.click('#it-gate'); ok('it says where the second can go', await said('beside troops of yours'));
+  await look(mx, my); await go(1); const spot = await D(`(()=>{const s=G.debug.sim;for(let r=0;r<5;r++)for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(s.canPlace(0,'gate',(${mx}|0)+x,(${my}|0)+y))return [(${mx}|0)+x+1,(${my}|0)+y+1]})()`); await p.mouse.move(...await at(...spot)); await go(2); await shot('placing'); await p.mouse.click(...await at(...spot)); await go(200); for (let i = 0; i < 10; i++) await go(20);
+  ok('it stands in the field', await D(`G.debug.sim.blds.filter(b=>b.type==='gate'&&b.up>=1).length`) === 2); await look(...g, 18); await go(1); await p.mouse.click(...await at(...g, 0.6)); await go(1); ok('and the first says how to use it', /Right-click it/.test(await p.textContent('#info'))); await shot('selected');
+  await box(); await send(); ok('a right-click sends them', await D(`MOB.every(u=>u.ord.t==='warp')`)); for (let i = 0; i < 400 && !await D(`G.debug.sim.ev.some(e=>e.t==='warp')`); i++) await p.evaluate(() => { G.debug.sim.step(); }); await go(0); await shot('in');
+  await look(...spot, 18); for (let k = 0; k < 9; k++) { for (let i = 0; i < 200 && !await D(`G.debug.sim.ev.some(e=>e.t==='warp')`); i++) await p.evaluate(() => { G.debug.sim.step(); }); await go(0); if (k === 3) await shot('out'); } await go(100); await shot('there');
+  ok('everyone comes out at the other', await D(`MOB.every(u=>Math.hypot(u.x-${spot[0]},u.y-${spot[1]})<10)`));
+  console.log(bad ? bad + ' bad' : 'all fine'); await b.close(); process.exit(bad ? 1 : 0);
+})();

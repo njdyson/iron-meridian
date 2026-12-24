@@ -20,6 +20,7 @@
     flak: (d, t) => { hiss(d, t, 0.08, 2600, 500, 0.4); tone(d, t, 0.07, 300, 100, 0.25, 'square'); },
     arc: (d, t) => { for (let i = 0; i < 6; i++) hiss(d, t + i * 0.035 + Math.random() * 0.02, 0.05, 6500, 2200, 0.5, 'highpass'); tone(d, t, 0.32, 90, 60, 0.35, 'sawtooth'); tone(d, t, 0.2, 1900, 300, 0.12, 'sawtooth'); },
     beam: (d, t) => { tone(d, t, 0.45, 1500, 240, 0.3, 'sawtooth'); tone(d, t, 0.4, 760, 120, 0.4); hiss(d, t, 0.25, 6000, 1200, 0.3, 'highpass'); },
+    warp: (d, t) => { tone(d, t, 0.3, 180, 1500, 0.22, 'sawtooth'); hiss(d, t, 0.34, 900, 6500, 0.3, 'bandpass', 2); tone(d, t + 0.26, 0.4, 1300, 90, 0.3); hiss(d, t + 0.27, 0.12, 6000, 1500, 0.35); },
     jam: (d, t) => { tone(d, t, 0.5, 240, 1900, 0.16, 'square'); tone(d, t + 0.05, 0.5, 1700, 110, 0.2, 'sawtooth'); },
     snipe: (d, t) => { hiss(d, t, 0.05, 7000, 2500, 0.8); hiss(d, t + 0.02, 0.5, 2600, 160, 0.5); tone(d, t, 0.12, 320, 60, 0.6); },
     flame: (d, t) => { hiss(d, t, 0.3, 700, 420, 0.6, 'bandpass', 0.6); hiss(d, t, 0.3, 2400, 900, 0.2); },
