@@ -187,14 +187,14 @@
     if (aim) { const a = wrap(Math.atan2(aim.z - u.y, aim.x - u.x) + (cam.foot || cam.tow === undefined ? 0 : u.crew.tow - cam.tow)), // the view is still catching up with the hull's last turn
       r = hyp(aim.x - u.x, aim.z - u.y), [pf, ps] = push(), all = guns | held_() | tap; const c = { t: 'helm', f: (keys.f || 0) - (keys.b || 0) || pf, s: (keys.r || 0) - (keys.l || 0) || ps, a: Math.round(a * 500) / 500, r: Math.round(Math.min(r + 0.3, 30) * 5) / 5, g: (aim.wall ? all & ~1 : all) | (cam.foot && cam.zoom > 1 ? 4 : 0) | (cam.sky && aim.e && aim.e.unit && P.sim().up(aim.e) ? 8 : 0) }; const s = JSON.stringify(c); tap = 0; if (s !== last) { last = s; P.cmd(c); } }
     R.pads(u);
-    if (u.hp < hp - 0.5) { const f = P.sim().get(u.foe); hurts.push({ a: f ? Math.atan2(f.y - u.y, f.x - u.x) : null, t: 0, n: hp - u.hp }); P.view.fx.shake = Math.max(P.view.fx.shake, Math.min(0.5, (hp - u.hp) * 0.006)); if (hurts.length > 6) hurts.shift(); } hp = u.hp;
+    if (u.hp < hp - 0.5) { const f = cam.knock ? null : P.sim().get(u.foe); hurts.push({ a: f ? Math.atan2(f.y - u.y, f.x - u.x) : null, t: 0, n: hp - u.hp }); P.view.fx.shake = Math.max(P.view.fx.shake, Math.min(0.5, (hp - u.hp) * 0.006)); if (hurts.length > 6) hurts.shift(); } hp = u.hp; cam.knock = false;
     if (cam.foot && CREW[u.type].cd > 1.6 && u.cd === Math.round(TPS * 1.1)) G.audio.play('load', 0.35); const ready = u.cd <= 0; if (ready && !wasReady && !cam.foot && CREW[u.type].cd > 1) G.audio.play('load', 0.5); wasReady = ready;
   };
   R.event = e => { // after a tick
     if (!R.on) return;
     if (e.t === 'strike' && e.p === P.me()) { const s = hits[hits.length - 1]; if (s && s.id === e.id && s.t < 0.35 && !e.dead && e.n < 20) { s.n += e.n; s.t = 0; } else hits.push({ id: e.id, n: e.n, dead: e.dead, where: e.where, name: (U[e.type] || B[e.type]).name, inf: !!U[e.type] && U[e.type].armor === 'inf', t: 0 }); if (hits.length > 5) hits.shift(); if (e.n >= 20 || e.dead) G.audio.play(e.dead ? 'ready' : 'click', 0.35); }
     if ((e.t === 'bump' || e.t === 'ram') && e.id === cam.id) { // into a wall, or into someone
-      const f = Math.min(1, e.n / 3), v = P.view; G.audio.play('crash', 0.25 + f * 0.6); v.fx.shake = Math.max(v.fx.shake, 0.12 + f * 0.3); cam.sp[0] -= f * 0.9; if (e.t === 'ram') { const y = v.world.at(e.x, e.y) + 0.35; v.fx.sparks(e.x, y, e.y, 4 + f * 12 | 0, 2 + f * 2); v.fx.smoke(e.x, y - 0.2, e.y, 2, 0.35, 0.8, 0.5, 0.2); }
+      if (e.t === 'bump') cam.knock = true; const f = Math.min(1, e.n / 3), v = P.view; G.audio.play('crash', 0.25 + f * 0.6); v.fx.shake = Math.max(v.fx.shake, 0.12 + f * 0.3); cam.sp[0] -= f * 0.9; if (e.t === 'ram') { const y = v.world.at(e.x, e.y) + 0.35; v.fx.sparks(e.x, y, e.y, 4 + f * 12 | 0, 2 + f * 2); v.fx.smoke(e.x, y - 0.2, e.y, 2, 0.35, 0.8, 0.5, 0.2); }
     }
     if (e.t === 'strike' && e.p === P.me() && e.where === 'over') { G.audio.play('thud', 0.6); cam.sp[0] += 0.5; }
     if (e.t === 'fire' && e.id === cam.id && e.k !== 'mg') cam.kick = CREW[cam.type].cd > 1 ? 1 : 0.15;

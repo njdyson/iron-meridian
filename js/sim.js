@@ -409,13 +409,14 @@
       }
       let wp = u.wp;
       if (inside && !u.out) { const c = this.nearest(u.x, u.y, 0, hov); wp = c < 0 ? null : { x: c % N + 0.5, y: ((c / N) | 0) + 0.5 }; }
+      if (u.aside) { if (this.tick > u.aside.t || inside || !this.clear(u.x, u.y, u.aside.x, u.aside.y, hov)) u.aside = null; else wp = u.aside; } // stuck in a crowd: drives a little way off to one side, and tries again
       if (u.out) wp = u.out;
       if (!wp) return;
       if (!u.out && !hov && this.decks.length) { wp = { x: wp.x, y: wp.y, end: wp.end }; this.deck(wp, u.r, 3); }
       const dx = wp.x - u.x, dy = wp.y - u.y, l = hyp(dx, dy);
       if (l < 0.12) {
         if (u.out) { u.out = null; return; }
-        if (wp.end) { u.goal = null; u.sp = 0; return; }
+        if (wp === u.aside) { u.aside = null; return; } if (wp.end) { u.goal = null; u.sp = 0; return; }
         u.wp = null; return;
       }
       const want = G.num.atan2(dy, dx); let sp = top * DT;
@@ -435,7 +436,7 @@
         if (m < top * 0.5 * 0.2) u.stuck++; else u.stuck = Math.max(0, u.stuck - 1);
         const left = hyp(g.x - u.x, g.y - u.y);
         if (u.stuck > 2 && left < 2.2 && g.k >= 0 && !u.hs) { u.goal = null; u.stuck = 0; }
-        else if (u.stuck > 5) { u.wp = null; this.shift(u, (this.rnd() - 0.5) * 0.7, (this.rnd() - 0.5) * 0.7); if (u.stuck > 24) { u.stuck = 0; if (g.k >= 0 && !u.hs) u.goal = null; } }
+        else if (u.stuck > 5) { u.wp = null; const jx = (this.rnd() - 0.5) * 0.7, jy = (this.rnd() - 0.5) * 0.7; if (d.turn && !hov) u.aside = { x: u.x + jx * 3, y: u.y + jy * 3, t: this.tick + 14 }; else this.shift(u, jx, jy); if (u.stuck > 24) { u.stuck = 0; if (g.k >= 0 && !u.hs) u.goal = null; } }
       }
     }
     // Keep a point at least r inside the railings. The lane opens out at each end, so units funnel in rather than snap.
@@ -517,6 +518,7 @@
             }
             let d = Math.sqrt(d2); if (d < 0.001) { dx = 0.01 * ((a.id % 3) - 1) + 0.005; dy = 0.01; d = hyp(dx, dy); }
             if ((a.bed > 0 || b.bed > 0) && !this.foe(a.p, b.p)) continue; // friends step over sandbags
+            if (a.armor !== 'inf' && b.armor !== 'inf' && !a.crew && !b.crew && !this.up(a)) { this.jostle(a, b, dx / d, dy / d, d, touch); continue; }
             const push = Math.min(0.12, (r - d) * 0.5);
             let wa = 0.5; if (a.goal && !b.goal) wa = 0.25; else if (b.goal && !a.goal) wa = 0.75;
             if (a.armor === 'inf' && b.armor !== 'inf') wa = 0.95; else if (b.armor === 'inf' && a.armor !== 'inf') wa = 0.05;
@@ -530,6 +532,19 @@
           }
         }
       }
+      for (const u of L) if (u.jx || u.jy) this.yield_(u);
+    }
+    // Two vehicles too close: what each should give way by, added up over everyone near and eased in by yield_, so that a group settles rather than shivers.
+    // One that has stopped and is shooting stands its ground, and whoever wants past goes round. Parked ones don't mind being close, only touching
+    jostle(a, b, ux, uy, d, touch) {
+      const parked = !a.goal && !b.goal, over = touch + (parked ? 0 : 0.15) - d; if (over <= 0) return; const push = Math.min(0.12, over * 0.3 + Math.max(0, touch - d) * 0.4);
+      const firm = u => !u.goal && !!u.tgt; let wa = 0.5; if (a.goal && !b.goal) wa = firm(b) ? 0.7 : 0.4; else if (b.goal && !a.goal) wa = firm(a) ? 0.3 : 0.6;
+      const s = a.goal && b.goal ? 0.35 : 0, A = push * 2 * wa, B_ = push * 2 * (1 - wa); // slide past each other rather than meeting head-on
+      a.jx = (a.jx || 0) + (-ux + uy * s) * A; a.jy = (a.jy || 0) + (-uy - ux * s) * A; b.jx = (b.jx || 0) + (ux - uy * s) * B_; b.jy = (b.jy || 0) + (uy + ux * s) * B_;
+    }
+    yield_(u) { // mostly along its own hull: tracks and wheels don't go sideways, unless there is no other way
+      const ca = G.num.cos(u.a), sa = G.num.sin(u.a), hov = u.hov, f = u.jx * ca + u.jy * sa, l = (u.jy * ca - u.jx * sa) * (hov ? 1 : 0.65), lim = (v, m) => Math.max(-m, Math.min(m, v)), old = u.jl || 0; u.jx = u.jy = 0;
+      u.jf = (u.jf || 0) * 0.7 + f * 0.3; u.jl = lim(old * 0.7 + l * 0.3, 0.035); const F = lim(u.jf, 0.08); if (Math.abs(F) + Math.abs(u.jl) > 0.002) this.shift(u, ca * F - sa * u.jl, sa * F + ca * u.jl);
     }
     squash(v, by) { if (by.crew) this.emit('strike', { p: by.p, id: v.id, type: v.type, n: Math.ceil(v.hp), where: 'over', dead: true }); v.hp = 0; v.flat = 1; this.kill(v, by); }
 
@@ -595,7 +610,7 @@
     board(P, id) {
       const was = this.get(P.crew), u = this.get(id); if (was && was.crew) { const k = was.crew.was; was.crew = null; this.order(was, { t: k }); } P.crew = 0;
       if (!u || !u.unit || u.dead || u.p !== P.id || !CREW[u.type] || u.land > this.tick || (u.in && !this.defOf(this.get(u.in)).ports)) return;
-      const k = u.ord.t === 'harvest' ? 'harvest' : 'idle'; this.order(u, { t: 'idle' }); if (u.bay) u.bay = u.ghost = 0; u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, l: 0, w: 0, pf: 0, go: 0, tow: 0, tw: 0, wall: -99, ram: -99, rid: 0, mg: 0, pg: 0, was: k }; // was: what it goes back to
+      const k = u.ord.t === 'harvest' ? 'harvest' : 'idle'; this.order(u, { t: 'idle' }); if (u.bay) u.bay = u.ghost = 0; u.crew = { f: 0, s: 0, a: u.ta, r: 5, g: 0, v: 0, l: 0, w: 0, th: 0, daze: 0, pf: 0, go: 0, tow: 0, tw: 0, wall: -99, ram: -99, rid: 0, mg: 0, pg: 0, was: k }; // was: what it goes back to
       P.crew = u.id; this.emit('crew', { p: P.id, id: u.id });
     }
     walk(u, c, K) { // a soldier: goes where the keys say, relative to where they look, and shoots along the line of sight
@@ -654,18 +669,25 @@
       const v0 = Math.abs(c.v); let lim = K.turn; if (K.wheel) lim = Math.min(lim, Math.max(lim * (swing ? 0.6 : this.tick - c.wall < 12 ? 0.8 : 0.25), v0 / K.wheel), 1.35 * K.grip / Math.max(0.1, v0)); else if (!D.hover) lim *= 1 - 0.3 * Math.min(1, v0 / top);
       const auto = c.go || swing, rev = K.wheel || !c.f ? c.v < -0.1 || (c.f < 0 && c.v < 0.1) : c.f < 0; c.w = near(c.w, auto ? clamp(off * 5, lim) : (rev ? -c.s : c.s) * lim, (auto ? 12 : 8) * DT); let turn = c.w * DT; // backing up steers like a car
       // speed: pulls hardest from rest, rolls on for a while when nothing is pressed
+      if (this.tick < c.daze) c.th = 0; else c.th = near(c.th, c.f, (c.th * c.f < 0 || !c.f ? 6 : K.pull * 1.6) * DT); // the engine takes a moment to pick up, longer in something heavy, and stalls for a moment in a crash
       let want = c.f > 0 ? c.f * top * (c.go ? Math.max(0.35, G.num.cos(off)) : 1) : c.f * top * K.back; want *= 1 - (K.wheel ? 0.1 : D.hover ? 0 : 0.25) * Math.min(1, Math.abs(c.w) / K.turn);
-      const rate = want * c.v < 0 ? K.brake : !c.f ? K.brake * K.roll : Math.abs(want) < v0 ? K.brake * 0.6 : K.pull * Math.max(0.35, Math.min(1.1, 1.4 - v0 / top)); c.v = near(c.v, want, rate * DT);
+      const rate = want * c.v < 0 ? K.brake : !c.f ? K.brake * K.roll : Math.abs(want) < v0 ? K.brake * 0.6 : K.pull * Math.max(0.35, Math.min(1.1, 1.4 - v0 / top)) * Math.max(0.15, Math.abs(c.th)); c.v = this.tick < c.daze ? near(c.v, 0, K.brake * 0.5 * DT) : near(c.v, want, rate * DT);
       // the hull turns under its own speed, and grip takes up what is left going sideways
       const ct = G.num.cos(turn), st = G.num.sin(turn), v = c.v, l = c.l; c.v = v * ct + l * st; c.l = near(l * ct - v * st, 0, K.grip * DT); u.a = wrap(u.a + turn);
-      const x = u.x, y = u.y, ca = G.num.cos(u.a), sa = G.num.sin(u.a), dx = (ca * c.v - sa * c.l) * DT, dy = (sa * c.v + ca * c.l) * DT, d = hyp(dx, dy); if (d) this.nudge(u, dx, dy);
-      const mx = u.x - x, my = u.y - y, m = hyp(mx, my), lost = hyp(dx - mx, dy - my) / DT;
+      const x = u.x, y = u.y, ca = G.num.cos(u.a), sa = G.num.sin(u.a), dx = (ca * c.v - sa * c.l) * DT, dy = (sa * c.v + ca * c.l) * DT, d = hyp(dx, dy);
+      if (d && d < 0.06 && this.tick - c.wall < 4) { this.nudge(u, dx, dy); const m = hyp(u.x - x, u.y - y); if (m < d * 0.3) { u.x = x; u.y = y; c.v = c.l = 0; c.wall = this.tick; u.sp = 0; u.goal = null; c.tw = auto ? 0 : turn; c.tow += c.tw; u.ta = D.turret ? turnTo(wrap(u.ta + turn), c.a + c.tw, D.turret * DT) : u.a; this.arms(u, c, K, D, w); return; } u.x = x; u.y = y; } // leaning on a wall or a tree: it just stands there
+      if (d) { this.nudge(u, dx, dy); for (let k = 0.5; k > 0.1; k /= 2) { const X = dx - (u.x - x), Y = dy - (u.y - y); if (hyp(X, Y) > d * 0.1) this.nudge(u, X * k, Y * k); } } // right up to whatever is in the way, not a step short of it
+      const wx = Math.abs(dx - u.x + x) > 0.004 && Math.abs(dx - u.x + x) > d * 0.08, wy = Math.abs(dy - u.y + y) > 0.004 && Math.abs(dy - u.y + y) > d * 0.08, mx = wx ? 0 : u.x - x, my = wy ? 0 : u.y - y, m = hyp(mx, my), lost = hyp(wx ? dx : 0, wy ? dy : 0) / DT; // lost: the speed it meets the wall at
       if (lost > 0.1 && lost > d / DT * 0.08) { // up against something. Head on the speed is gone, at a slant it slides along and is turned that way
-        const back = c.v < 0 ? -1 : 1; if (lost > 1) this.emit('bump', { p: u.p, id: u.id, x: u.x, y: u.y, n: lost });
-        const q = wrap(G.num.atan2(my * back, mx * back) - u.a); c.wall = this.tick; if (m > d * 0.3 && !c.s) { const t = clamp(q, 2.5 * DT); u.a = wrap(u.a + t); turn += t; c.v = back * m / DT * 0.98; c.l = 0; } else { c.v = (mx * ca + my * sa) / DT; c.l = (my * ca - mx * sa) / DT; }
+        const back = c.v < 0 ? -1 : 1, crash = lost > 1 && this.tick >= c.daze; if (crash) this.emit('bump', { p: u.p, id: u.id, x: u.x, y: u.y, n: lost });
+        const q = wrap(G.num.atan2(my * back, mx * back) - u.a); c.wall = this.tick; if (lost > 1 && m <= d * 0.7) { c.v = -back * lost * RAM.bounce; c.l = 0; c.th = 0; c.daze = this.tick + Math.round(TPS * 0.45); } else if (m > d * 0.3 && !c.s) { const t = clamp(q, 2.5 * DT); u.a = wrap(u.a + t); turn += t; c.v = back * m / DT * 0.98; c.l = 0; } else { c.v = (mx * ca + my * sa) / DT; c.l = (my * ca - mx * sa) / DT; }
+        if (crash && lost > RAM.dent) { this.hurt(u, u.max * Math.min(0.2, RAM.wall * (lost - RAM.dent) * (lost - RAM.dent)), 'none', u); if (u.dead) return; } // a slow knock does nothing
       }
       u.sp = hyp(u.x - x, u.y - y); u.goal = u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null; // on the move, friends make way
-      c.tw = auto ? 0 : turn; c.tow += c.tw; u.ta = D.turret ? turnTo(wrap(u.ta + turn), c.a + c.tw, D.turret * DT) : u.a; u.tgt = 0; if (c.mg > 0) c.mg--;
+      c.tw = auto ? 0 : turn; c.tow += c.tw; u.ta = D.turret ? turnTo(wrap(u.ta + turn), c.a + c.tw, D.turret * DT) : u.a; this.arms(u, c, K, D, w);
+    }
+    arms(u, c, K, D, w) { // whom it hits on the way, and its guns
+      u.tgt = 0; if (c.mg > 0) c.mg--;
       this.ram(u, c, K, D); if (u.dead) return;
       if (D.heal && (this.tick + u.id) % 10 === 0) this.mend(u, D.heal); if (ORE[u.type]) this.scoop(u);
       if (w && c.g & 1 && u.cd <= 0) this.shoot(u, c, K, w);

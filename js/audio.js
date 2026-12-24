@@ -1,6 +1,6 @@
 // All sound is synthesised in the browser: no audio files.
 (function (G) {
-  let ac = null, out, sfx, mus, noise; const last = {}; const set = { sound: 0.7, music: 0, voice: true };
+  let ac = null, out, sfx, mus = null, noise, timer = null; const last = {}; const set = { sound: 0.7, music: 0, voice: true };
   // An iPhone mutes a page's sounds along with its ringer unless the page says it plays media, as a video does. That also stops
   // music from other apps, so with the sound turned off here it is given back.
   function session() { try { if (navigator.audioSession) navigator.audioSession.type = set.sound > 0 || set.music > 0 ? 'playback' : 'ambient'; } catch (e) { /* not on this browser */ } }
@@ -10,13 +10,13 @@
   function tap(e) { wake(); if (e.type !== 'touchend' || spoke || !set.voice || set.sound <= 0) return; spoke = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* no speech here */ } } // the first words must come from a tap as well
   for (const t of ['touchend', 'click']) addEventListener(t, tap, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden || !ac || !pocket) return; ac.suspend().then(() => ac.resume()).catch(() => {}); }); // it can say it is running and be silent: off and on again cures that
-  const pocket = matchMedia('(pointer: coarse)').matches, LOUD = pocket ? 0.5 : 0.4; // a phone's speaker has no bass, so there the music is louder and its bass line is doubled higher up
+  const pocket = matchMedia('(pointer: coarse)').matches, LOUD = pocket ? 0.8 : 0.6; // a phone's speaker has no bass, so there the music is louder and its bass line is doubled higher up
   function init() {
     if (ac) { wake(); return; }
     session();
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     out = ac.createDynamicsCompressor(); out.threshold.value = -16; out.ratio.value = 6; out.connect(ac.destination);
-    sfx = ac.createGain(); sfx.gain.value = set.sound; sfx.connect(out); mus = ac.createGain(); mus.gain.value = set.music * LOUD; mus.connect(out);
+    sfx = ac.createGain(); sfx.gain.value = set.sound; sfx.connect(out);
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   function chain(v, pan, to) { const g = ac.createGain(); g.gain.value = v; if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(p); p.connect(to || sfx); } else g.connect(to || sfx); return g; }
@@ -68,18 +68,29 @@
       u.rate = o.rate || 1.08; u.pitch = o.pitch || 0.95; u.volume = Math.min(1, set.sound * 1.1); s.speak(u); busy = n + 900;
     } catch (e) { /* no speech here */ }
   }
-  // a marching loop: drums, bass riff and brass stabs
-  let step = 0, next = 0, timer = null; const RIFF = [0, 0, 3, 0, 5, 0, 3, -2, 0, 0, 3, 0, 7, 5, 3, -2], ROOT = [0, 0, -4, -2];
-  function tick() {
-    if (!ac || set.music <= 0) return; const sp = 60 / 112 / 4; if (next < ac.currentTime) next = ac.currentTime + 0.05;
-    while (next < ac.currentTime + 0.25) {
-      const b = step % 16, bar = (step / 16 | 0) % 8, r = ROOT[(bar / 2) | 0], t = next, f = n => 41.2 * Math.pow(2, (n + r) / 12);
-      if (b % 4 === 0) { tone(mus, t, 0.2, 130, 38, 1); hiss(mus, t, 0.03, 2500, 500, 0.3); } if (b % 8 === 4) { hiss(mus, t, 0.17, 3200, 900, 0.7, 'bandpass', 0.8); tone(mus, t, 0.09, 210, 130, 0.4, 'triangle'); } if (b % 2 === 0) hiss(mus, t, 0.035, 9000, 7000, 0.2, 'highpass'); if (bar === 7 && b > 11) hiss(mus, t, 0.1, 3200, 1200, 0.5, 'bandpass', 0.8);
-      tone(mus, t, sp * 0.95, f(RIFF[b]) * 2, f(RIFF[b]) * 2, 0.26, 'sawtooth'); tone(mus, t, sp * 0.95, f(RIFF[b]), f(RIFF[b]), 0.5, 'square'); if (pocket) tone(mus, t, sp * 0.95, f(RIFF[b]) * 8, f(RIFF[b]) * 8, 0.12, 'square');
-      if (bar > 3 && (b === 0 || b === 6 || b === 12)) for (const n of [24, 31, 36]) tone(mus, t, sp * (b === 12 ? 3.5 : 2), f(n), f(n) * 0.995, 0.1, 'sawtooth'); step++; next += sp;
-    }
+  // A marching loop: drums, bass riff and brass stabs. Played once into a recording when someone first turns it up, which then goes round by itself.
+  // It used to be played note by note between the effects, through the same compressor, and on Nick's iPhone the first effect silenced it for good.
+  let song = null, loop = null, quiet = 0, ear = null; const RIFF = [0, 0, 3, 0, 5, 0, 3, -2, 0, 0, 3, 0, 7, 5, 3, -2], ROOT = [0, 0, -4, -2], STEP = 60 / 112 / 4, LONG = STEP * 128;
+  async function record() {
+    const rate = ac.sampleRate, n = Math.round(LONG * rate), tail = rate, real = ac, off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, n + tail, rate), out = off.createDynamicsCompressor(); out.threshold.value = -16; out.ratio.value = 6; out.connect(off.destination);
+    ac = off; try { // hiss and tone make their sounds for whichever `ac` is
+      for (let step = 0; step < 128; step++) {
+        const b = step % 16, bar = step >> 4, r = ROOT[bar >> 1], t = step * STEP, f = n => 41.2 * Math.pow(2, (n + r) / 12);
+        if (b % 4 === 0) { tone(out, t, 0.2, 130, 38, 1); hiss(out, t, 0.03, 2500, 500, 0.3); } if (b % 8 === 4) { hiss(out, t, 0.17, 3200, 900, 0.7, 'bandpass', 0.8); tone(out, t, 0.09, 210, 130, 0.4, 'triangle'); } if (b % 2 === 0) hiss(out, t, 0.035, 9000, 7000, 0.2, 'highpass'); if (bar === 7 && b > 11) hiss(out, t, 0.1, 3200, 1200, 0.5, 'bandpass', 0.8);
+        tone(out, t, STEP * 0.95, f(RIFF[b]) * 2, f(RIFF[b]) * 2, 0.26, 'sawtooth'); tone(out, t, STEP * 0.95, f(RIFF[b]), f(RIFF[b]), 0.5, 'square'); if (pocket) tone(out, t, STEP * 0.95, f(RIFF[b]) * 8, f(RIFF[b]) * 8, 0.12, 'square');
+        if (bar > 3 && (b === 0 || b === 6 || b === 12)) for (const n of [24, 31, 36]) tone(out, t, STEP * (b === 12 ? 3.5 : 2), f(n), f(n) * 0.995, 0.1, 'sawtooth');
+      }
+    } finally { ac = real; }
+    const d = (await new Promise((ok, no) => { off.oncomplete = e => ok(e.renderedBuffer); const p = off.startRendering(); if (p && p.catch) p.catch(no); })).getChannelData(0), S = ac.createBuffer(1, n, rate), q = S.getChannelData(0); let top = 0.01;
+    for (let i = 0; i < n; i++) { q[i] = d[i] + (i < tail ? d[n + i] : 0); top = Math.max(top, Math.abs(q[i])); } for (let i = 0; i < n; i++) q[i] *= 0.9 / top; song = S; // what still rings at the end is heard at the start
   }
-  function apply(o) { Object.assign(set, o); if (ac) session(); if (sfx) sfx.gain.value = set.sound; if (mus) mus.gain.value = set.music * LOUD; if (!timer) timer = setInterval(tick, 80); if (!set.voice) try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
+  function halt() { if (loop) { loop.onended = null; try { loop.stop(); } catch (e) { /* ended already */ } loop.disconnect(); loop = null; } if (mus) { mus.disconnect(); mus = null; } quiet = 0; }
+  function tick() { // now and then: is the music on when it should be, and really there?
+    if (!ac) return; if (set.music <= 0) { if (loop) halt(); return; } if (!song) { song = 'soon'; record().catch(() => { song = 'none'; }); return; } if (typeof song === 'string' || ac.state !== 'running') return;
+    if (loop) { ear.getFloatTimeDomainData(ear.box); quiet = ear.box.some(v => v) ? 0 : quiet + 1; if (quiet < 6) return; halt(); } // no sound at all for over a second: start again
+    mus = ac.createGain(); mus.gain.value = set.music * LOUD; mus.connect(ac.destination); ear = ac.createAnalyser(); ear.fftSize = 2048; ear.box = new Float32Array(2048); mus.connect(ear); loop = ac.createBufferSource(); loop.buffer = song; loop.loop = true; loop.onended = halt; loop.connect(mus); loop.start();
+  }
+  function apply(o) { Object.assign(set, o); if (ac) session(); if (sfx) sfx.gain.value = set.sound; if (mus) mus.gain.value = set.music * LOUD; if (!timer) timer = setInterval(tick, 250); if (!set.voice) try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
   // The engine of the vehicle you sit in, tone times as high as a tank's. v: 0 to 1, how fast; push: 0 to 1, how hard it is working
   let eng = null;
   function engine(on, v = 0, push = 0, tone = 1) {
