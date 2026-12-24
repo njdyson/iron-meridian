@@ -34,9 +34,9 @@ dialog { inset: var(--st) var(--sr) env(safe-area-inset-bottom, 0px) var(--sl); 
 
 @media (max-width: 760px), (max-height: 520px) {
   #side { width: auto; border-left: 0; gap: 5px; z-index: 1; box-shadow: 0 0 0 2px var(--edge); background: var(--steel); }
-  html:not(.shelf) :is(#cap, #grid, #digs) { display: none !important; } #side footer { display: none; } html:not(.shelf) #tabs button.on { background: var(--steel2); }
+  html:not(.shelf) :is(#cap, #grid) { display: none !important; } #side #digs, #side footer { display: none; } html:not(.shelf) #tabs button.on { background: var(--steel2); }
   #tabs button { height: 46px; } #tabs svg { width: 28px; height: 28px; }
-  #grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); overscroll-behavior: contain; } .item { height: 64px; } .item img { height: 50px; } .item em { top: 15px; font-size: 15px; } .item .x { width: 34px; height: 32px; line-height: 30px; }
+  #grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); overscroll-behavior: contain; } .item { height: 64px; } .item img { height: 50px; } .item b { padding: 2px 4px; line-height: 14px; white-space: normal; } .item em { top: 15px; font-size: 15px; } .item .x { width: 34px; height: 32px; line-height: 30px; }
   #side header { position: fixed; left: calc(var(--sl) + 6px); right: calc(var(--sr) + 6px); top: calc(var(--st) + 6px); pointer-events: none; } #side header button { pointer-events: auto; margin-left: auto; height: 38px; width: 56px; padding: 0; }
   #cash { flex: none; width: 104px; height: 38px; font-size: 20px; line-height: 38px; padding: 0 9px; } #pow { position: fixed; left: calc(var(--sl) + 116px); top: calc(var(--st) + 6px); width: 138px; height: 38px; pointer-events: none; } #pow span { line-height: 38px; }
   #radar { position: fixed; top: calc(var(--st) + 50px); right: calc(var(--sr) + 6px); width: 112px; } #radar:has(#static:not([hidden])), #btn-wide { display: none; } #mini { cursor: pointer; }
@@ -60,11 +60,11 @@ dialog { inset: var(--st) var(--sr) env(safe-area-inset-bottom, 0px) var(--sl); 
 }
 @media (max-width: 760px) and (min-height: 520.02px) {
   #field > header { flex-wrap: wrap; } #field h1 { width: 100%; font-size: 34px; } #field header button { flex: 1 1 auto; white-space: nowrap; height: 38px; }
-  #side { left: 0; top: auto; padding: 5px calc(var(--sr) + 6px) calc(var(--sb) + 5px) calc(var(--sl) + 6px); } #cap { order: 1; } #grid { order: 2; flex: 0 1 auto; max-height: 36dvh; } #digs { order: 3; } #tabs { order: 5; }
+  #side { left: 0; top: auto; padding: 5px calc(var(--sr) + 6px) calc(var(--sb) + 5px) calc(var(--sl) + 6px); } #cap { order: 1; } #grid { order: 2; flex: 0 1 auto; max-height: 36dvh; } #tabs { order: 5; }
   #dock { left: calc(var(--sl) + 6px); right: calc(var(--sr) + 6px); bottom: calc(var(--sb) + 64px); }
 }
 @media (max-height: 520px) {
-  #side { display: grid; grid-template-columns: 56px; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: 6px calc(var(--sr) + 6px) calc(var(--sb) + 6px) 6px; } .shelf #side { grid-template-columns: 236px 56px; } #side > :is(#cap, #grid, #digs) { grid-column: 1; } #cap { grid-row: 1; } #grid { grid-row: 2; } #digs { grid-row: 3; }
+  #side { display: grid; grid-template-columns: 56px; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: 6px calc(var(--sr) + 6px) calc(var(--sb) + 6px) 6px; } .shelf #side { grid-template-columns: 236px 56px; } #side > :is(#cap, #grid) { grid-column: 1; } #cap { grid-row: 1; } #grid { grid-row: 2; }
   #tabs { grid-column: 1; grid-row: 1 / 5; align-self: end; grid-template-columns: 1fr; } .shelf #tabs { grid-column: 2; }
   #radar { top: calc(var(--st) + 6px); right: calc(var(--sr) + 76px); } #super { top: calc(var(--st) + 96px); right: calc(var(--sr) + 76px); } .shelf :is(#radar, #super) { display: none; } #msgs { max-width: calc(100vw - var(--sl) - var(--sr) - 210px); } .shelf #msgs { max-width: calc(100vw - var(--sl) - var(--sr) - 330px); }
   #dock { left: calc(var(--sl) + 6px); bottom: calc(var(--sb) + 6px); width: min(520px, calc(100vw - var(--sl) - var(--sr) - 84px)); } #info, #does { justify-self: start; } #btn-box { position: fixed; right: calc(var(--sr) + 76px); bottom: calc(var(--sb) + 6px); } #info, #does { max-width: 100%; } @media (max-width: 800px) { #dock:has(#btn-box:not([hidden])) { width: calc(100vw - var(--sl) - var(--sr) - 196px); } }
