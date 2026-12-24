@@ -1,6 +1,7 @@
 // Terrain, water, scenery, light and fog of war.
 (function (G) {
   const { N, T, smooth } = G.map, S = 2, HN = N * S + 1;
+  const FOOT = 0.3; // as high as open ground gets: anything above is cliff
   const THEMES = {
     temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1, ripple: 0, worn: 0.2, haze: 0xb4b9b0, zenith: 0x4d7196 },
     desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0, blades: 0.16, ripple: 1, worn: 0.2, haze: 0xd0b896, zenith: 0x5d83a0 },
@@ -122,9 +123,14 @@
     }
 
     heights() {
-      const h = this.h = new Float32Array(HN * HN), m = this.map, rough = G.map.valueNoise(m.seed + 77);
+      const h = this.h = new Float32Array(HN * HN), m = this.map, rough = G.map.valueNoise(m.seed + 77), H = new Float32Array(HN * HN); for (let y = 0; y < HN; y++) for (let x = 0; x < HN; x++) H[y * HN + x] = m.height(x / S, y / S);
       for (let y = 0; y < HN; y++) for (let x = 0; x < HN; x++) {
-        const wx = x / S, wy = y / S; let v = m.height(wx, wy);
+        const wx = x / S, wy = y / S; let v = H[y * HN + x];
+        if (v > FOOT) { // rock: as high as the lowest ground half a cell away, so that a cliff begins behind the line where vehicles must stop, and none of them stands half inside it
+          const o = v, X = Math.min(HN - 1, x + 1), Y = Math.min(HN - 1, y + 1), P = Math.max(0, x - 1), Q = Math.max(0, y - 1); v = Math.min(v, H[y * HN + X], H[y * HN + P], H[Y * HN + x], H[Q * HN + x]); for (const q of [H[Y * HN + X], H[Y * HN + P], H[Q * HN + X], H[Q * HN + P]]) v = Math.min(v, o + (q - o) * 0.71);
+          const [n, d] = this.inCliff(wx, wy), k = smooth(5, 13, n); if (k < 1) v = v * k + Math.min(d < 0.5 ? o : Math.max(o, 1.2), FOOT + d * 4) * (1 - k); // that would leave nothing of a small outcrop, so those are only cut off at the edge of their cells
+          v = Math.max(v, Math.min(o, FOOT));
+        }
         for (const b of m.bridges) {
           const [al, ac] = this.onBridge(b, wx, wy), e = Math.abs(al) - b.len / 2;
           if (Math.abs(ac) < b.w / 2 + 2 && e > -2.2 && e < 4) { const k = smooth(b.w / 2 + 2, b.w / 2 + 0.3, Math.abs(ac)) * (e < 0 ? smooth(-2.2, -0.8, e) : smooth(4, 0.8, e)); v = v * (1 - k) + (e < 0 ? -0.06 : 0.02) * k; }
@@ -132,6 +138,12 @@
         if (v > 0.35) { const k = smooth(0.35, 0.9, v), t = (v + rough(wx * 0.35, wy * 0.35) * 0.5) / 0.5, f = Math.floor(t), e = (f + smooth(0.25, 0.85, t - f)) * 0.5; v += ((e - v) * 0.7 + (rough(wx * 0.8 + 7, wy * 0.8) - 0.6) * 0.35) * k; } // cliffs climb in ledges
         h[y * HN + x] = v;
       }
+    }
+    // How much cliff there is about a point (cells out of 25) and how far inside it the point lies, up to one cell
+    inCliff(x, y) {
+      const t = this.map.type, cx = Math.floor(x), cy = Math.floor(y); let n = 0, d = 1;
+      for (let j = Math.max(0, cy - 2); j <= Math.min(N - 1, cy + 2); j++) for (let i = Math.max(0, cx - 2); i <= Math.min(N - 1, cx + 2); i++) if (t[j * N + i] === T.CLIFF) n++; else d = Math.min(d, Math.hypot(Math.max(0, i - x, x - i - 1), Math.max(0, j - y, y - j - 1)));
+      return [n, d];
     }
     onBridge(b, x, y) { const dx = x - b.x, dy = y - b.y; return [G.map.along(b, dx, dy), G.map.across(b, dx, dy)]; }
     raw(x, y) {

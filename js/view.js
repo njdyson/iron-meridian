@@ -2,6 +2,7 @@
 (function (G) {
   const { U, B, COLORS, TPS } = G.data, { N } = G.map, { wrap, hyp } = G.simUtil;
   const CROWD = 60; // with more units than this on screen, the simpler models come in sooner
+  const STEEP = 0.45, FLAT = [0, 0, 0]; // the steepest a vehicle ever lies, as rise over run: about 24 degrees
   const NEUTRAL = new THREE.Color(0xb9b2a0);
   const V3 = THREE.Vector3;
 
@@ -131,9 +132,16 @@
         o.position.set(x, y, z); o.updateMatrix(); this.M2.multiplyMatrices(base, o.matrix); this.push(p.g, this.M2, s.team, s.hit, own || s.dmg);
       }
     }
-    base(x, y, z, a, tilt, k = 1) { // stand on the slope
+    // How a vehicle lies on the ground, from where its four corners touch: [lift, slope along x, slope along z]. A bump under one corner tips it only so far (STEEP).
+    // On a bridge it lies flat: past the edge there is only the river bed
+    rest(x, z, a, r) {
+      const w = this.world, h = w.at(x, z), g = this.lie || (this.lie = [0, 0, 0]), c = Math.cos(a), s = Math.sin(a), L = r * 1.15, W = r * 0.75, m = STEEP * Math.sqrt(L * L + W * W); g[0] = g[1] = g[2] = 0; if (h !== w.raw(x, z)) return g;
+      const p = (i, j) => Math.max(-m, Math.min(m, w.at(x + c * L * i - s * W * j, z + s * L * i + c * W * j) - h)), A = p(1, 1), B = p(1, -1), C = p(-1, 1), D = p(-1, -1), f = (A + B - C - D) / 4 / L, q = (A + C - B - D) / 4 / W;
+      const e = Math.sqrt(f * f + q * q), k = e > STEEP ? STEEP / e : 1; g[0] = Math.max(0, (A + B + C + D) / 4); g[1] = (f * c - q * s) * k; g[2] = (f * s + q * c) * k; return g;
+    }
+    base(x, y, z, a, tilt, k = 1) { // tilt: how it lies, from rest
       const o = this.o; o.scale.setScalar(k); o.position.set(x, y, z); o.rotation.set(0, -a, 0); o.updateMatrix(); this.M.copy(o.matrix);
-      if (tilt) { const h = 0.4, w = this.world, nx = w.at(x - h, z) - w.at(x + h, z), nz = w.at(x, z - h) - w.at(x, z + h); if (Math.abs(nx) + Math.abs(nz) > 0.01) { const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), new V3(nx, 2 * h, nz).normalize()), y2 = new THREE.Quaternion().setFromEuler(o.rotation); o.quaternion.copy(q.multiply(y2)); o.updateMatrix(); this.M.copy(o.matrix); o.rotation.set(0, 0, 0); } }
+      if (tilt) { o.position.y += tilt[0]; const nx = -tilt[1], nz = -tilt[2]; { const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), new V3(nx, 1, nz).normalize()), y2 = new THREE.Quaternion().setFromEuler(o.rotation); o.quaternion.copy(q.multiply(y2)); o.updateMatrix(); this.M.copy(o.matrix); o.rotation.set(0, 0, 0); } }
       return this.M;
     }
 
@@ -166,7 +174,10 @@
         const mv = Math.min(1, u.sp / 0.05), d = hyp(x - (an.x === undefined ? x : an.x), z - (an.z === undefined ? z : an.z)); an.x = x; an.z = z; if (d < 1) an.walk += d * (u.armor === 'inf' ? 9 : 5); an.mv += (mv - an.mv) * Math.min(1, dt * 12);
         if (u.hs === 'dig') { an.walk += dt * 9; if (Math.random() < dt * 14) fx.add({ x: x + Math.cos(a) * 0.8, y: y + 0.15, z: z + Math.sin(a) * 0.8, vx: (Math.random() - 0.5) * 1.2, vy: 1.6, vz: (Math.random() - 0.5) * 1.2, k: 0, c: [1, 0.75, 0.25], s0: 0.13, s1: 0.05, life: 0.45, al: 0.9, g: 6 }); }
         const inf = u.armor === 'inf', since = s.tick + al - (u.shot || -99), md = this.models[type]; if (inf) { const k = Math.min(1, dt * 9); an.aim = (an.aim || 0) + ((since < 50 ? 1 : 0) - (an.aim || 0)) * k; an.kn = (an.kn || 0) + ((md.kneel && (since < 50 || u.dug) && u.sp < 0.01 ? 1 : 0) - (an.kn || 0)) * k; }
-        const bs = this.base(x, y, z, a, !u.fly && !inf && !(u.hov && w.map.type[(z | 0) * N + (x | 0)]), inf ? this.big : 1); if (this.ride && u.id === this.ride.id && !inf) this.rock(bs); if (D.jet) this.bank(u, an, a, bs, dt, x, y, z); else if (u.fly && !D.plane) { const lean = Math.min(1, u.sp / 0.2) * 0.2; an.lean = (an.lean || 0) + (lean - (an.lean || 0)) * Math.min(1, dt * 4); bs.multiply(this.M2.makeRotationZ(-an.lean)); }
+        let lie = null; if (!u.fly && !inf) { // eased, as if on springs, so that it never snaps from one slope to another
+          const g = u.hov && w.map.type[(z | 0) * N + (x | 0)] ? FLAT : this.rest(x, z, a, u.r), k = an.lie && d < 1 ? Math.min(1, dt * 10) : 1; lie = an.lie || (an.lie = [0, 0, 0]); for (let i = 0; i < 3; i++) lie[i] += (g[i] - lie[i]) * k;
+        }
+        const bs = this.base(x, y, z, a, lie, inf ? this.big : 1); if (this.ride && u.id === this.ride.id && !inf) this.rock(bs); if (D.jet) this.bank(u, an, a, bs, dt, x, y, z); else if (u.fly && !D.plane) { const lean = Math.min(1, u.sp / 0.2) * 0.2; an.lean = (an.lean || 0) + (lean - (an.lean || 0)) * Math.min(1, dt * 4); bs.multiply(this.M2.makeRotationZ(-an.lean)); }
         if (u.bed > 0) { if (an.bag === undefined) an.bag = a; const o = this.o; o.position.set(x, y - 0.02 - (1 - u.bed) * 0.2, z); o.rotation.set(0, -an.bag, 0); o.scale.setScalar(this.big); o.updateMatrix(); this.push(this.bagG, o.matrix, NEUTRAL, 0, 0); } else an.bag = undefined;
         if (u.land > s.tick) { const o = this.o; o.position.set(x, y + 0.35, z); o.rotation.set(Math.sin(this.t * 1.6 + u.id) * 0.12, u.id, Math.cos(this.t * 1.3 + u.id) * 0.12); o.scale.setScalar(1.25); o.updateMatrix(); this.push(this.chuteG, o.matrix, this.color(u.p), 0, 0); }
         if (u.stun > s.tick && Math.random() < dt * 9) { const r = () => (Math.random() - 0.5) * u.r * 2, p = [x + r(), y + 0.15, z + r()], q = [x + r(), y + 0.45 + Math.random() * 0.2, z + r()]; fx.line({ a: p, b: q, w: 0.04, c: [0.45, 0.75, 1], life: 0.15, al: 1 }); fx.sparks(q[0], q[1], q[2], 2, 1, [0.6, 0.85, 1]); }
@@ -202,7 +213,7 @@
         const life = f.life; if (f.t >= life) continue; L[w++] = f; if (!near(f.x, f.z, 2)) continue;
         const sink = Math.max(0, f.t - life + (f.inf ? 2.5 : 1.5)) / (f.inf ? 2.5 : 1.5), y = this.world.at(f.x, f.z) - sink * sink * (f.inf ? 0.25 : 0.8);
         if (f.inf) { const q = f.flat ? 1 : Math.min(1, f.t / 0.45), k = q * q; const m = this.base(f.x, y + 0.07 * k, f.z, f.a, false, this.big); m.multiply(M2.makeRotationZ(f.side * 1.5 * k)); this.model(f.type, m, { team: f.team, walk: f.seed, move: 0.55 * k, aim: 1 - k * 0.6, seed: f.seed }); continue; }
-        this.model(f.type, this.base(f.x, y - 0.12, f.z, f.a, true, 0.88), { ta: f.ta, team: black, seed: 0, recoil: 0.4, dmg: 1, off: 1 });
+        this.model(f.type, this.base(f.x, y - 0.12, f.z, f.a, this.rest(f.x, f.z, f.a, 0.45), 0.88), { ta: f.ta, team: black, seed: 0, recoil: 0.4, dmg: 1, off: 1 });
         f.s += dt; if (f.t < 7 && f.s > 0.13) { f.s = 0; this.fx.smoke(f.x, y + 0.4, f.z, 1, 0.34, 1.7, 0.08, 1); if (f.t < 4) this.fx.fire(f.x + Math.sin(f.t * 9) * 0.2, y + 0.3, f.z, 1, 0.26, 0.45); }
       }
       L.length = w;
