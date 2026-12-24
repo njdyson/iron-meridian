@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Who plays Iron Meridian</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #1a2221; color: #f4ead2; font: 16px/1.45 system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
+h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 34px 0 8px; }
+p { margin: 0; color: #b9bfb2; } b { color: #fff; }
+#sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 20px 0 0; padding: 0; }
+#sum div { background: #26312f; border-radius: 4px; padding: 12px 14px; } #sum b { display: block; font-size: 26px; line-height: 1.2; } #sum span { color: #b9bfb2; font-size: 14px; }
+ul { list-style: none; margin: 0; padding: 0; } li { display: flex; gap: 14px; justify-content: space-between; padding: 10px 0; border-top: 1px solid #ffffff1f; }
+li > div { min-width: 0; overflow-wrap: anywhere; } li small { display: block; color: #b9bfb2; font-size: 14px; } li > div:last-child { text-align: right; flex: none; max-width: 45%; }
+.on { color: #9fd36a; }
+button { font: inherit; font-weight: 600; color: inherit; background: #465553; border: 0; border-radius: 3px; padding: 8px 16px; margin-top: 12px; }
+</style>
+</head>
+<body><main>
+<h1>Who plays Iron Meridian</h1>
+<p id="say" role="status">Loading.</p>
+<div id="all" hidden>
+  <div id="sum"></div>
+  <h2>Players</h2><ul id="people"></ul>
+  <h2>Latest battles</h2><ul id="battles"></ul><button id="more" hidden>Show more</button>
+</div>
+</main>
+<script>
+// Names come from strangers: everything goes in as text, never as HTML.
+const $ = id => document.getElementById(id), DAY = 864e5; let shown = 30, last = null;
+const put = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const time = s => s < 60 ? 'under a minute' : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`, many = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const when = t => { const d = new Date(t), n = new Date(last.now), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), ago = Math.round((day(n) - day(d)) / DAY), at = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return (ago === 0 ? 'today' : ago === 1 ? 'yesterday' : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === n.getFullYear() ? undefined : 'numeric' })) + ' ' + at; };
+const row = (a, b, c, d, on) => { const li = put('li'), l = put('div'), r = put('div'); l.append(put('b', a), put('small', b)); r.append(put('span', c, on ? 'on' : ''), put('small', d)); li.append(l, r); return li; };
+function draw() {
+  const { now, people, battles } = last, live = q => !q.end && now - q.last < 150000, mine = people.map(() => []); for (const q of battles) if (mine[q.who]) mine[q.who].push(q);
+  let n = 0; const names = people.map((p, i) => p.name || `No name (${++n})`), sum = l => l.reduce((a, q) => a + q.secs, 0), week = battles.filter(q => now - q.at < 7 * DAY), playing = new Set(battles.filter(live).map(q => q.who)).size;
+  $('sum').replaceChildren(...[[people.length.toLocaleString(), people.length === 1 ? 'player' : 'players'], [battles.length.toLocaleString(), battles.length === 1 ? 'battle' : 'battles'], [time(sum(battles)), 'played in all'], [week.length.toLocaleString(), `in the last 7 days, ${time(sum(week))}`], [playing, 'playing now']].map(([a, b]) => { const d = put('div'); d.append(put('b', a), put('span', b)); return d; }));
+  $('people').replaceChildren(...people.map((p, i) => i).sort((a, b) => people[b].last - people[a].last).map(i => { const l = mine[i], won = l.filter(q => q.end === 'won').length, on = l.some(live), net = l.filter(q => q.online).length; return row(names[i], [many(l.length, 'battle') + (net ? ` (${net} online)` : ''), `won ${won}`, people[i].dev && `on a ${people[i].dev}`].filter(Boolean).join(', '), time(sum(l)), on ? 'playing now' : `last ${when(people[i].last)}`, false); }));
+  const l = battles.slice().sort((a, b) => b.at - a.at); $('battles').replaceChildren(...l.slice(0, shown).map(q => row(names[q.who] || 'Someone', [q.map, q.kind, q.online ? 'online' : '', q.foes].filter(Boolean).join(', '), live(q) ? 'Playing now' : (q.end === 'won' ? 'Won' : q.end === 'lost' ? 'Lost' : 'Not finished') + `, ${time(q.secs)}`, when(q.at), live(q)))); $('more').hidden = l.length <= shown;
+  $('say').textContent = battles.length ? 'One browser counts as one player, so the same person on a phone and a laptop shows twice.' : 'No battles yet. They show up here about a minute after someone starts one.'; $('all').hidden = !battles.length;
+}
+async function load() {
+  const store = v => { try { if (v) localStorage.setItem('im.stats', v); return localStorage.getItem('im.stats'); } catch (e) { return ''; } }, key = location.hash.slice(1) || store(); if (!key) { $('say').textContent = 'Open the full private link once in this browser. After that, this address is enough.'; return; }
+  try { const r = await fetch('list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }); if (!r.ok) { $('say').textContent = r.status === 403 ? 'That link is not right. Use the full private link.' : 'The server did not answer. Try again in a minute.'; return; } store(key); last = await r.json(); draw(); } catch (e) { $('say').textContent = 'Can\'t reach the server. Try again in a minute.'; }
+}
+$('more').onclick = () => { shown += 50; draw(); }; addEventListener('hashchange', load); setInterval(() => { if (!document.hidden) load(); }, 30000); load();
+</script>
+</body></html>
