@@ -3,6 +3,10 @@
 :root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sl: env(safe-area-inset-left, 0px); --sb: calc(env(safe-area-inset-bottom, 0px) * .6); }
 .homed { --st: calc(env(safe-area-inset-top, 0px) + min(26px, env(safe-area-inset-top, 0px))); } /* from an iPhone's home screen the blur under the clock fades out a little below the safe area. Nothing is added when there is no such area */
 html { overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } button { -webkit-tap-highlight-color: transparent; }
+/* An iPhone gives a page from the home screen the whole screen only if the page is as tall as that. Otherwise it stops short by the height of the clock's strip and leaves a dead band at the bottom (WebKit bug 301108).
+   100dvh plus that strip is the full height while it is short, and 100lvh keeps it from ever being more. Where nothing covers the top this is plain 100dvh. */
+@media (display-mode: standalone), (display-mode: fullscreen) { html { height: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px))); } }
+html.homed { height: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px))); background: var(--steel); } html.homed:has(body.menu) { background: #1a2221; } .homed body { background: inherit; } /* and should a band stay, it looks like part of the bar */
 .by-touch { display: none; } .touch .by-touch { display: list-item; } .touch #keys { display: none; } .touch :is(#dock kbd, #g-clear small) { display: none; }
 dialog { inset: var(--st) var(--sr) env(safe-area-inset-bottom, 0px) var(--sl); max-height: calc(100dvh - var(--st) - env(safe-area-inset-bottom, 0px) - 16px); } /* clear of the clock and the home bar, which cover the page on some iPhones */
 #guide { max-height: calc(100dvh - var(--st) - env(safe-area-inset-bottom, 0px)); }

@@ -657,7 +657,7 @@
         if (frames > 90 && slow > 0.024 && lv < 5) { if (rose && frames < 600) wait = Math.min(wait * 3, 40000); rose = false; set(lv + 1); } // the step up was too much: wait longer before the next try
         else if (lv && frames > wait && slow < 0.0185) { rose = true; set(lv - 1); }
       }
-      if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps, drawn at ' + Math.round(100 * view.ratio / Math.min(2, devicePixelRatio || 1)) + '%' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'very low', 'lowest'][view.lv] : '');
+      if (opt.fps && frames % 20 === 0) $('fps').textContent = Math.round(1 / Math.max(0.001, slow)) + ' fps, drawn at ' + Math.round(100 * view.ratio / Math.min(2, devicePixelRatio || 1)) + '%' + (view.lv ? ', detail ' + ['', 'slightly lower', 'lower', 'low', 'very low', 'lowest'][view.lv] : '') + (navigator.standalone ? `, page ${innerHeight} of ${screen.height}` : ''); // an iPhone doesn't always give the page the whole screen
     }
   }
 
