@@ -1,14 +1,14 @@
 // Computer opponent. It plays by the player's rules: same prices, same
 // prerequisites, and it only aims at things its own units can see.
 (function (G) {
-  const { ORE, TPS, PACE, U, B, SPY, PLANTS, LAY, DIFF } = G.data;
+  const { ORE, TPS, PACE, U, B, SPY, PLANTS, DIFF } = G.data;
   const { N } = G.map;
   const hyp = (a, b) => Math.sqrt(a * a + b * b);
 
   class AI {
     constructor(sim, P) {
       this.s = sim; this.P = P; this.d = DIFF[P.ai];
-      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.sap = 0; this.dug = 0; this.meet = null; this.cut = null; this.trip = null; this.tripAt = 0; this.jumpAt = 0; this.squad = null; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
+      this.next = this.d.first * TPS; this.size = this.d.wave; this.wave = new Set(); this.post = new Map(); this.waves = 0; this.al = null; this.fail = 0; this.dug = 0; this.walled = 0; this.sappers = 0; this.meet = null; this.cut = null; this.trip = null; this.tripAt = 0; this.jumpAt = 0; this.squad = null; this.spies = 0; this.rides = 0; this.jets = 0; // how many of each it has bought: they are a treat, not the main thing
     }
     get home() { const s = this.s.map.starts[this.P.start], hq = this.s.blds.find(b => b.p === this.P.id && b.type === 'hq'); return hq || { x: s.x, y: s.y }; }
     foe(e) { return this.s.foe(this.P.id, e.p); }
@@ -137,9 +137,10 @@
         }
       }
       if (q.inf.length < 1 && this.n('barracks')) {
-        const free = s.blds.some(b => b.type === 'derrick' && !s.ally(id, b.p) && !s.barred(id, b)), dig = d.tier > 1 && this.n('refinery') && this.n('factory') && P.credits > 1200;
+        const free = s.blds.some(b => b.type === 'derrick' && !s.ally(id, b.p) && !s.barred(id, b)), dig = d.tier > 1 && this.n('refinery') && this.n('factory') && P.credits > 1200 && s.tick > 90 * TPS;
         if (this.cut && this.n('engineer') < 3 && P.credits > 500) this.cmd({ t: 'build', type: 'engineer' }); // a bridge to mend
-        else if ((free || dig) && this.n('engineer') < (s.get(this.sap) ? 1 : 0) + (free || !s.get(this.sap) ? 1 : 0) && s.tick > 90 * TPS && P.credits > 900 && s.rnd() < 0.2) this.cmd({ t: 'build', type: 'engineer' });
+        else if (free && !this.n('engineer') && s.tick > 90 * TPS && P.credits > 900 && s.rnd() < 0.2) this.cmd({ t: 'build', type: 'engineer' });
+        else if (dig && !this.n('sapper') && (this.dug < 6 || (this.sappers < 3 && P.credits > 2000)) && s.rnd() < 0.1) { if (this.dug > 5) this.sappers++; this.cmd({ t: 'build', type: 'sapper' }); } // one for the mines, and later a few to blow something up
         else if (d.tier > 1 && this.spies < 3 && !this.n('spy') && P.credits > 2000 && s.allowed(id, 'spy') && s.rnd() < 0.05) { this.spies++; this.cmd({ t: 'build', type: 'spy' }); }
         else if ((!saving || P.credits > 2600) && P.credits > 700 && this.foot() < 24 && s.rnd() < d.mix) {
           const l = [['rifle', 3], ['rocket', 2]]; for (const [k, w] of [['flame', 1.3], ['marks', 1.2], ['coil', 2]]) if (s.allowed(id, k)) l.push([k, w]); if (s.allowed(id, 'medic') && this.foot() > 7 && this.n('medic') < 2) l.push(['medic', 1.5]);
@@ -221,14 +222,23 @@
       }
       const e = L[L.length - 1], a = L[Math.max(0, L.length - 6)], dx = a % N - e % N, dy = (a / N | 0) - (e / N | 0), k = hyp(dx, dy); return k ? { x: e % N + 0.5, y: (e / N | 0) + 0.5, dx: dx / k, dy: dy / k } : flat;
     }
-    // Lines of wire, mines and traps across the way in, each a little to one side of the last. Mines go further out, where more attackers pass.
+    // Mines across the way in, each line a little to one side of the last, well out, where most attackers pass.
     dig(u) {
-      const { s, P } = this, k = ['mine', 'wire', 'trap'][this.dug % 3]; if (this.dug > 17 || s.laid(P.id, k) > { mine: 8, wire: 24, trap: 14 }[k]) { this.dug += this.dug > 17 ? 0 : 1; return; }
-      const side = [0, -1, 1, -2, 2][(this.dug / 3 | 0) % 5] * 6 + (s.rnd() - 0.5) * 3, out = (k === 'mine' ? 20 : 14) + this.dug % 3 * 1.5 + s.rnd() * 2, { x: rx, y: ry, dx, dy } = this.route(this.front, out), x = rx - dy * side, y = ry + dx * side, w = k === 'mine' ? 4 : 3; this.dug++;
-      this.cmd({ t: 'lay', ids: [u.id], k, x: x - dy * w, y: y + dx * w, x2: x + dy * w, y2: y - dx * w });
+      const { s, P } = this; if (this.dug > 5 || s.laid(P.id, 'mine') > 8) return;
+      const side = [0, -1, 1, -2, 2][this.dug % 5] * 6 + (s.rnd() - 0.5) * 3, { x: rx, y: ry, dx, dy } = this.route(this.front, 20 + s.rnd() * 2), x = rx - dy * side, y = ry + dx * side; this.dug++;
+      this.cmd({ t: 'lay', ids: [u.id], k: 'mine', x: x - dy * 4, y: y + dx * 4, x2: x + dy * 4, y2: y - dx * 4 });
     }
-
-
+    // A few short lengths of wall on either side of the way in, never across it, and never so that anybody is shut in
+    brace() {
+      const { s, P } = this; if (this.walled > 3 || this.d.tier < 2 || P.credits < 2200 || this.thrift || this.al || !s.allowed(P.id, 'wall') || s.blds.filter(b => b.p === P.id && b.wp).length < 3) return;
+      const side = [1, -1, 2.4, -2.4][this.walled++], { x: rx, y: ry, dx, dy } = this.route(this.front, 13), at = k => [rx - dy * k, ry + dx * k], k = Math.sign(side) * (Math.abs(side) * 4.5 - 1.5), [x, y] = at(k), [x2, y2] = at(k + Math.sign(side) * 4), L = s.line(P.id, 'wall', x, y, x2, y2);
+      if (L.length > 2 && !s.seals(L)) this.cmd({ t: 'wall', x, y, x2, y2 });
+    }
+    // Explosives for whatever is soft, or an engineer to a building of ours that has some on it
+    sapping(u) { const b = this.soft(); if (b) this.cmd({ t: 'rig', ids: [u.id], id: b.id }); }
+    rescue() {
+      const { s, P } = this; for (const q of s.bombs) { const b = s.get(q.id); if (!b || b.p !== P.id || b.type === 'wall') continue; const e = s.units.find(u => u.p === P.id && u.type === 'engineer' && !u.dead && u.ord.t !== 'enter' && hyp(u.x - b.x, u.y - b.y) < 10); if (e) this.cmd({ t: 'enter', ids: [e.id], id: b.id }); }
+    }
 
     // How well a place is guarded against aircraft (air), or against soldiers dropped beside it
     guard(q, air) { let n = 0; for (const e of this.s.blds) if (e.wp && this.foe(e) && e.up >= 1 && hyp(e.x - q.x, e.y - q.y) < (air ? 12 : 9) && (e.seen >> this.P.id & 1)) n += air ? (e.wp === 'sam' ? 1.5 : 0) : e.wp === 'sam' ? 0 : 1; if (air) for (const u of this.s.units) if (u.type === 'flak' && this.foe(u) && this.s.sees(this.P.id, u) && hyp(u.x - q.x, u.y - q.y) < 9) n += 1; else if (u.type === 'rocket' && this.foe(u) && this.s.sees(this.P.id, u) && hyp(u.x - q.x, u.y - q.y) < 6) n += 0.3; return n; }
@@ -298,14 +308,14 @@
     }
 
     chores() {
-      const { s, P } = this; this.posts(); this.cut = this.broken();
+      const { s, P } = this; this.posts(); this.cut = this.broken(); if (s.bombs.length) this.rescue(); this.brace();
       for (const b of s.blds) if (b.p === P.id && !b.fix && b.hp < b.max * 0.75 && P.credits > 400) this.cmd({ t: 'repair', id: b.id });
       for (const u of s.units) if (u.p === P.id) {
         if (ORE[u.type] && u.ord.t === 'idle') this.cmd({ t: 'harvest', ids: [u.id] });
         if (u.type === 'spy' && u.ord.t === 'idle') this.spying(u);
         if (this.cut && u.type === 'engineer' && u.ord.t !== 'mend' && !u.in) { this.cmd({ t: 'mend', ids: [u.id], id: this.cut.id }); continue; }
-        if (u.type === 'engineer' && u.ord.t === 'idle' && this.d.tier > 1 && s.tick > 150 * TPS && !s.get(this.sap)) this.sap = u.id; // one stays home to dig in
-        if (u.id === this.sap) { if (u.ord.t === 'idle' && P.credits > 900) this.dig(u); } else if (u.type === 'engineer' && u.ord.t === 'idle') {
+        if (u.type === 'sapper' && u.ord.t === 'idle' ) { if (this.dug > 5) this.sapping(u); else if (P.credits > 900) this.dig(u); }
+        if (u.type === 'engineer' && u.ord.t === 'idle') {
           let b = null, bd = 1e9; for (const q of s.blds) if (q.type === 'derrick' && !s.ally(P.id, q.p) && !s.barred(P.id, q)) { const v = hyp(q.x - u.x, q.y - u.y) + (q.p >= 0 ? 40 : 0); if (v < bd) { bd = v; b = q; } }
           if (b) this.cmd({ t: 'enter', ids: [u.id], id: b.id });
         }
