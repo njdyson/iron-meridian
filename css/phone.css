@@ -1,6 +1,7 @@
 /* Touch, and the small layout for phones: the battlefield fills the screen and the sidebar becomes a bar with a drawer.
    "Small" is the same test as in js/phone.js. Upright, the bar is along the bottom. Sideways, it is down the right. */
 :root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sl: env(safe-area-inset-left, 0px); --sb: calc(env(safe-area-inset-bottom, 0px) * .6); }
+.homed { --st: calc(env(safe-area-inset-top, 0px) + min(26px, env(safe-area-inset-top, 0px))); } /* from an iPhone's home screen the blur under the clock fades out a little below the safe area. Nothing is added when there is no such area */
 html { overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } button { -webkit-tap-highlight-color: transparent; }
 .by-touch { display: none; } .touch .by-touch { display: list-item; } .touch #keys { display: none; } .touch #dock kbd { display: none; }
 dialog { inset: var(--st) var(--sr) env(safe-area-inset-bottom, 0px) var(--sl); max-height: calc(100dvh - var(--st) - env(safe-area-inset-bottom, 0px) - 16px); } /* clear of the clock and the home bar, which cover the page on some iPhones */

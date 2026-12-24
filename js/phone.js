@@ -28,5 +28,5 @@
   $('btn-app').onclick = async () => { if (!offer) { P.full(); return; } const o = offer; offer = null; try { await o.prompt(); } catch (e) { /* asked already */ } show(); };
   addEventListener('beforeinstallprompt', e => { if (!P.touch) return; e.preventDefault(); offer = e; show(); }); addEventListener('appinstalled', () => { offer = null; $('getapp').hidden = true; });
   document.addEventListener('fullscreenchange', show); for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault()); // an iPhone would magnify the page
-  root.classList.toggle('touch', P.touch); show();
+  root.classList.toggle('touch', P.touch); root.classList.toggle('homed', navigator.standalone === true); show();
 })(globalThis.G = globalThis.G || {});
