@@ -1,6 +1,6 @@
 // Terrain, water, scenery, light and fog of war.
 (function (G) {
-  const { N, T, smooth } = G.map, S = 2, HN = N * S + 1;
+  const { N, T, smooth } = G.map, S = 2, HN = N * S + 1, RIM = 56; // RIM: how many cells of land there are beyond the edge of the map, for the look of it only
   const FOOT = 0.3; // as high as open ground gets: anything above is cliff
   const THEMES = {
     temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1, ripple: 0, worn: 0.2, haze: 0xb4b9b0, zenith: 0x4d7196 },
@@ -188,11 +188,11 @@
         d[i * 4 + 1] = 255 * smooth(1.9, 0.3, w); d[i * 4 + 2] = 255 * road; d[i * 4 + 3] = 255 * nz(wx * 0.16 + 40, wy * 0.16);
         wh[i] = 255 * Math.min(1, Math.max(0, (this.raw(wx, wy) + 1.3) / 1.5));
       }
-      const tex = (a, f) => { const t = new THREE.DataTexture(a, n, n, f); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+      const tex = (a, f) => { const t = new THREE.DataTexture(a, n, n, f); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
       const splat = { value: tex(d, THREE.RGBAFormat) }, lay = { value: tex(this.lie(n, K), THREE.RGBAFormat) }; this.wh = { value: tex(wh, THREE.RedFormat) };
       const col = k => ({ value: new THREE.Color(th[k]) });
       // The colour of the ground, bumps included, never changes during a battle. So the costly mixing is done once here, into one picture of the whole map.
-      const size = Math.min(small ? 2048 : 4096, r.capabilities.maxTextureSize), rt = this.gnd = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      const size = Math.min(small ? 2048 : 4096, r.capabilities.maxTextureSize), rt = this.gnd = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping });
       const paint = new THREE.ShaderMaterial({
         depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: Object.assign({ uSplat: splat, uLie: lay, uRip: { value: th.ripple }, gA: col('gA'), gB: col('gB'), cD: col('dirt'), cS: col('sand'), cR: col('rock'), cT: col('top') }, U),
         vertexShader: `varying vec3 vWp, vWn; void main(){ vWp=position; vWn=normal; gl_Position=vec4(position.xz/${N}.0*2.0-1.0,0.0,1.0); }`,
@@ -225,18 +225,33 @@
       const flat = new THREE.Mesh(g, paint), room = new THREE.Scene(), eye = new THREE.Camera(); flat.frustumCulled = false; room.add(flat);
       this.bake = () => { const t = r.getRenderTarget(); r.setRenderTarget(rt); r.render(room, eye); r.setRenderTarget(t); }; this.bake(); this.trash = [rt, paint, g, splat.value, lay.value, this.wh.value]; this.sp = d;
       // Drawn after everything that stands on it, so hidden ground is never painted. Steep faces have a material of their own (STEEP), so flat ground, nearly every pixel, pays nothing for their rock.
-      const cover = steep => { const mat = new THREE.MeshLambertMaterial(Object.assign({}, SHOWS)); if (steep) mat.defines = { STEEP: 1 };
+      const cover = steep => { const mat = new THREE.MeshLambertMaterial(Object.assign({}, SHOWS)); mat.defines = Object.assign({}, steep & 1 ? { STEEP: 1 } : {}, steep & 2 ? { RIM: 1 } : {}); // 0 and 1 for the map, 2 and 3 for the land past its edge
       hazy(mat).onBeforeCompile = s => {
-        Object.assign(s.uniforms, U, { uGnd: { value: rt.texture } });
+        Object.assign(s.uniforms, U, { uGnd: { value: rt.texture }, cR: col('rock'), cT: col('top') });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;\n#ifdef STEEP\nvarying vec3 vWn;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=transformed;\n#ifdef STEEP\nvWn=normal;\n#endif');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
           #ifdef STEEP
           varying vec3 vWn;
           #endif
-          varying vec3 vWp; uniform sampler2D uGnd, uFine, uBmp, uDet; uniform vec3 uSun; uniform float uGrit; ${FOG}`)
+          varying vec3 vWp; uniform sampler2D uGnd, uFine, uBmp, uDet; uniform vec3 uSun; uniform float uGrit; ${FOG}
+          #ifdef RIM
+          uniform vec3 cR, cT;
+          #endif`)
           .replace('#include <color_fragment>', `vec3 gc=texture2D(uGnd,vWp.xz/${N}.0).rgb; diffuseColor.rgb=gc*gc*2.0*(0.5+texture2D(uFine,vWp.xz*1.1).r); // the second read adds grain finer than the picture holds
           if(uGrit>0.0){ vec2 b1=texture2D(uBmp,vWp.xz*0.83).xy-0.5, b2=texture2D(uBmp,vWp.zx*2.9).zw-0.5; // clods and grit up close
             diffuseColor.rgb*=mix(1.0,clamp(1.0-(dot(b1,uSun.xz)*2.5+dot(b2,uSun.zx)*1.8),0.45,1.6),uGrit); }
+          #ifdef RIM
+          { // the land past the edge borrows the picture of the map turned over, so it needs its own high ground and rock, and it sinks into the dark further out
+            vec4 b=texture2D(uDet,vWp.xz*0.071+0.3); diffuseColor.rgb=mix(diffuseColor.rgb,cT*(0.52+0.5*b.r)*(0.75+0.5*b.a),smoothstep(0.9,1.6,vWp.y+(b.g-0.5)*0.6)*0.7);
+            #ifdef STEEP
+            vec4 a=texture2D(uDet,vWp.xz*0.27); float y=vWp.y+(b.a-0.5)*0.5, bed=textureLod(uDet,vec2(b.a*0.1,y*0.13),1.0).b, up=textureLod(uDet,vec2(b.a*0.1,y*0.13+0.012),1.0).b;
+            diffuseColor.rgb=mix(diffuseColor.rgb,cR*(0.36+0.5*a.g+0.75*smoothstep(0.35,0.62,bed))*(1.0+clamp((bed-up)*2.5,-0.3,0.35)),smoothstep(0.9,0.78,vWn.y+(a.r-0.5)*0.14));
+            #endif
+            #ifndef RIDE
+            float od=length(max(abs(vWp.xz-${N / 2}.0)-${N / 2}.0,0.0)); diffuseColor.rgb*=1.0-0.3*smoothstep(1.5,6.0,od)-0.7*smoothstep(5.0,${RIM - 12}.0,od);
+            #endif
+          }
+          #endif
           #ifdef STEEP
           { float st0=smoothstep(0.86,0.6,vWn.y); // the picture is painted from above, which smears it down a cliff, so steep faces get their own rock
             vec3 w=abs(vWn); vec2 q=vec2(w.x>w.z?vWp.z:vWp.x,vWp.y*1.25), k=fwidth(vWp.xz)+0.001; float gd=max(k.x,k.y); float lg=log2(gd*float(textureSize(uBmp,0).x)), ld=log2(gd*float(textureSize(uDet,0).x));
@@ -259,6 +274,36 @@
           const me = new THREE.Mesh(k, mats[steep]); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; this.root.add(me);
         });
       }
+      this.edge([cover(2), cover(3)]);
+    }
+    // Height of the land past the edge: the map's own ground turned over, so that it carries on without a seam, with a wall of rock raised out of it. Rivers keep a valley through the wall.
+    // The camera always looks from the same corner (high x and z), so on those two sides the wall stands further back and is never high enough to hide ground that is played on.
+    beyond(x, z) {
+      const e = this.en || (this.en = G.map.valueNoise(this.map.seed + 55)), dx = Math.max(-x, x - N, 0), dz = Math.max(-z, z - N, 0), d = Math.hypot(dx, dz), mx = x < 0 ? -x : x > N ? 2 * N - x : x, mz = z < 0 ? -z : z > N ? 2 * N - z : z, base = this.raw(mx, mz); if (!d) return base;
+      const near = x > N || z > N, wet = smooth(0.7, 3.4, this.map.waterD(mx, mz)), at = (near ? 1 : 0.2) + e(x * 0.32 + 90, z * 0.32 + 90) * 1.7 + smooth(0.42, 0.75, e(x * 0.12 + 30, z * 0.12 + 30)) * 2.6, top = 1.9 + e(x * 0.11 + 9, z * 0.11 + 70) * 1.3 + Math.min(14, d) * (0.02 + e(x * 0.07 + 50, z * 0.07 + 50) * 0.16);
+      let v = top * smooth(at, at + (near ? 1.7 : 1.1), d) * wet; if (near) v = Math.min(v, d * 0.95);
+      if (v > 0.35) { const k = smooth(0.35, 0.9, v), t = (v + e(x * 0.35, z * 0.35) * 0.5) / 0.5, f = Math.floor(t), q = (f + smooth(0.25, 0.85, t - f)) * 0.5; v += ((q - v) * 0.6 + (e(x * 0.8 + 7, z * 0.8) - 0.6) * 0.4) * k; } // ledges, as on the map's own cliffs
+      return base > 0 ? Math.max(base * smooth(9, 0, d), v) : base + v;
+    }
+    edge(mats) {
+      const line = [], out = []; for (let d = 0.5; d < 7; d += 0.5) out.push(d); for (let d = 7; d < 14; d++) out.push(d); for (let d = 14; d < RIM; d += 3) out.push(d); out.push(RIM);
+      for (let i = out.length - 1; i >= 0; i--) line.push(-out[i]); const a = line.length; for (let i = 0; i < HN; i++) line.push(i / S); for (const d of out) line.push(N + d);
+      const L = line.length, b = a + HN - 1, P = new Float32Array(L * L * 3), Q = new Float32Array(L * L * 3), H = new Float32Array(L * L), inside = (i, j) => i > a + 1 && i < b - 1 && j > a + 1 && j < b - 1; // lines a and b are the edges of the map
+      for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) if (!inside(i, j)) H[j * L + i] = this.beyond(line[i], line[j]);
+      const cl = k => Math.min(L - 1, Math.max(0, k));
+      for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+        const k = j * L + i, o = k * 3; if (inside(i, j)) continue; P[o] = line[i]; P[o + 1] = H[k]; P[o + 2] = line[j];
+        const l = cl(i - 1), r = cl(i + 1), u = cl(j - 1), w = cl(j + 1), nx = -(H[j * L + r] - H[j * L + l]) / (line[r] - line[l]), nz = -(H[w * L + i] - H[u * L + i]) / (line[w] - line[u]), q = Math.hypot(nx, 1, nz); Q[o] = nx / q; Q[o + 1] = 1 / q; Q[o + 2] = nz / q;
+      }
+      const p = new THREE.BufferAttribute(P, 3), n = new THREE.BufferAttribute(Q, 3), ring = 18, cuts = [0, a - ring, a]; for (let i = 1; i <= 8; i++) cuts.push(a + (HN - 1) / 8 * i); cuts.push(b + ring, L - 1); // in pieces, so only the ones in view are drawn
+      for (let J = 0; J < cuts.length - 1; J++) for (let I = 0; I < cuts.length - 1; I++) {
+        if (I > 1 && J > 1 && I < 10 && J < 10) continue; const part = [[], []], N1 = k => Q[k * 3 + 1];
+        for (let j = cuts[J]; j < cuts[J + 1]; j++) for (let i = cuts[I]; i < cuts[I + 1]; i++) { const k = j * L + i; part[Math.min(N1(k), N1(k + 1), N1(k + L), N1(k + L + 1)) < 0.95 && Math.max(H[k], H[k + 1], H[k + L], H[k + L + 1]) > -0.3 ? 1 : 0].push(k, k + L, k + 1, k + 1, k + L, k + L + 1); }
+        part.forEach((ix, steep) => {
+          if (!ix.length) return; const box = new THREE.Box3(), v = new THREE.Vector3(); for (const k of ix) box.expandByPoint(v.fromBufferAttribute(p, k)); const g = new THREE.BufferGeometry(); g.setAttribute('position', p); g.setAttribute('normal', n); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix), 1)); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+          const me = new THREE.Mesh(g, mats[steep]); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; this.root.add(me);
+        });
+      }
     }
 
     // What the ground lies under, for the painted picture: r is soft shade at the foot of cliffs, trees and houses, g is forest floor, b is the distance to the middle of a road.
@@ -274,7 +319,7 @@
 
     water(th) {
       if (!this.map.type.includes(T.WATER)) return;
-      const g = new THREE.PlaneGeometry(N, N); g.rotateX(-Math.PI / 2); g.translate(N / 2, -0.34, N / 2);
+      const g = new THREE.PlaneGeometry(N + RIM * 2, N + RIM * 2); g.rotateX(-Math.PI / 2); g.translate(N / 2, -0.34, N / 2);
       const m = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false,
         uniforms: Object.assign({ uH: this.wh, cS: { value: new THREE.Color(th.wS) }, cD: { value: new THREE.Color(th.wD) }, uFoam: { value: th.foam }, uSky: { value: new THREE.Color(th.sky) } }, U),
@@ -356,6 +401,12 @@
         if (t === T.TREE) { const n = 1 + (r() < 0.55); for (let k = 0; k < n; k++) { const px = x + 0.2 + r() * 0.6, py = y + 0.2 + r() * 0.6; const kind = th_ === 'temperate' ? (r() < 0.45 ? 0 : 1) : th_ === 'snow' ? 0 : r() < 0.5 ? 0 : 1; (kind ? tree[1 + (r() < 0.4)] : tree[0]).push([px, this.raw(px, py) - 0.04, py, (th_ === 'desert' ? 0.7 : 0.95) + r() * 0.5, r() * 6.3, y * N + x]); } }
         else if (t === T.CLIFF && r() < 0.14) { const px = x + r(), py = y + r(); rock.push([px, this.raw(px, py) - 0.12, py, 0.5 + r() * 0.8, r() * 6.3]); }
         else if (t === T.GROUND && r() < 0.012 && !m.ore[y * N + x]) { const px = x + r(), py = y + r(); rock.push([px, this.raw(px, py) - 0.06, py, 0.12 + r() * 0.22, r() * 6.3]); }
+      }
+      const en = G.map.valueNoise(m.seed + 91); for (let k = 0; k < 3800; k++) { // woods and boulders on the high ground past the edge, thinning out into the dark
+        const side = r() * 4 | 0, d = 0.6 + r() * r() * 24, l = -d + r() * (N + 2 * d), x = side === 0 ? -d : side === 1 ? N + d : l, y = side === 2 ? -d : side === 3 ? N + d : l, near = x > N || y > N, h = this.beyond(x, y), q = r(), a = r(), b = r(), c = r();
+        if (h < 0.06) continue; const flat = Math.abs(this.beyond(x + 0.4, y) - h) + Math.abs(this.beyond(x, y + 0.4) - h) < 0.45;
+        if (flat && d > (near ? 3.4 : 1.6) && en(x * 0.13, y * 0.13) > (th_ === 'desert' ? 0.72 : 0.44)) (th_ === 'snow' || q < 0.45 ? tree[0] : tree[1 + (a < 0.4)]).push([x, h - 0.04, y, (th_ === 'desert' ? 0.7 : 0.95) + b * 0.5, c * 6.3, -1]);
+        else if (q < 0.12) rock.push([x, h - 0.1, y, 0.3 + b * b * 0.9, c * 6.3]);
       }
       const wood = (q, stone) => { if (q) { const p = this.props.find(e => e.m === q); p.wood = 1; p.stone = stone; return p; } }, grow = (f, list) => { const p = wood(this.inst(f(0), list, mat)); if (p) p.fine = () => f(1); }; this.logs = []; this.cut = 0;
       if (th_ === 'temperate') { grow(k => M.pine(0, k), tree[0]); grow(k => M.leafy(0x3d5a2a, 0x52703a, k), tree[1]); grow(k => M.leafy(0x6a7033, 0x7f7a3c, k), tree[2]); }
