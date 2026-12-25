@@ -56,7 +56,7 @@
       w.aimSun(c.x + fx * ahead, c.z + fz * ahead, ahead > 7 ? 17 : 13); w.finer(false); w.cone(o.x, o.z, c.yaw, FAR); w.grass(c.x + fx * 5, c.z + fz * 5, [-9, 9, -9, 9], lv < 2);
       this.crowd = this.busy > 60; this.busy = 0;
     },
-    solid(x, y, z) { if (x < 0 || z < 0 || x >= N || z >= N) return false; if (y < this.world.raw(x, z) + 0.1) return true; const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); return !!b && y < this.kind(b).top * 0.9; },
+    solid(x, y, z) { if (x < 0 || z < 0 || x >= N || z >= N) return y < this.world.beyond(x, z) + 0.1; if (y < this.world.raw(x, z) + 0.1) return true; const b = this.sim.get(this.sim.occ[(z | 0) * N + (x | 0)]); return !!b && y < this.kind(b).top * 0.9; },
     // Is something worth drawing from the saddle, and how finely?
     front(x, z, k) { const c = this.ride, dx = x - c.x, dz = z - c.z, d = hyp(dx, dz); return d < FAR + k && (d < 9 + k || dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw) > d * 0.35); },
     crowds(u, x, z) { const c = this.ride, o = this.cam.position; if (c.foot) return u.id === c.id; return u.id !== c.id && !c.fp && hyp(x - o.x, z - o.z) < c.free * 0.8 && hyp(x - c.x, z - c.z) < c.free + 0.6; }, // a friend standing between the camera and the tank is left out of the picture
