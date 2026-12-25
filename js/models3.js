@@ -69,7 +69,7 @@
       return def([{ g: b.cyl(2.36, 0.46, -0.85, 0.012, 0.01, 0.5, C.steel, { s: 5 }).done() }, { g: w.done(), x: 2.5, y: 0.88, z: -0.85, flag: 1 }], 0.6);
     },
 
-    // ---- the advanced plants ----
+    // ---- what a weapons lab opens ----
     works: () => { // a foundry: a heavy hall with a glowing furnace mouth, two stacks, and a gantry over plates waiting to be fitted
       const b = slab(3, 3).box(-0.45, 0.05, -0.45, 1.8, 0.95, 1.7, C.conc).prof([[-0.85, 0], [0.85, 0], [0.85, 0.12], [0.45, 0.42], [-0.45, 0.42], [-0.85, 0.12]], -0.45, 1.86, C.team, { t: 1, y: 1.0, x: -0.45, ry: Math.PI / 2, b: 0.03 }).each([-0.95, -0.45, 0.05], (p, z) => p.box(-0.45, 1.4, z, 0.9, 0.1, 0.2, C.dark))
         .box(-0.45, 0.05, 0.41, 0.95, 0.62, 0.05, C.dark).box(-0.45, 0.1, 0.43, 0.72, 0.42, 0.04, 0xff8a3a, { g: 1, b: 0 }).each([-0.3, 0, 0.3], (p, x) => p.box(-0.45 + x, 0.08, 0.46, 0.05, 0.5, 0.03, C.black, { b: 0 })).each([-1.28, 0.38], (p, x) => p.each([-1.1, -0.45, 0.2], (q, z) => q.box(x, 0.05, z, 0.14, 0.86, 0.2, C.conc2)))
@@ -78,15 +78,16 @@
         .box(-1.05, 0.05, 0.95, 0.5, 0.3, 0.5, C.rust).sph(-1.05, 0.33, 0.95, 0.2, C.black, { s: 7, v: 4, half: 1 }).box(-0.42, 0.05, 1.05, 0.4, 0.18, 0.3, C.wood);
       return def([{ g: b.done() }], 2.1);
     },
-    yard: () => { // a light workshop with a round roof, open at the front, a lift fan running on its test stand, and a hoist over the next one
-      const S = 0x8fa3a6, b = slab(3, 2), arc = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; arc.push([Math.cos(a) * 0.72, Math.sin(a) * 0.55]); }
-      b.box(-0.7, 0.05, -0.75, 1.3, 0.5, 0.05, S).each([-1.36, -0.02], (p, x) => p.each([-0.7, 0, 0.7], (q, z) => q.box(x, 0.05, z, 0.07, 0.5, 0.07, C.steel))).each([-1.36, -0.02], (p, x) => p.box(x, 0.3, 0, 0.03, 0.26, 1.5, S, { b: 0 })).prof(arc, 0, 1.62, C.team, { x: -0.69, y: 0.55, t: 1, b: 0.02 }).each([-0.5, 0, 0.5], (p, z) => p.box(-0.69, 1.07, z, 0.5, 0.05, 0.16, C.glass, { g: 0.4, b: 0 }))
-        .box(-0.69, 0.05, 0.1, 1.24, 0.012, 1.6, C.dark, { b: 0 }).each([-1.24, -0.14], (p, x) => p.box(x, 0.06, 0.1, 0.05, 0.01, 1.56, C.brass, { b: 0 })).box(-0.69, 0.06, 0.2, 0.62, 0.16, 0.8, C.drab2, { b: 0.05 }).box(-0.69, 0.22, 0.1, 0.4, 0.13, 0.42, C.drab, { b: 0.04 }).cyl(-0.69, 0.29, 0.5, 0.025, 0.025, 0.42, C.steel, { ax: 'z', s: 6 })
-        .box(0.72, 0.05, -0.5, 1.1, 0.34, 0.5, C.conc).box(0.72, 0.39, -0.5, 1.16, 0.06, 0.56, C.team, T1).each([0.4, 0.72, 1.04], (p, x) => p.box(x, 0.2, -0.24, 0.2, 0.12, 0.02, C.glass, { g: 0.5, b: 0 }))
-        .cyl(0.55, 0.05, 0.45, 0.4, 0.36, 0.1, C.conc2, { s: 14 }).ring(0.55, 0.24, 0.45, 0.33, 0.055, C.team, { t: 1, s: 20 }).cyl(0.55, 0.14, 0.45, 0.3, 0.3, 0.02, C.black, { s: 16 }).each([0, 1, 2, 3], (p, i) => p.box(0.55 + Math.cos(i * 1.571 + 0.785) * 0.34, 0.12, 0.45 + Math.sin(i * 1.571 + 0.785) * 0.34, 0.07, 0.14, 0.07, C.steel))
-        .cyl(1.25, 0.05, -0.05, 0.07, 0.05, 1.2, C.steel, { s: 8 }).box(1.2, 0.05, 0.6, 0.36, 0.12, 0.44, C.wood).ring(1.2, 0.2, 0.6, 0.14, 0.04, C.steel, { s: 14 });
-      const c = P().box(0, 0, 0.2, 0.08, 0.07, 0.9, C.brass).box(0, -0.05, -0.2, 0.16, 0.16, 0.18, C.dark).cyl(0, -0.5, 0.58, 0.01, 0.01, 0.5, C.black, { s: 4 }).box(0, -0.56, 0.58, 0.08, 0.08, 0.08, C.steel);
-      return def([{ g: b.done() }, { g: blades(5, 0.27, 0.09), x: 0.55, y: 0.25, z: 0.45, spin: 9 }, { g: c.done(), x: 1.25, y: 1.27, z: -0.05, sway: 1 }], 1.3);
+    camp: () => { // a drill hall beside an exercise yard: a climbing wall with ropes, a beam to balance on, tyres to step through and targets to shoot at
+      const b = slab(3, 2).box(-0.85, 0.05, -0.12, 0.96, 0.6, 1.5, C.cream).prof([[-0.56, 0], [0.56, 0], [0, 0.34]], -0.12, 1.62, C.team, { x: -0.85, y: 0.65, t: 1, b: 0.01 }).box(-0.85, 0.05, 0.64, 0.34, 0.4, 0.04, C.dark).each([-0.65, -0.3, 0.05, 0.4], (p, z) => p.box(-0.36, 0.32, z, 0.03, 0.18, 0.2, C.glass, { g: 0.4, b: 0 })).box(-0.85, 0.52, 0.65, 0.5, 0.08, 0.05, C.team, T1)
+        .box(0.55, 0.05, 0.05, 1.6, 0.012, 1.66, C.sand, { b: 0 });
+      b.box(0.1, 0.05, -0.62, 0.62, 0.85, 0.09, C.wood).each([-0.22, 0, 0.22], (p, x) => p.box(0.1 + x, 0.08, -0.565, 0.02, 0.8, 0.02, C.dark, { b: 0 })).box(0.1, 0.9, -0.62, 0.68, 0.05, 0.14, C.team, T1).each([-0.12, 0.12], (p, x) => p.bar([0.1 + x, 0.92, -0.55], [0.1 + x, 0.07, -0.34], 0.014, 0.014, C.cream, { s: 5 }));
+      b.each([0.62, 0.92, 1.22], (p, x) => p.cyl(x, 0.05, -0.68, 0.018, 0.018, 0.4, C.wood, { s: 5 }).cyl(x, 0.52, -0.66, 0.12, 0.12, 0.03, C.white, { ax: 'z', s: 14 }).cyl(x, 0.52, -0.642, 0.075, 0.075, 0.02, C.red, { ax: 'z', s: 12 }).cyl(x, 0.52, -0.63, 0.03, 0.03, 0.02, C.white, { ax: 'z', s: 8 }));
+      for (let i = 0; i < 4; i++) for (const z of [0, 1]) b.ring(0.05 + i * 0.25 + z * 0.12, 0.085, 0.42 + z * 0.22, 0.09, 0.032, C.black, { s: 12 });
+      b.each([0.15, 1.05], (p, x) => p.box(x, 0.05, 0.02, 0.06, 0.2, 0.12, C.wood)).box(0.6, 0.25, 0.02, 1.1, 0.06, 0.07, C.wood);
+      for (let i = 0; i < 4; i++) b.box(1.28, 0.05, -0.15 + i * 0.17, 0.12, 0.1, 0.16, C.sand); for (let i = 0; i < 3; i++) b.box(1.28, 0.14, -0.07 + i * 0.17, 0.12, 0.09, 0.16, C.sand);
+      const fl = P().box(0.19, 0, 0, 0.38, 0.24, 0.015, C.team, { t: 1, b: 0 });
+      return def([{ g: b.cyl(-0.2, 0.05, 0.86, 0.02, 0.015, 1.35, C.steel, { s: 6 }).done() }, { g: fl.done(), x: -0.19, y: 1.12, z: 0.86, flag: 1 }], 1.35);
     },
     dynamo: () => { // one great coil with four small ones round it, on white insulators
       const GLOW = 0x9fdcff, COP = 0xb8693a, b = slab(3, 3).cyl(0, 0.05, 0, 0.92, 0.8, 0.42, C.conc, { s: 12 }).ring(0, 0.47, 0, 0.72, 0.06, C.team, { t: 1, s: 24 }).cyl(0, 0.46, 0, 0.42, 0.36, 0.16, C.white, { s: 14 }).cyl(0, 0.6, 0, 0.27, 0.22, 1.15, C.dark, { s: 12 });

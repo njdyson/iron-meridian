@@ -51,7 +51,7 @@
         return {
           mates, start: seats[i], // mates: one bit for each player on this side, this one included
           id: i, name: p.name, color: p.color, ai: p.ai || null, alive: true,
-          plans: [], plants: [], hull: 1, slow: 1, vets: {}, dark: 0, peek: [], mill: false, spd: 1,
+          plans: [], plants: [], hull: 1, slow: 1, vets: {}, dark: 0, peek: [], mill: false, drill: 0,
           credits: o.credits, supply: 0, drain: 0, low: false, radar: false,
           rate: d ? d.rate : 1, income: d ? d.income : 1,
           q: { bld: null, def: null, inf: [], veh: [], air: [] },
@@ -372,7 +372,7 @@
     }
 
     drive(u) {
-      const g = u.goal, d = U[u.type], hov = u.hov, top = d.speed * this.players[u.p].spd;
+      const g = u.goal, d = U[u.type], hov = u.hov, top = d.speed;
       if (!g) { u.sp = 0; return; }
       if (u.fly) {
         const dx = g.x - u.x, dy = g.y - u.y, l = hyp(dx, dy);
@@ -615,7 +615,7 @@
     }
     walk(u, c, K) { // a soldier: goes where the keys say, relative to where they look, and shoots along the line of sight
       const e = u.in && this.get(u.in), room = e && e.type === 'house', still = (u.in && !room) || u.bed > 0 || u.dug, D = U[u.type], press = c.g & 16 && !c.pg; c.pg = c.g & 16; if (!c.pg) c.rig = 0; if (e) { u.px = u.x; u.py = u.y; } if (u.bed > 0 || u.dug) this.settle(u); // up a tower or behind sandbags there is nowhere to walk
-      const top = D.speed * K.speed * this.players[u.p].spd * (c.g & 4 ? K.scope : 1), l = Math.max(1, hyp(c.f, c.s)), near = (v, t) => { const m = (Math.abs(t) < Math.abs(v) ? K.brake : K.pull) * DT; return Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m; };
+      const top = D.speed * K.speed * (c.g & 4 ? K.scope : 1), l = Math.max(1, hyp(c.f, c.s)), near = (v, t) => { const m = (Math.abs(t) < Math.abs(v) ? K.brake : K.pull) * DT; return Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m; };
       c.v = near(c.v, still ? 0 : c.f / l * top * (c.f < 0 ? K.back : 1)); c.w = near(c.w, still ? 0 : c.s / l * top * 0.8); u.a = u.ta = c.a; u.tgt = 0; const ca = G.num.cos(c.a), sa = G.num.sin(c.a), x = u.x, y = u.y;
       const dx = (ca * c.v - sa * c.w) * DT, dy = (sa * c.v + ca * c.w) * DT;
       if (room) { const p = this.inRoom(e, u.x + dx, u.y + dy); u.x = p.x; u.y = p.y; } else if (dx || dy) this.shift(u, dx, dy); u.sp = hyp(u.x - x, u.y - y); u.goal = !u.in && u.sp > 0.01 ? { x: u.x, y: u.y, k: 0 } : null;
@@ -662,7 +662,7 @@
     helm(u) {
       if (CREW[u.type].foot) { this.walk(u, u.crew, CREW[u.type]); return; }
       const c = u.crew, D = U[u.type], K = CREW[u.type], w = W[u.w], clamp = (v, m) => Math.max(-m, Math.min(m, v)), near = (v, t, m) => Math.abs(t - v) <= m ? t : v + Math.sign(t - v) * m, fixed = w && !D.turret;
-      const top = D.speed * K.speed * this.players[u.p].spd; let off = wrap(c.a - u.a);
+      const top = D.speed * K.speed; let off = wrap(c.a - u.a);
       if (c.f > 0 && c.pf <= 0) c.go = 1; c.pf = c.f; if (c.f <= 0 || c.s) c.go = 0; else if (fixed) c.go = 1; else if (Math.abs(off) < 0.06) c.go = 0;
       const swing = fixed && !c.f && !c.s; // a gun fixed to the hull: standing still, the whole vehicle turns to where you look
       // steering. Wheels need to roll to turn (unless a wall is in the way, or they would never get off it), and too fast a turn makes them slide. Tracks turn on the spot
@@ -928,10 +928,10 @@
         const from = this.blds.filter(b => b.p === P.id && b.type === (D.from || home) && !b.dead && b.up >= 1);
         if (!from.length || !this.allowed(P.id, q[0].type)) { if (!from.length && k !== 'air') { for (const it of q) P.credits += it.paid; q.length = 0; } else { P.credits += q[0].paid; q.shift(); } continue; }
         q[0].full = !this.fits(P.id, q[0].type); if (q[0].full) continue; // waits until there is room
-        if (!advance(q[0], D, from.length, k === 'veh' ? 1 / P.slow : 1)) continue;
+        if (!advance(q[0], D, from.length, k === 'veh' ? 1 / P.slow : k === 'inf' && P.drill ? 1.25 : 1)) continue;
         const it = q.shift(), b = this.outlet(P.id, D.from || home);
         const door = this.before(b, -0.4), u = this.addUnit(it.type, P.id, k === 'air' ? b.x : door.x, k === 'air' ? b.y : door.y, door.a);
-        P.stat.built++; if (P.vets[k]) { u.rank = 1; u.xp = D.cost * 2.5; }
+        P.stat.built++; if (P.vets[k] || (k === 'inf' && P.drill)) { u.rank = 1; u.xp = D.cost * 2.5; }
         if (k !== 'air') { const o = this.before(b, 0.75, (this.rnd() - 0.5) * 0.3); u.out = { x: o.x, y: o.y }; }
         const r = b.rally;
         if (ORE[u.type]) this.order(u, { t: 'harvest' }); else if (D.jet) this.berth(u);
@@ -949,7 +949,7 @@
       for (const P of this.players) {
         let s = 0, d = 0, radar = false; P.mill = false; P.plants = [];
         for (const b of this.blds) if (b.p === P.id && !b.dead) { const w = B[b.type].power; if (b.type === 'mill' && b.up >= 1) P.mill = true; if (PLANTS[b.type] && b.up >= 1 && !P.plants.includes(b.type)) P.plants.push(b.type); if (w > 0) s += Math.round(w * (0.5 + 0.5 * b.hp / b.max)); else d -= w; if (b.type === 'radar' && b.up >= 1) radar = true; }
-        P.hull = P.slow = 1; P.spd = 1; for (const k of P.plants) { const q = PLANTS[k]; P.hull *= q.veh || 1; P.slow *= q.slow || 1; P.spd *= q.spd || 1; }
+        P.hull = P.slow = 1; P.drill = 0; for (const k of P.plants) { const q = PLANTS[k]; P.hull *= q.veh || 1; P.slow *= q.slow || 1; P.drill |= q.drill || 0; }
         if (P.dark > this.tick) s = 0; // a spy has been at the power plants
         const was = P.low; P.supply = s; P.drain = d; P.low = d > s; P.radar = radar && !P.low;
         if (P.low && !was) this.emit('low', { p: P.id });

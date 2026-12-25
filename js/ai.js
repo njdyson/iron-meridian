@@ -53,11 +53,12 @@
         }
       }
     }
-    // Which plant to work towards: any of the three to begin with, and much later, with money to spare, the others.
+    // Which plant to work towards: any of the three to begin with, and much later, with money to spare, the others. A training centre costs little and gives no vehicles, so whoever starts there takes the next one sooner.
     goal() {
       const { s, P, d } = this; if (!this.first) this.first = Object.keys(PLANTS)[Math.floor(s.rnd() * 3)]; const L = Object.keys(PLANTS).filter(k => !this.n(k)); if (L.length === 3) return this.first;
-      if (!L.length || d.tier < 2 || s.tick < (L.length > 1 ? 900 : 1500) * PACE.bld * TPS || !this.n('lab')) return ''; return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
+      const soon = this.soon(); if (!L.length || d.tier < 2 || s.tick < (soon ? 420 : L.length > 1 ? 900 : 1500) * PACE.bld * TPS || (!soon && !this.n('lab'))) return ''; return this.second && L.includes(this.second) ? this.second : (this.second = L[Math.floor(s.rnd() * L.length)]);
     }
+    soon() { return this.P.plants.length === 1 && this.P.plants[0] === 'camp'; }
     want(sec) {
       const { P, d, s } = this, n = t => this.n(t), spare = P.supply - P.drain;
       if (!n('hq')) return null;
@@ -70,7 +71,7 @@
       if (!n('depot') && sec > 130) return 'depot'; // somewhere to mend
       if (!n('radar') && sec > 150) return spare < 60 ? 'power' : 'radar';
       if (!n('armoury') && sec > (d.tier > 1 ? 190 : 420) && P.credits > 1000) return spare < 40 ? 'power' : 'armoury';
-      const k = P.plans.find(k => !n(k)) || this.goal(); if (k && s.allowed(P.id, k) && P.credits > (P.plants.length ? 4500 : 1500)) return spare < 10 - B[k].power ? 'power' : k;
+      const k = P.plans.find(k => !n(k)) || this.goal(); if (k && s.allowed(P.id, k) && P.credits > (this.soon() ? 2800 : P.plants.length ? 4500 : 1500)) return spare < 10 - B[k].power ? 'power' : k;
       if (d.tier > 1) {
         if (!n('mill') && sec > 260 && P.credits > 1800 && n('factory')) return spare < 50 ? 'power' : 'mill';
         if (!n('lab') && sec > 330 && P.credits > 1200) return spare < 90 ? 'power' : 'lab';
@@ -154,8 +155,9 @@
         else if (free && !this.n('engineer') && s.tick > 90 * TPS && P.credits > 900 && s.rnd() < 0.2) this.cmd({ t: 'build', type: 'engineer' });
         else if (dig && !this.n('sapper') && (this.dug < 6 || (this.sappers < 3 && P.credits > 2000)) && s.rnd() < 0.1) { if (this.dug > 5) this.sappers++; this.cmd({ t: 'build', type: 'sapper' }); } // one for the mines, and later a few to blow something up
         else if (d.tier > 1 && this.spies < 3 && !this.n('spy') && P.credits > 2000 && s.allowed(id, 'spy') && s.rnd() < 0.05) { this.spies++; this.cmd({ t: 'build', type: 'spy' }); }
-        else if ((!saving || P.credits > 2600) && P.credits > 700 && this.foot() < 24 && s.rnd() < d.mix) {
-          const l = [['rifle', 3], ['rocket', 2]]; for (const [k, w] of [['flame', 1.3], ['marks', 1.2], ['coil', 2]]) if (s.allowed(id, k)) l.push([k, w]); if (s.allowed(id, 'medic') && this.foot() > 7 && this.n('medic') < 2) l.push(['medic', 1.5]);
+        else if ((!saving || P.credits > 2600) && P.credits > 700 && this.foot() < (P.drill ? 32 : 24) && s.rnd() < d.mix) {
+          const l = [['rifle', 3], ['rocket', P.drill ? 4 : 2]]; // with a training centre: rockets against tanks, and flames for the base behind them
+          for (const [k, w] of [['flame', P.drill ? 3 : 1.3], ['marks', 1.2], ['coil', 2]]) if (s.allowed(id, k)) l.push([k, w]); if (s.allowed(id, 'medic') && this.foot() > 7 && this.n('medic') < 2) l.push(['medic', 1.5]);
           const k = pick(l); if (k === 'carrier') this.rides++; this.cmd({ t: 'build', type: k });
         }
       }
@@ -169,7 +171,7 @@
     alarm(t, by) { if (!this.wave.has(t.id)) this.al = { x: by.x, y: by.y, at: this.s.tick }; }
     target() {
       const { s, P } = this, h = this.home, prey = this.prey; let best = null, bs = 1e9;
-      const w = { refinery: -14, power: -8, hq: -4, factory: -6, armoury: -8, works: -8, yard: -12, dynamo: -12 };
+      const w = { refinery: -14, power: -8, hq: -4, factory: -6, armoury: -8, works: -8, camp: -12, dynamo: -12 };
       for (const b of s.blds) if (this.foe(b) && !b.dead) { const v = hyp(b.x - h.x, b.y - h.y) + (w[b.type] || 0) + s.rnd() * 12 + (b.p === prey ? 0 : 45); if (v < bs) { bs = v; best = b; } }
       if (!best) for (const u of s.units) if (this.foe(u)) best = u;
       return best;
@@ -296,7 +298,7 @@
       const men = this.army().filter(u => u.armor === 'inf' && u.w && !u.dug && !u.bed && !this.post.has(u.id) && u.ord.t === 'idle' && !u.tgt && !this.wave.has(u.id) && hyp(u.x - b.x, u.y - b.y) < 25).slice(0, B.airpad.seats); if (men.length < 6) return;
       this.squad = { at: b.id, ids: men.map(u => u.id), until: s.tick + 40 * TPS }; this.cmd({ t: 'load', ids: men.map(u => u.id), id: b.id });
     }
-    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, armoury: 3, strip: 6, airpad: 4, works: 4, yard: 6, dynamo: 6 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
+    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, armoury: 3, strip: 6, airpad: 4, works: 4, camp: 6, dynamo: 6 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
     spying(u) { // into the building it is likeliest to reach that has something worth taking
       const { s, P } = this; let b = null, bs = 1e9; for (const q of s.blds) if (this.foe(q) && (q.seen >> P.id & 1)) { const l = s.loot(P.id, q); if (!l) continue; let v = hyp(q.x - u.x, q.y - u.y) * 0.5 + { plan: 0, dark: 25, vets: 5, cash: 12, peek: 30, silo: 0 }[l.k] + s.rnd() * 10; for (const e of s.blds) if (e.p === q.p && SPY.see[e.type] && hyp(e.x - q.x, e.y - q.y) < SPY.see[e.type]) v += 12; if (v < bs) { bs = v; b = q; } }
       if (b) this.cmd({ t: 'enter', ids: [u.id], id: b.id });
