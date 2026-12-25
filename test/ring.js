@@ -1,0 +1,17 @@
+// What holds a base best for the money: defences, or tanks parked round it? node test/ring.js [credits to defend] [credits to attack] [battles each]
+// Each stands evenly spread round a headquarters, and the same army comes from one side. Tanks drive over to meet it, as a player would send them. Shows how much of the army is lost, how much of the defence is left, and how often the headquarters stands.
+const G = require('./load.js'), { U, B, TPS } = G.data, [own = 6000, foe = 7000, times = 8] = process.argv.slice(2).map(Number), c = G.map.N / 2;
+const KEEP = { 'battle tanks': ['tank'], Behemoths: ['heavy'], 'gun turrets': ['turret'], bunkers: ['bunker'], 'turrets, bunkers': ['turret', 'bunker'], 'arc towers': ['arc'], batteries: ['battery'], Bastions: ['bastion'], 'Bastions, turrets': ['bastion', 'turret'], 'turrets, tanks': ['turret', 'tank'] };
+const ARMY = { tanks: ['tank'], soldiers: ['rifle', 'rocket', 'rifle', 'rocket', 'rifle', 'rocket'], mixed: ['tank', 'rocket', 'tank', 'rifle', 'tank', 'rifle', 'howitzer'], artillery: ['howitzer', 'tank', 'tank'] };
+const buy = (kinds, money) => { const l = []; for (let i = 0; ; i++) { const k = kinds[i % kinds.length], p = (U[k] || B[k]).cost; if (money < p * 0.5) return l; money -= p; l.push(k); } };
+function hold(kinds, army, seed) {
+  const s = new G.Sim({ map: 'basin', seed: 3, credits: 0, players: [{ name: 'A', color: 0 }, { name: 'B', color: 1 }] }); s.rs = seed * 999;
+  for (const u of s.units) u.dead = 1; for (const b of s.blds) if (b.p < 0 || b.p === 0) b.dead = 1; s.sweep(); s.block.fill(0); s.blockH.fill(0); s.ore.fill(0); s.ver++;
+  const hq = s.addBuilding('hq', 0, c, c, true), far = s.map.starts[0]; for (let i = 0; i < 6; i++) s.addBuilding('power', 0, far.x + i * 3 - 6, far.y, true); hq.seen = 3; hq.hp = hq.max *= 4; // as much to shoot at as a small base
+  const L = buy(kinds, own), D = L.map((k, i) => { const a = (i + 0.5 + seed * 0.13) / L.length * 6.283, x = c + Math.cos(a) * 6, y = c + Math.sin(a) * 6; const e = B[k] ? s.addBuilding(k, 0, Math.round(x), Math.round(y), true) : s.addUnit(k, 0, x, y, a); e.seen = 3; return e; });
+  const M = buy(army, foe).map((k, i) => s.addUnit(k, 1, c + 26 + (i / 8 | 0) * 1.2, c + (i % 8 - 3.5) * 1.2, Math.PI)); s.sight(); s.issue(1, { t: 'amove', ids: M.map(u => u.id), x: c, y: c });
+  const T = D.filter(e => e.unit); let t = 0; for (; t < 4000 && !hq.dead && M.some(u => !u.dead); t++) { if (T.length && t % 100 === 0) { const near = M.filter(u => !u.dead).sort((a, b) => Math.hypot(a.x - c, a.y - c) - Math.hypot(b.x - c, b.y - c))[0], go = near && Math.hypot(near.x - c, near.y - c) < 15; s.issue(0, { t: 'amove', ids: T.filter(u => !u.dead).map(u => u.id), x: go ? near.x : c + 3, y: go ? near.y : c + 3 }); } s.step(); s.ev.length = 0; } const left = l => l.reduce((v, e) => v + (e.dead ? 0 : (U[e.type] || B[e.type]).cost * e.hp / e.max), 0) / l.reduce((v, e) => v + (U[e.type] || B[e.type]).cost, 0);
+  return { lost: 1 - left(M), left: left(D), up: hq.dead ? 0 : 1, t: t / TPS };
+}
+console.log(''.padEnd(20) + Object.keys(ARMY).map(k => k.padStart(20)).join('') + '      (army lost / defence left / headquarters stands, percent)');
+for (const k in KEEP) console.log(k.padEnd(20) + Object.values(ARMY).map(a => { const q = []; for (let i = 0; i < times; i++) q.push(hold(KEEP[k], a, i + 1)); const m = f => String(Math.round(100 * q.reduce((v, e) => v + e[f], 0) / times)); return `${m('lost')} / ${m('left')} / ${m('up')}`.padStart(20); }).join(''));

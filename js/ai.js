@@ -44,10 +44,10 @@
         const have = ['bunker', 'turret', 'arc', 'sam', 'battery', 'bastion'].reduce((a, t) => a + this.n(t), 0);
         const air = s.units.some(u => u.fly && this.foe(u));
         const spare = P.supply - P.drain;
-        if (air && this.n('sam') < Math.min(3, d.def / 3) && s.allowed(P.id, 'sam')) this.cmd({ t: 'build', type: 'sam' });
+        if (air && this.n('sam') < Math.min(3, d.def / 1.5) && s.allowed(P.id, 'sam')) this.cmd({ t: 'build', type: 'sam' });
         else if (d.tier > 1 && P.credits > 5000 && s.allowed(P.id, 'silo') && spare > 130) this.cmd({ t: 'build', type: 'silo' });
         else if (this.n('tower') < Math.min(2, d.tier) && sec > 170 && P.credits > 700 && s.allowed(P.id, 'tower')) this.cmd({ t: 'build', type: 'tower' }); // sees trouble coming
-        else if (have < Math.min(d.def, sec / (d.def > 5 ? 60 : 130)) && P.credits > 900) {
+        else if (have < Math.min(d.def, sec / (d.def > 3 ? 60 : 130)) && P.credits > 900) {
           const L = ['bastion', 'battery', 'arc'].filter(k => s.allowed(P.id, k)), best = L[Math.floor(s.rnd() * L.length)], t = d.tier > 1 && best && spare > 90 && s.rnd() < 0.5 ? best : s.rnd() < 0.5 ? 'bunker' : 'turret';
           if (t === 'bunker' || spare > 20) this.cmd({ t: 'build', type: t });
         }
@@ -142,7 +142,7 @@
           const l = [['tank', 5], ['buggy', 1], ['flak', s.units.some(u => u.fly && this.foe(u)) ? 4 : 0.7]];
           const seen = s.units.some(u => this.foe(u) && U[u.type].armor !== 'inf' && s.sees(id, u));
           const guns = s.blds.filter(b => this.foe(b) && b.wp && !b.dead && b.seen & P.mates).length; // artillery is the answer to a base full of guns
-          for (const [k, w] of [['howitzer', 1.2 + Math.min(4, guns * 0.5)], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
+          for (const [k, w] of [['howitzer', 1.2 + Math.min(6, guns * 0.8)], ['heavy', 4], ['hail', 1.8], ['skim', 3.5], ['jam', seen ? 0.8 : 0.3], ['lance', 4]]) if (s.allowed(id, k)) l.push([k, w]);
           if (d.tier > 1 && s.tick > 300 * TPS && this.n('carrier') + this.n('heron') < 1 && this.rides < 3 && this.foot() > 6) l.push(['carrier', 1.5]);
           if (s.allowed(id, 'fixer') && this.army().length > 9 && this.n('fixer') < 2) l.push(['fixer', 3]);
           const fit = l.filter(q => s.fits(id, q[0])); if (fit.length && (d.mix === 1 || s.rnd() < d.mix)) this.cmd({ t: 'build', type: pick(fit) });

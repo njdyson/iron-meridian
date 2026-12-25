@@ -5,7 +5,7 @@
   // How fast everything goes, all in one place. The tables below hold plain numbers that compare one thing with another,
   // and are multiplied by these once at load. More than 1 is more of it: longer times, more seconds between shots.
   // hit and cd together set how long a fight lasts: about cd / hit times as long as with both at 1.
-  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, power: 1.6, dig: 5, oil: 0.5, raze: 1.7, hold: 1.3 };
+  const PACE = { move: 0.68, turn: 0.75, hit: 0.62, cd: 1.45, mend: 0.45, bld: 1.7, def: 1.7, inf: 1.5, veh: 2.9, air: 2.9, power: 1.6, dig: 5, oil: 0.5, raze: 1.7, hold: 1.7 };
 
   // damage multiplier by target armour
   const WARHEAD = {
@@ -31,9 +31,9 @@
     flak: { dmg: 17, cd: 0.36, range: 5.5, airRange: 8.5, head: 'flak', v: 0, air: 1 },
     howitzer: { dmg: 150, cd: 5, range: 12, min: 3, head: 'he', v: 8, splash: 1.7, arc: 1 },
     pods: { dmg: 42, cd: 1.5, range: 5.5, head: 'rocket', v: 13 },
-    bunker: { dmg: 15, cd: 0.2, range: 6.5, head: 'bullet', v: 0 },
-    turret: { dmg: 64, cd: 1.5, range: 7.5, head: 'shell', v: 22 },
-    arc: { dmg: 210, cd: 2.8, range: 8, head: 'arc', v: 0 },
+    bunker: { dmg: 19, cd: 0.2, range: 8, head: 'bullet', v: 0 },
+    turret: { dmg: 80, cd: 1.5, range: 9, head: 'shell', v: 22 },
+    arc: { dmg: 260, cd: 2.8, range: 9.5, head: 'arc', v: 0 },
     sam: { dmg: 70, cd: 1.3, range: 10.5, head: 'rocket', v: 15, air: 1, airOnly: 1 },
     flame: { dmg: 17, cd: 0.25, range: 2.8, head: 'fire', v: 0 },
     snipe: { dmg: 130, cd: 2.5, range: 8.5, head: 'snipe', v: 0 },
@@ -45,8 +45,8 @@
     roof: { dmg: 10, cd: 0.3, range: 5, head: 'bullet', v: 0 },
     lance: { dmg: 150, cd: 2.6, range: 8, head: 'beam', v: 0 },
     jam: { dmg: 12, cd: 3.6, range: 7, head: 'beam', v: 0, stun: 2.5 },
-    battery: { dmg: 42, cd: 1.1, range: 8.5, head: 'rocket', v: 14, air: 1 },
-    bastion: { dmg: 190, cd: 4, range: 10.5, min: 2, head: 'shell', v: 22, splash: 1.1 },
+    battery: { dmg: 54, cd: 1.1, range: 10, head: 'rocket', v: 14, air: 1 },
+    bastion: { dmg: 200, cd: 4, range: 11, min: 2, head: 'shell', v: 22, splash: 1.1 },
     coax: { dmg: 8, cd: 0.15, range: 7, head: 'bullet', v: 0 }, // the machine gun beside the cannon, only for a tank driven by a person
   };
 
@@ -115,13 +115,13 @@
     yard: { name: 'Raider works', w: 3, h: 2, hp: 800, cost: 2500, time: 45, power: -40, sight: 6, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens marksmen, Skimmers that cross water, rocket batteries and, with a research centre, the Kestrel bomber. Everyone moves 5% faster while it stands. Its walls are thin.' },
     dynamo: { name: 'Arc plant', w: 3, h: 3, hp: 1200, cost: 2500, time: 45, power: -200, sight: 6, blast: { r: 5.5, dmg: 1000 }, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens coil gunners, Jammers, arc towers and, with a research centre, the Lancer. Uses a great deal of power, and when it is destroyed it blows up and takes everything near it along, yours too. Leave room round it.' },
     tower: { name: 'Watchtower', w: 1, h: 1, hp: 450, cost: 400, time: 7, power: 0, sight: 17, reach: 15, seats: 2, ports: 1, high: 1.4, over: 1, spill: 0.5, q: 'def', req: ['hq', 'barracks'], tip: 'Sees more than twice as far as a soldier, and can stand well outside your base. Two soldiers can climb it and shoot much further from the top.' },
-    bunker: { name: 'Bunker', w: 1, h: 1, hp: 700, cost: 500, time: 8, power: 0, sight: 7, w1: 'bunker', turret: 7, q: 'def', req: ['hq', 'barracks'], tip: 'Machine guns that stop infantry. Needs no power.' },
-    turret: { name: 'Gun turret', w: 1, h: 1, hp: 850, cost: 700, time: 10, power: -15, sight: 8, w1: 'turret', turret: 3, q: 'def', req: ['hq', 'barracks'], tip: 'Anti-tank gun.' },
+    bunker: { name: 'Bunker', w: 1, h: 1, hp: 700, cost: 500, time: 8, power: 0, sight: 9, w1: 'bunker', turret: 7, q: 'def', req: ['hq', 'barracks'], tip: 'Machine guns that stop infantry. Needs no power.' },
+    turret: { name: 'Gun turret', w: 1, h: 1, hp: 850, cost: 700, time: 10, power: -15, sight: 10, w1: 'turret', turret: 3, q: 'def', req: ['hq', 'barracks'], tip: 'Anti-tank gun.' },
     wall: { name: 'Wall', w: 1, h: 1, hp: 500, cost: 50, time: 5, power: 0, sight: 0, line: 1, reach: 8, q: 'def', req: ['hq', 'barracks'], tip: 'Drawn on the ground as a line, up to 8 cells from your buildings, for $50 a piece. Nobody walks or drives through it, your own side included, so leave a gap. Guns fire over it, and attackers have to shoot their way through. Nothing can be built off a wall.' }, // not in Sim.blds: see js/forts.js
     sam: { name: 'Missile site', w: 1, h: 1, hp: 700, cost: 800, time: 11, power: -25, sight: 10, w1: 'sam', turret: 5, q: 'def', req: ['hq', 'radar'], tip: 'Shoots down aircraft. Cannot hit ground targets.' },
-    arc: { name: 'Arc tower', w: 1, h: 1, hp: 1000, cost: 1500, time: 16, power: -70, sight: 8, w1: 'arc', turret: 0, q: 'def', req: ['hq', 'dynamo'], tip: 'Devastating lightning. Goes dead without power.' },
-    battery: { name: 'Rocket battery', w: 1, h: 1, hp: 900, cost: 1000, time: 12, power: -30, sight: 9, w1: 'battery', turret: 4, q: 'def', req: ['hq', 'yard'], tip: 'Rockets for both aircraft and vehicles.' },
-    bastion: { name: 'Bastion gun', w: 2, h: 2, hp: 1600, cost: 1700, time: 18, power: -50, sight: 9, w1: 'bastion', turret: 1.6, q: 'def', req: ['hq', 'works'], tip: 'A fortress gun with very long range. Slow, and helpless up close.' },
+    arc: { name: 'Arc tower', w: 1, h: 1, hp: 1000, cost: 1500, time: 16, power: -70, sight: 10, w1: 'arc', turret: 0, q: 'def', req: ['hq', 'dynamo'], tip: 'Devastating lightning. Goes dead without power.' },
+    battery: { name: 'Rocket battery', w: 1, h: 1, hp: 900, cost: 1000, time: 12, power: -30, sight: 11, w1: 'battery', turret: 4, q: 'def', req: ['hq', 'yard'], tip: 'Rockets for both aircraft and vehicles.' },
+    bastion: { name: 'Bastion gun', w: 2, h: 2, hp: 1600, cost: 1700, time: 18, power: -50, sight: 11, w1: 'bastion', turret: 1.6, q: 'def', req: ['hq', 'works'], tip: 'A fortress gun with very long range. Slow, and helpless up close.' },
     silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 3500, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Builds huge missiles, one at a time, when you order them: $2,500 each and about three minutes. You can hold one for each war factory you have. One silo to a player.' },
     gate: { name: 'Teleporter', w: 2, h: 2, hp: 900, cost: 2500, time: 30, power: -120, sight: 6, q: 'bld', req: ['hq', 'lab'], max: 2, tip: 'Build two, and whoever you send into one comes out at the other. The first goes in your base. The second can go anywhere you have troops on the ground, but not close to an enemy building. Both go dead when power is low.' },
     depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], front: 1, spin: 1, max: 4, reach: 25, tip: 'Vehicles drive in one at a time and come out as good as new, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
@@ -162,9 +162,9 @@
   const LINE = 30, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off a Sapper spots mines, seconds to clear one
 
   const DIFF = {
-    easy: { name: 'Easy', rate: 0.6, income: 0.9, first: 660, gap: 260, wave: 5, grow: 2, maxWave: 12, harv: 2, def: 3, ref: 1, tier: 1, mix: 0.6 },
-    normal: { name: 'Normal', rate: 0.85, income: 1, first: 480, gap: 200, wave: 10, grow: 4, maxWave: 24, harv: 4, def: 5, ref: 2, tier: 2, mix: 1 },
-    hard: { name: 'Hard', rate: 1.1, income: 1.25, first: 380, gap: 160, wave: 14, grow: 5, maxWave: 32, harv: 6, def: 8, ref: 3, tier: 2, mix: 1 },
+    easy: { name: 'Easy', rate: 0.6, income: 0.9, first: 660, gap: 260, wave: 5, grow: 2, maxWave: 12, harv: 2, def: 2, ref: 1, tier: 1, mix: 0.6 },
+    normal: { name: 'Normal', rate: 0.85, income: 1, first: 480, gap: 200, wave: 10, grow: 4, maxWave: 24, harv: 4, def: 3, ref: 2, tier: 2, mix: 1 },
+    hard: { name: 'Hard', rate: 1.1, income: 1.25, first: 380, gap: 160, wave: 14, grow: 5, maxWave: 32, harv: 6, def: 4, ref: 3, tier: 2, mix: 1 },
   };
 
   // Units a person can get into and drive, and what changes while they do. speed: times the normal top speed, and back: in reverse.
@@ -220,5 +220,5 @@
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 32 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 33 };
 })(globalThis.G = globalThis.G || {});
