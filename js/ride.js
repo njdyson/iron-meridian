@@ -106,7 +106,7 @@
       const c = Math.cos(yaw), s = Math.sin(yaw), W_ = Math.cos(Math.min(1.5, Math.atan(Math.tan(0.4538) * (innerWidth / innerHeight)) + 0.42));
       for (const p of this.props) {
         if (p.extra && this.plain) { p.m.visible = false; continue; } const a = p.m.instanceMatrix, A = a.array, L = p.list, r = p.extra ? 15 : R; let n = 0;
-        for (let i = 0; i < L.length; i++) { const dx = L[i][0] - x, dz = L[i][2] - z; if (dx > r || dx < -r || dz > r || dz < -r) continue; const d = Math.sqrt(dx * dx + dz * dz); if (d > r || (d > 7 && dx * c + dz * s < d * W_)) continue; const f = i * 16, t = n++ * 16; for (let k = 0; k < 16; k++) A[t + k] = p.M[f + k]; }
+        for (let i = 0; i < L.length; i++) { if (L[i][6] && !(L[i][6] >> this.turn & 1)) continue; const dx = L[i][0] - x, dz = L[i][2] - z; if (dx > r || dx < -r || dz > r || dz < -r) continue; const d = Math.sqrt(dx * dx + dz * dz); if (d > r || (d > 7 && dx * c + dz * s < d * W_)) continue; const f = i * 16, t = n++ * 16; for (let k = 0; k < 16; k++) A[t + k] = p.M[f + k]; }
         p.m.count = n; p.m.visible = n > 0; a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true;
       }
     },
