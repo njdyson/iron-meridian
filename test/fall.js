@@ -8,7 +8,7 @@ const { chromium } = require(process.env.PW || 'playwright'); const TMP = proces
   // -1 in the selection is nobody: it makes the page draw its panel afresh
   const live = async n => { for (let i = 0; i < n; i++) await go(1); }; // every frame drawn, for smoke and sparks
   const at = (x, y, h = 0.1) => p.evaluate(([x, y, h]) => { const v = G.debug.view, q = v.project(x, h, y); return [q.x, q.y]; }, [x, y, h]);
-  await p.goto('file://' + __dirname + '/../index.html?still'); await p.waitForTimeout(300); if (await D('G.page.opt.map') !== map) await p.click('#map-' + map); await p.click('#btn-go'); await go(3);
+  await p.goto('file://' + __dirname + '/../index.html?still&draw=' + (process.env.DRAW || 0)); await p.waitForTimeout(300); if (await D('G.page.opt.map') !== map) await p.click('#map-' + map); await p.click('#btn-go'); await go(3);
   // four tanks near the nearest bridge, two riflemen on it, and nobody else to interfere
   const s = await D(`(()=>{const s=G.debug.sim,h=s.map.starts[0],P=s.players[0];P.expl.fill(1);P.vis.fill(1);const b=s.spans.slice().sort((a,c)=>Math.hypot(a.x-h.x,a.y-h.y)-Math.hypot(c.x-h.x,c.y-h.y))[0],[ux,uy]=s.lane(b.deck),k=(b.x-h.x)*ux+(b.y-h.y)*uy>0?-1:1,L=b.deck.len/2+4,put=(t,a,c)=>{const q=s.nearest(b.x+ux*k*a-uy*c,b.y+uy*k*a+ux*c,0);return s.addUnit(t,0,q%128+0.5,(q/128|0)+0.5,0).id};
     const tanks=[-3,-1,1,3].map(c=>put('tank',L,c)),men=[-1,1].map(c=>put('rifle',0,c)),v=G.debug.view;G.debug.sel.clear();for(const i of [-1].concat(tanks))G.debug.sel.add(i);v.look(b.x,b.y);v.dist=v.tdist=26;window.S=b;window.PUT=put;window.L=L;return {id:b.id,x:b.x,y:b.y,tanks,men,ux,uy,k,L}})()`);

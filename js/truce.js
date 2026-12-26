@@ -2,7 +2,7 @@
 // Then the ground of the whole map is shown and it is war. Part of the Sim, so the rules of sim.js apply. The page uses G.truce too.
 (function (G) {
   const { TPS } = G.data, { N } = G.map, NN = N * N;
-  const TIMES = [0, 10, 20, 30], WARN = [300, 60], HALF = 1; // minutes to choose from. Seconds before the end at which players are told. HALF: half the width of the strip along the border that nobody may enter
+  const TIMES = [0, 20, 30, 60], WARN = [300, 60], HALF = 1; // minutes to choose from. Seconds before the end at which players are told. HALF: half the width of the strip along the border that nobody may enter
 
   // On a map with two bases these are points, and with more they are cells, so their middle counts: that way the shares come out the same
   const bases = (starts, L) => { const h = starts.length > 2 ? 0.5 : 0; return L.map(p => ({ x: starts[p.start].x + h, y: starts[p.start].y + h, side: p.side })); };
