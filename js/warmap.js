@@ -1,7 +1,7 @@
 // The large battle map: the radar opened up over the whole page. A click goes there and shuts it, a right-click sends whoever is selected.
 // It only looks at the Sim. Orders go through what ui.js hands over. The battle goes on behind it.
 (function (G) {
-  const { N } = G.map, { U, B, COLORS, TPS } = G.data, $ = id => document.getElementById(id), hyp = (a, b) => Math.sqrt(a * a + b * b), SQ = G.preview.SQUASH;
+  const { N } = G.map, { U, B, COLORS, TPS } = G.data, $ = id => document.getElementById(id), hyp = (a, b) => Math.sqrt(a * a + b * b), SQ = G.preview.SQUASH, H = N / 2;
   const fog = document.createElement('canvas'); fog.width = fog.height = N; const fc = fog.getContext('2d'), fi = fc.createImageData(N, N);
   let P = null, cv = null, q = null, ground = null, of = null, frame = null, over = null, dirty = false, last = 0, marks = [], names = '';
   const W = G.warmap = {
@@ -24,7 +24,7 @@
   };
   // The part of the ground on screen, measured from the point the camera looks at
   function outline() { const v = P.view, c = [[0, 0], [v.w - P.side(), 0], [v.w - P.side(), v.h], [0, v.h]].map(a => v.ground(a[0], a[1])); return c.every(Boolean) ? c.map(g => [g.x - v.x, g.y - v.z]) : null; }
-  function at(e) { const r = cv.getBoundingClientRect(), d = G.preview.move(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2, G.preview.scale(r.width, r.height, 1)), x = N / 2 + d[0], y = N / 2 + d[1]; return x < 0 || y < 0 || x >= N || y >= N ? null : { x, y }; }
+  function at(e) { const r = cv.getBoundingClientRect(), d = G.preview.move(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2, G.preview.scale(r.width, r.height, 1)), g = G.View.back(d[0], d[1], P.view.turn), x = H + g[0], y = H + g[1]; return x < 0 || y < 0 || x >= N || y >= N ? null : { x, y }; }
   function thing(p) { // what is under the pointer
     const s = P.sim(), v = P.view, near = 10 / G.preview.scale(cv.clientWidth, cv.clientHeight, 1); let best = null, bd = near; for (const u of s.units) if (!u.dead && v.seen(u) && !v.hid(u)) { const d = hyp(u.x - p.x, u.y - p.y); if (d < bd) { bd = d; best = u; } }
     const b = s.blds.find(b => !b.dead && v.seen(b) && p.x >= b.cx - 0.5 && p.y >= b.cy - 0.5 && p.x < b.cx + b.w + 0.5 && p.y < b.cy + b.h + 0.5) || (!best && P.spanAt(p)); return b && (!best || bd > near * 0.5) ? b : best;
@@ -32,8 +32,8 @@
   const hex = p => '#' + COLORS[p.color].hex.toString(16).padStart(6, '0');
   function draw() {
     dirty = false; const s = P.sim(), v = P.view, me = P.me(), my = s.players[me], all = v.viewer < 0, r = cv.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * k), h = Math.round(r.height * k); if (!w) return;
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const z = G.preview.scale(w, h, 1), u = k * Math.min(1.5, Math.max(0.6, r.width / 900)), to = (x, y) => [w / 2 + (x - y) * z, h / 2 + (x + y - N) * z * SQ];
-    const flat = () => q.setTransform(z, z * SQ, -z, z * SQ, w / 2, h / 2 - N * z * SQ), plain = () => q.setTransform(1, 0, 0, 1, 0, 0);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const z = G.preview.scale(w, h, 1), u = k * Math.min(1.5, Math.max(0.6, r.width / 900)), [C, S] = G.View.axes(v.turn), to = (x, y) => [w / 2 + ((x - H) * C - (y - H) * S) * z, h / 2 + ((x - H) * S + (y - H) * C) * z * SQ];
+    const flat = () => q.setTransform(C * z, S * z * SQ, -S * z, C * z * SQ, ...to(0, 0)), plain = () => q.setTransform(1, 0, 0, 1, 0, 0);
     plain(); q.clearRect(0, 0, w, h); flat(); q.imageSmoothingEnabled = true; q.imageSmoothingQuality = 'high'; q.drawImage(ground, 0, 0, N, N);
     for (const gem of [0, 1]) { q.fillStyle = gem ? '#62ead8' : '#ffd257'; for (let i = 0; i < N * N; i++) if (s.ore[i] >= 50 && !!s.gem[i] === !!gem) q.fillRect(i % N + 0.14, (i / N | 0) + 0.14, 0.72, 0.72); }
     if (!all) { const d = fi.data; for (let i = 0; i < N * N; i++) { d[i * 4] = 9; d[i * 4 + 1] = 13; d[i * 4 + 2] = 12; d[i * 4 + 3] = my.vis[i] ? 0 : my.expl[i] ? 120 : 255; } fc.putImageData(fi, 0, 0); q.drawImage(fog, -0.4, -0.4, N + 0.8, N + 0.8); }

@@ -14,7 +14,7 @@
       r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.32; r.setClearColor(0x000000);
       canvas.addEventListener('webglcontextrestored', () => { if (this.world) this.world.bake(); }); // the painted ground lives only on the graphics chip
       this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 1, 220);
-      this.x = 17; this.z = 78; this.dist = 27; this.tdist = 27; this.yaw = Math.PI / 4; this.pitch = 0.86;
+      this.x = 17; this.z = 78; this.dist = 27; this.tdist = 27; this.pitch = 0.86; this.face(0);
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 1536; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) if (!/^house\d/.test(k)) this.models[k] = G.models.make[k](); this.models.house0 = this.models.house; // the other houses wait for load()
@@ -34,7 +34,7 @@
     load(sim, viewer) {
       const M = G.models, style = M.STYLE[sim.map.theme], old = style !== M.style; M.style = style; // houses are built in the style of the land, and only the kinds this map has
       for (const k in M.make) if (/^house/.test(k)) { if (old) for (const L of [this.models, this.hi, this.lo]) if (L[k]) { for (const { g } of L[k].parts) { const q = this.geos.get(g); if (q) { this.scene.remove(q.m); q.m.dispose(); this.geos.delete(g); } g.dispose(); } delete L[k]; } if (!this.models[k] && (k === 'house0' || sim.map.decor.some(d => 'house' + d.k === k))) this.models[k] = M.make[k](); } this.models.house = this.models.house0;
-      if (this.world) this.world.dispose(); this.sim = sim; this.viewer = viewer; this.fx.clear(); this.anim.clear(); this.fallen = []; this.sel.clear(); this.ghost = null;
+      if (this.world) this.world.dispose(); this.sim = sim; this.viewer = viewer; this.fx.clear(); this.anim.clear(); this.fallen = []; this.sel.clear(); this.ghost = null; this.face(0);
       this.world = new G.World(this.scene, sim, this.quality, this.r); this.fx.world = this.world; const lv = this.lv || 0; this.lv = -1; this.level(lv);
       const s = sim.map.starts[viewer >= 0 ? viewer : 0]; this.look(s.x, s.y); this.world.syncFog(viewer >= 0 ? sim.players[viewer] : null, 99);
     }
@@ -42,6 +42,15 @@
     holder(b) { return this.viewer < 0 ? this.sim.who(b) : this.sim.known(this.viewer, b); } // whose it is, as far as the viewer can tell
     color(p) { return p < 0 ? NEUTRAL : this.cols[this.sim.players[p].color]; }
     look(x, z) { this.x = Math.min(N - 3, Math.max(3, x)); this.z = Math.min(N - 3, Math.max(3, z)); }
+    // The battlefield can be turned a quarter at a time. `turn` counts quarters clockwise, `yaw` follows it smoothly, and `ax` says which way right and down on
+    // the screen lie on the map: right is x * ax[0] - z * ax[1], down is x * ax[1] + z * ax[0]. At rest both are 1 or -1.
+    face(turn) { this.turn = turn; this.yaw = Math.PI / 4 + turn * Math.PI / 2; this.ax = View.axes(turn); }
+    static axes(turn) { return [[1, 1], [-1, 1], [-1, -1], [1, -1]][(turn % 4 + 4) % 4]; }
+    static back(x, y, turn) { const [C, S] = View.axes(turn), a = x - y, b = x + y; return [(a * C + b * S) / 2, (b * C - a * S) / 2]; } // a movement on the map worked out for a view that isn't turned, put right for one that is
+    swing(dt) {
+      const to = Math.PI / 4 + this.turn * Math.PI / 2; if (this.yaw === to) return; this.yaw += (to - this.yaw) * (1 - Math.exp(-dt * 11));
+      if (Math.abs(to - this.yaw) < 0.004) this.face(this.turn); else this.ax = [Math.SQRT2 * Math.cos(this.yaw), Math.SQRT2 * Math.sin(this.yaw)];
+    }
     pan(dx, dy) { // screen directions, in world units
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw); this.look(this.x + dx * c + dy * s, this.z - dx * s + dy * c);
     }
@@ -51,7 +60,7 @@
       const nr = Math.min(1, Math.max(0, (CLOSE - d) / 3)), pt = this.over(this.pitch - 0.24 * nr, nr, d), gy = Math.max(0, this.world.raw(this.x, this.z)) * nr; this.near = nr > 0 && !(this.lv > 2); G.shared.uNear.value = nr; G.shared.uGrit.value = this.lv > 1 ? 0 : nr; this.lift += (gy - this.lift) * 0.12; if (!nr) this.lift = 0;
       const y = Math.cos(pt) * d, h = Math.sin(pt) * d + this.lift;
       c.position.set(this.x + Math.sin(this.yaw) * y + j(), h + j(), this.z + Math.cos(this.yaw) * y + j()); c.lookAt(this.x, this.lift, this.z); c.updateMatrixWorld();
-      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.fitSun(c, this.yaw); const b = this.sees(); this.world.finer(this.near); this.world.cull(this.x, this.z, b); this.world.grass(this.x, this.z, b, this.near);
+      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.fitSun(c, this.yaw); const b = this.sees(); this.world.face(Math.round(this.yaw / Math.PI * 2 - 0.5)); this.world.finer(this.near); this.world.cull(this.x, this.z, b, this.ax); this.world.grass(this.x, this.z, b, this.near, this.ax);
     }
     // Up close a building can stand between the camera and what it looks at. Then the camera rises until it sees over the roof.
     over(pt, nr, d) {
@@ -64,10 +73,10 @@
       const px = this.h * this.r.getPixelRatio() / (2 * Math.tan(this.cam.fov * Math.PI / 360)) / this.dist, lim = this.crowd || this.lv > 0 ? 130 : 75; // px: how many pixels one cell covers
       this.crowd = this.busy > (this.crowd ? CROWD * 0.8 : CROWD); this.busy = 0; this.far = !this.near && px < (this.far ? lim * 1.08 : lim); G.shared.uPlain.value = this.far && px < 80 ? 1 : 0;
     }
-    // The ground on screen as [left, right, top, bottom] in screen directions (x - z across, x + z down), from the middle of the view.
+    // The ground on screen as [left, right, top, bottom] in screen directions (see ax), from the middle of the view.
     sees() {
-      const b = [0, 0, 0, 0], o = this.cam.position, v = this.sv || (this.sv = new V3());
-      for (const X of [-1, 1]) for (const Y of [-1, 1]) { v.set(X, Y, 0.5).unproject(this.cam).sub(o); const t = o.y / Math.max(0.01, -v.y), x = o.x + v.x * t - this.x, z = o.z + v.z * t - this.z; b[0] = Math.min(b[0], x - z); b[1] = Math.max(b[1], x - z); b[2] = Math.min(b[2], x + z); b[3] = Math.max(b[3], x + z); }
+      const b = [0, 0, 0, 0], [C, S] = this.ax, o = this.cam.position, v = this.sv || (this.sv = new V3());
+      for (const X of [-1, 1]) for (const Y of [-1, 1]) { v.set(X, Y, 0.5).unproject(this.cam).sub(o); const t = o.y / Math.max(0.01, -v.y), x = o.x + v.x * t - this.x, z = o.z + v.z * t - this.z, p = x * C - z * S, q = x * S + z * C; b[0] = Math.min(b[0], p); b[1] = Math.max(b[1], p); b[2] = Math.min(b[2], q); b[3] = Math.max(b[3], q); }
       return b;
     }
     // ---------- picking ----------
@@ -127,7 +136,7 @@
         }
         if (p.turn) o.rotation.z = t * p.turn + (s.seed || 0); if (p.spin) o.rotation.y = s.off ? 0.6 : t * p.spin + (s.seed || 0); if (p.roll) o.rotation.z = -(p.roll > 1 ? t * p.roll : s.walk || 0);
         if (p.sway) o.rotation.y = Math.sin(t * 0.35 + (s.seed || 0)) * 0.9 - 0.5; if (p.nod) o.rotation.z = Math.sin(t * 1.7 + (s.seed || 0)) * 0.2;
-        if (p.flag) o.rotation.y = Math.sin(t * 2.3) * 0.25 + 0.5; if (p.tilt) { o.rotation.x = Math.sin(t * 0.9) * 0.4; o.rotation.z = Math.cos(t * 0.7) * 0.4; }
+        if (p.flag) o.rotation.y = Math.sin(t * 2.3) * 0.25 + 0.5 + this.yaw - Math.PI / 4; if (p.tilt) { o.rotation.x = Math.sin(t * 0.9) * 0.4; o.rotation.z = Math.cos(t * 0.7) * 0.4; }
         if (p.pulse) o.scale.setScalar(s.off ? 0.5 : 1 + Math.sin(t * 6 + (s.seed || 0)) * 0.12); if (p.load) { if (!s.load) continue; o.scale.setScalar(0.35 + 0.65 * s.load); }
         if (p.missile) y += (s.missile || 0) * 0.75;
         o.position.set(x, y, z); o.updateMatrix(); this.M2.multiplyMatrices(p.turret && s.blown || base, o.matrix); this.push(p.g, this.M2, s.team, s.hit, own || s.dmg);
@@ -149,7 +158,7 @@
     draw(al, dt) {
       const s = this.sim, w = this.world, fx = this.fx; this.t += dt; G.shared.uTime.value = this.t;
       // Soldiers are drawn a little larger from far away, so they stay readable.
-      this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); if (this.ride) { G.shared.uPlain.value = 0; this.saddle(al, dt); } else { this.place(); this.scale(); } this.big = 1.04 + 0.2 * Math.min(1, Math.max(0, (this.dist - 22) / 24)); const F = this.focus;
+      this.dist += (this.tdist - this.dist) * (1 - Math.exp(-dt * 10)); if (this.ride) { G.shared.uPlain.value = 0; this.saddle(al, dt); } else { this.swing(dt); this.place(); this.scale(); } this.big = 1.04 + 0.2 * Math.min(1, Math.max(0, (this.dist - 22) / 24)); const F = this.focus;
       w.syncFog(this.viewer >= 0 ? s.players[this.viewer] : null, dt); w.syncOre(); w.syncSpans(); w.syncTrees();
       const near = this.ride ? (x, z, k) => this.front(x, z, k) && (this.fine(x, z), true) : (x, z, k) => Math.abs(x - F.x) + Math.abs(z - F.z) < F.r * 2 + k, lerp = (a, b) => a + (b - a) * al;
       const live = new Set();
@@ -161,7 +170,7 @@
         if (this.ride && this.ride.at === b.id && this.ride.glass && this.ride.zoom > 1.4) continue; // the lamp and the flagpole would fill the scope
         if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
         this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.75 ? G.scar(1, (0.78 - hp) * 1.25, b.id) : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
-        if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.kind(b).top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6), this.color(p), 0, 0); }
+        if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.kind(b).top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6 + this.yaw - Math.PI / 4), this.color(p), 0, 0); }
         an.a += dt; if (b.ruin) { if (an.a > 0.3) { an.a = 0; fx.smoke(b.x + 0.7, h + 0.35, b.y, 1, 0.24, 2.2, 0.12, 0.7); } continue; } // a thin trail from the well
         if (up < 1) { const o = this.o; o.position.set(b.x, h, b.y); o.rotation.set(0, 0, 0); o.scale.set(b.w - 0.1, Math.min(1, 1.6 * (1 - up) + 0.25) * (top * 0.8 + 0.1), b.h - 0.1); o.updateMatrix(); this.push(this.scafG, o.matrix, NEUTRAL, 0, 0); if (Math.random() < dt * 5) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + e * top, b.y + b.h * 0.45, 3, 1, [0.7, 0.85, 1]); if (an.a > 0.05) { an.a = 0; const q = Math.random() * 6.3; fx.smoke(b.x + Math.cos(q) * b.w * 0.55, h + 0.1, b.y + Math.sin(q) * b.h * 0.55, 1, 0.5, 0.8, 0.5, 0.25); } continue; }
         const md = this.kind(b); if (b.men.length && md.floor && !(this.ride && this.ride.at === b.id) && (this.viewer < 0 || s.players[this.viewer].vis[b.cy * N + b.cx])) this.crew(b, h + 0.03 + md.floor, al, live, dt); if (md.smoke && !(b.p >= 0 && s.players[b.p].low) && an.a > 0.16) { an.a = 0; const q = md.smoke[Math.random() * md.smoke.length | 0]; const c = Math.cos(b.r4 * Math.PI / 2), n = Math.sin(b.r4 * Math.PI / 2); fx.smoke(b.x + q[0] * c - q[2] * n, h + q[1], b.y + q[0] * n + q[2] * c, 1, 0.26, 2.2, 0.72, 0.55); }
@@ -302,7 +311,7 @@
         const e = s.get(id); if (!e || !this.seen(e)) continue; const mine = e.p === this.viewer, pal = !mine && this.viewer >= 0 && s.ally && s.ally(this.viewer, e.p), c = mine ? [0.75, 1, 0.55] : pal ? [0.45, 0.75, 1] : e.p < 0 ? [1, 0.95, 0.7] : [1, 0.35, 0.25];
         if (e.unit) { const x = e.px + (e.x - e.px) * al, z = e.py + (e.y - e.py) * al; g.put(x, this.floor(e, x, z) + 0.05, z, (e.r + 0.16) * 2.3, 0, 7, c[0], c[1], c[2], 0.95, 0.2); }
         else if (e.deck) { const d = e.deck, [ux, uy] = s.lane(d), n = Math.round(d.len / 0.55); for (let i = 0; i <= n; i++) for (const k of [-1, 1]) { const a = (i / n - 0.5) * d.len, q = k * (d.w / 2 - 0.35); g.put(e.x + ux * a - uy * q, 0.16, e.y + uy * a + ux * q, 0.24, 0, 0, c[0], c[1], c[2], 0.9, 0.4); } }
-        else { for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) g.put(e.cx + x + 0.5, w.raw(e.x, e.y) + 0.12, e.cy + y + 0.5, 1.12, 0, 6, c[0], c[1], c[2], 0.35, 0.3); if (e.type === 'gate' && mine) { const o = s.exitOf(e); if (o) { const d = hyp(o.x - e.x, o.y - e.y), n = Math.floor(d / 0.7); for (let i = 1; i < n; i++) { const f = (i + this.t * 2 % 1) / n, x = e.x + (o.x - e.x) * f, z = e.y + (o.y - e.y) * f; g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, 0.2, 0, 0, 0.45, 0.95, 1, 0.8, 0.5); } } } if (mine && e.rally) { const y0 = w.at(e.x, e.y) + 0.15, y1 = w.at(e.rally.x, e.rally.y) + 0.1; const o = s.before(e, 0), d = hyp(e.rally.x - o.x, e.rally.y - o.y), n = Math.min(80, Math.floor(d / 0.5)); void y0; for (let i = 1; i < n; i++) { const x = o.x + (e.rally.x - o.x) * i / n, z = o.y + (e.rally.y - o.y) * i / n; g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, 0.2, 0, 0, c[0], c[1], c[2], 0.85, 0.4); } this.push(this.flagG, this.base(e.rally.x, y1 - 0.1, e.rally.y, Math.sin(this.t * 2.3) * 0.25 - 0.6, false, 1.3), this.color(e.p), 0, 0); g.put(e.rally.x, y1, e.rally.y, 0.7, 0, 7, c[0], c[1], c[2], 0.9, 0.2); } }
+        else { for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) g.put(e.cx + x + 0.5, w.raw(e.x, e.y) + 0.12, e.cy + y + 0.5, 1.12, 0, 6, c[0], c[1], c[2], 0.35, 0.3); if (e.type === 'gate' && mine) { const o = s.exitOf(e); if (o) { const d = hyp(o.x - e.x, o.y - e.y), n = Math.floor(d / 0.7); for (let i = 1; i < n; i++) { const f = (i + this.t * 2 % 1) / n, x = e.x + (o.x - e.x) * f, z = e.y + (o.y - e.y) * f; g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, 0.2, 0, 0, 0.45, 0.95, 1, 0.8, 0.5); } } } if (mine && e.rally) { const y0 = w.at(e.x, e.y) + 0.15, y1 = w.at(e.rally.x, e.rally.y) + 0.1; const o = s.before(e, 0), d = hyp(e.rally.x - o.x, e.rally.y - o.y), n = Math.min(80, Math.floor(d / 0.5)); void y0; for (let i = 1; i < n; i++) { const x = o.x + (e.rally.x - o.x) * i / n, z = o.y + (e.rally.y - o.y) * i / n; g.put(x, Math.max(-0.3, w.at(x, z)) + 0.1, z, 0.2, 0, 0, c[0], c[1], c[2], 0.85, 0.4); } this.push(this.flagG, this.base(e.rally.x, y1 - 0.1, e.rally.y, Math.sin(this.t * 2.3) * 0.25 - 0.6 + this.yaw - Math.PI / 4, false, 1.3), this.color(e.p), 0, 0); g.put(e.rally.x, y1, e.rally.y, 0.7, 0, 7, c[0], c[1], c[2], 0.9, 0.2); } }
       }
       if (this.aim) g.put(this.aim.x, w.raw(this.aim.x, this.aim.y) + 0.1, this.aim.y, (this.aim.r || 5.5) * 2, this.t * 0.5, 3, 1, 0.25, 0.15, 0.9, 0.5);
       for (const q of s.shots) if (q.k === 'nuke' && q.p === this.viewer) g.put(q.tx, w.raw(q.tx, q.ty) + 0.1, q.ty, 10 + Math.sin(this.t * 8), 0, 3, 1, 0.25, 0.15, 0.9, 0.5);

@@ -1,6 +1,7 @@
 // Terrain, water, scenery, light and fog of war.
 (function (G) {
   const { N, T, smooth } = G.map, S = 2, HN = N * S + 1, RIM = 56; // RIM: how many cells of land there are beyond the edge of the map, for the look of it only
+  const turned = (a, b, k) => !b || a !== b && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) > (Math.abs(a[0]) === 1 ? 0 : k); // has the view turned since b was noted? Exactly so once it is at rest
   const FOOT = 0.3; // as high as open ground gets: anything above is cliff
   const THEMES = {
     temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1, ripple: 0, worn: 0.2, haze: 0xb4b9b0, zenith: 0x4d7196 },
@@ -274,18 +275,22 @@
           const me = new THREE.Mesh(k, mats[steep]); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; this.root.add(me);
         });
       }
-      this.edge([cover(2), cover(3)]);
+      this.rimMats = [cover(2), cover(3)]; this.rims = []; this.face(0);
     }
     // Height of the land past the edge: the map's own ground turned over, so that it carries on without a seam, with a wall of rock raised out of it. Rivers keep a valley through the wall.
-    // The camera always looks from the same corner (high x and z), so on those two sides the wall stands further back and is never high enough to hide ground that is played on.
-    beyond(x, z) {
+    // On the two sides nearest the camera the wall stands further back and is never high enough to hide ground that is played on. Which two depends on how the view is turned.
+    fore(x, z, turn = this.turn) { return (turn < 2 ? x > N : x < 0) || (turn % 3 ? z < 0 : z > N); }
+    face(turn) { // the land past the edge as it must be with the view turned this way. Made the first time it is needed
+      turn = (turn % 4 + 4) % 4; if (turn === this.turn) return; this.turn = turn; this.px = 1e9; this.fresh = true; if (!this.rims[turn]) { this.root.add(this.rims[turn] = new THREE.Group()); this.edge(this.rims[turn]); } this.rims.forEach((g, i) => { g.visible = i === turn; });
+    }
+    beyond(x, z, near = this.fore(x, z)) {
       const e = this.en || (this.en = G.map.valueNoise(this.map.seed + 55)), dx = Math.max(-x, x - N, 0), dz = Math.max(-z, z - N, 0), d = Math.hypot(dx, dz), mx = x < 0 ? -x : x > N ? 2 * N - x : x, mz = z < 0 ? -z : z > N ? 2 * N - z : z, base = this.raw(mx, mz); if (!d) return base;
-      const near = x > N || z > N, wet = smooth(0.7, 3.4, this.map.waterD(mx, mz)), at = (near ? 1 : 0.2) + e(x * 0.32 + 90, z * 0.32 + 90) * 1.7 + smooth(0.42, 0.75, e(x * 0.12 + 30, z * 0.12 + 30)) * 2.6, top = 1.9 + e(x * 0.11 + 9, z * 0.11 + 70) * 1.3 + Math.min(14, d) * (0.02 + e(x * 0.07 + 50, z * 0.07 + 50) * 0.16);
+      const wet = smooth(0.7, 3.4, this.map.waterD(mx, mz)), at = (near ? 1 : 0.2) + e(x * 0.32 + 90, z * 0.32 + 90) * 1.7 + smooth(0.42, 0.75, e(x * 0.12 + 30, z * 0.12 + 30)) * 2.6, top = 1.9 + e(x * 0.11 + 9, z * 0.11 + 70) * 1.3 + Math.min(14, d) * (0.02 + e(x * 0.07 + 50, z * 0.07 + 50) * 0.16);
       let v = top * smooth(at, at + (near ? 1.7 : 1.1), d) * wet; if (near) v = Math.min(v, d * 0.95);
       if (v > 0.35) { const k = smooth(0.35, 0.9, v), t = (v + e(x * 0.35, z * 0.35) * 0.5) / 0.5, f = Math.floor(t), q = (f + smooth(0.25, 0.85, t - f)) * 0.5; v += ((q - v) * 0.6 + (e(x * 0.8 + 7, z * 0.8) - 0.6) * 0.4) * k; } // ledges, as on the map's own cliffs
       return base > 0 ? Math.max(base * smooth(9, 0, d), v) : base + v;
     }
-    edge(mats) {
+    edge(to) {
       const line = [], out = []; for (let d = 0.5; d < 7; d += 0.5) out.push(d); for (let d = 7; d < 14; d++) out.push(d); for (let d = 14; d < RIM; d += 3) out.push(d); out.push(RIM);
       for (let i = out.length - 1; i >= 0; i--) line.push(-out[i]); const a = line.length; for (let i = 0; i < HN; i++) line.push(i / S); for (const d of out) line.push(N + d);
       const L = line.length, b = a + HN - 1, P = new Float32Array(L * L * 3), Q = new Float32Array(L * L * 3), H = new Float32Array(L * L), inside = (i, j) => i > a + 1 && i < b - 1 && j > a + 1 && j < b - 1; // lines a and b are the edges of the map
@@ -301,7 +306,7 @@
         for (let j = cuts[J]; j < cuts[J + 1]; j++) for (let i = cuts[I]; i < cuts[I + 1]; i++) { const k = j * L + i; part[Math.min(N1(k), N1(k + 1), N1(k + L), N1(k + L + 1)) < 0.95 && Math.max(H[k], H[k + 1], H[k + L], H[k + L + 1]) > -0.3 ? 1 : 0].push(k, k + L, k + 1, k + 1, k + L, k + L + 1); }
         part.forEach((ix, steep) => {
           if (!ix.length) return; const box = new THREE.Box3(), v = new THREE.Vector3(); for (const k of ix) box.expandByPoint(v.fromBufferAttribute(p, k)); const g = new THREE.BufferGeometry(); g.setAttribute('position', p); g.setAttribute('normal', n); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix), 1)); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-          const me = new THREE.Mesh(g, mats[steep]); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; this.root.add(me);
+          const me = new THREE.Mesh(g, this.rimMats[steep]); me.receiveShadow = me.castShadow = true; me.renderOrder = 2; to.add(me);
         });
       }
     }
@@ -357,9 +362,9 @@
       m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.root.add(m); if (!all) this.props.push({ m, list, M, lo: geo }); return m;
     }
     // Grass blades, drawn only close up and only on screen. Each takes its colour from the painted ground below, so it blends in.
-    grass(x, z, b, on) {
+    grass(x, z, b, on, ax = [1, 1]) { // ax: which way the screen lies on the map, see View.face()
       if (!on) { if (this.gr) this.gr.visible = false; return; }
-      const nb = this.sim.blds.length; if (this.gr && this.gr.visible && nb === this.gb && Math.abs(x - this.gx) + Math.abs(z - this.gz) < 1 && Math.abs(b[1] - b[0] - this.gw) < 1.5) return; this.gx = x; this.gz = z; this.gb = nb; this.gw = b[1] - b[0];
+      const nb = this.sim.blds.length; if (this.gr && this.gr.visible && nb === this.gb && Math.abs(x - this.gx) + Math.abs(z - this.gz) < 1 && Math.abs(b[1] - b[0] - this.gw) < 1.5 && !turned(ax, this.ga, 0.5)) return; this.ga = ax; this.gx = x; this.gz = z; this.gb = nb; this.gw = b[1] - b[0];
       const CAP = 6000; if (!this.gr) {
         const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), gnd = this.gnd;
         hazy(mat).onBeforeCompile = s => { Object.assign(s.uniforms, U, { uGnd: { value: gnd.texture } });
@@ -373,10 +378,10 @@
           s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp, vCol; ${FOG}`).replace('#include <color_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.0; vec3 normal=normalize(vNormal), nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', 'outgoingLight=veil(grade(outgoingLight),vWp.xz);\n#include <opaque_fragment>'); };
         this.gr = new THREE.InstancedMesh(G.models.blades(9), mat, CAP); this.gr.frustumCulled = false; this.gr.receiveShadow = true; this.root.add(this.gr);
       }
-      const M = 1, u0 = x - z + b[0] - M, u1 = x - z + b[1] + M, v0 = x + z + b[2] - M, v1 = x + z + b[3] + M, a = this.gr.instanceMatrix.array, m = this.map, D = this.sp, K = 3, w = N * K, need = this.th.blades, F = 0.25; let n = 0;
+      const M = 1, [C, S] = ax, X = x * C - z * S, Z = x * S + z * C, u0 = X + b[0] - M, u1 = X + b[1] + M, v0 = Z + b[2] - M, v1 = Z + b[3] + M, across = [u0, u1].flatMap(u => [v0, v1].map(v => (u * C + v * S) / 2)), down = [u0, u1].flatMap(u => [v0, v1].map(v => (v * C - u * S) / 2)), a = this.gr.instanceMatrix.array, m = this.map, D = this.sp, K = 3, w = N * K, need = this.th.blades, F = 0.25; let n = 0;
       const built = new Set(); for (const e of this.sim.blds) if (Math.abs(e.x - x) + Math.abs(e.y - z) < 40) for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) built.add(Math.floor(e.y - e.h / 2 + j + 0.01) * N + Math.floor(e.x - e.w / 2 + i + 0.01));
-      for (let j = Math.max(0, Math.floor((v0 - u1) / 2 / F)), J = Math.min(N / F, (v1 - u0) / 2 / F); j < J; j++) for (let i = Math.max(0, Math.floor((u0 + v0) / 2 / F)), I = Math.min(N / F, (u1 + v1) / 2 / F); i < I && n < CAP; i++) {
-        const h = Math.imul(i * 7919 + j * 104729, 2654435761) >>> 0, px = (i + (h & 255) / 255) * F, pz = (j + (h >>> 8 & 255) / 255) * F, u = px - pz, v = px + pz; if (u < u0 || u > u1 || v < v0 || v > v1 || px >= N || pz >= N) continue;
+      for (let j = Math.max(0, Math.floor(Math.min(...down) / F)), J = Math.min(N / F, Math.max(...down) / F), i0 = Math.max(0, Math.floor(Math.min(...across) / F)), I = Math.min(N / F, Math.max(...across) / F); j < J; j++) for (let i = i0; i < I && n < CAP; i++) {
+        const h = Math.imul(i * 7919 + j * 104729, 2654435761) >>> 0, px = (i + (h & 255) / 255) * F, pz = (j + (h >>> 8 & 255) / 255) * F, u = px * C - pz * S, v = px * S + pz * C; if (u < u0 || u > u1 || v < v0 || v > v1 || px >= N || pz >= N) continue;
         const c = (pz | 0) * N + (px | 0), q = ((pz * K | 0) * w + (px * K | 0)) * 4; if (m.type[c] !== T.GROUND && m.type[c] !== T.TREE || m.ore[c] || built.has(c)) continue;
         const k = need * (1 - D[q] / 110) * (1 - D[q + 1] / 90); if (k <= (h >>> 16 & 255) / 255) continue; // none on mud, sand or roads
         const s = 0.75 + (h >>> 24) / 255 * 0.7, r = h & 1023, cs = Math.cos(r) * s, sn = Math.sin(r) * s, f = n++ * 16; a[f] = cs; a[f + 1] = 0; a[f + 2] = -sn; a[f + 3] = 0; a[f + 4] = 0; a[f + 5] = s; a[f + 6] = 0; a[f + 7] = 0; a[f + 8] = sn; a[f + 9] = 0; a[f + 10] = cs; a[f + 11] = 0; a[f + 12] = px; a[f + 13] = this.raw(px, pz); a[f + 14] = pz; a[f + 15] = 1;
@@ -388,10 +393,10 @@
       if (on === !!this.fin) return; this.fin = on; this.px = 1e9;
       for (const p of this.props) if (p.fine) { if (on && !p.hi) { p.hi = p.fine(); for (const k of ['iTeam', 'iFx']) p.hi.setAttribute(k, p.lo.attributes[k]); } p.m.geometry = on ? p.hi : p.lo; }
     }
-    cull(x, z, b) { // b: what the screen covers, see View.sees(). The margin holds tall things, their shadows, and the distance moved before the next update.
-      const r = b[1] - b[0] + b[3] - b[2]; if (Math.abs(x - this.px) + Math.abs(z - this.pz) < 2 && Math.abs(r - this.pr) < 2) return; this.px = x; this.pz = z; this.pr = r;
-      const M = 9, u0 = x - z + b[0] - M, u1 = x - z + b[1] + M, v0 = x + z + b[2] - M, v1 = x + z + b[3] + M;
-      for (const p of this.props) { if (p.extra && this.plain) { p.m.visible = false; continue; } let n = 0; const a = p.m.instanceMatrix.array, L = p.list; for (let i = 0; i < L.length; i++) { const l = L[i], u = l[0] - l[2], v = l[0] + l[2]; if (u > u0 && u < u1 && v > v0 && v < v1) { const f = i * 16, t = n++ * 16; for (let k = 0; k < 16; k++) a[t + k] = p.M[f + k]; } } p.m.count = n; p.m.visible = n > 0; p.m.instanceMatrix.needsUpdate = true; }
+    cull(x, z, b, ax) { // b: what the screen covers, see View.sees(). The margin holds tall things, their shadows, and the distance moved before the next update.
+      const r = b[1] - b[0] + b[3] - b[2]; if (Math.abs(x - this.px) + Math.abs(z - this.pz) < 2 && Math.abs(r - this.pr) < 2 && !turned(ax, this.pt, 0.06)) return; this.pt = ax; this.px = x; this.pz = z; this.pr = r;
+      const M = 9, [C, S] = ax, X = x * C - z * S, Z = x * S + z * C, u0 = X + b[0] - M, u1 = X + b[1] + M, v0 = Z + b[2] - M, v1 = Z + b[3] + M;
+      for (const p of this.props) { if (p.extra && this.plain) { p.m.visible = false; continue; } let n = 0; const a = p.m.instanceMatrix.array, L = p.list; for (let i = 0; i < L.length; i++) { const l = L[i], u = l[0] * C - l[2] * S, v = l[0] * S + l[2] * C; if (l[6] && !(l[6] >> this.turn & 1)) continue; if (u > u0 && u < u1 && v > v0 && v < v1) { const f = i * 16, t = n++ * 16; for (let k = 0; k < 16; k++) a[t + k] = p.M[f + k]; } } p.m.count = n; p.m.visible = n > 0; p.m.instanceMatrix.needsUpdate = true; }
     }
     scenery(th) {
       const m = this.map, r = G.map.rng(m.seed + 5), M = G.models, tree = [[], [], []], rock = [], th_ = m.theme;
@@ -403,10 +408,12 @@
         else if (t === T.GROUND && r() < 0.012 && !m.ore[y * N + x]) { const px = x + r(), py = y + r(); rock.push([px, this.raw(px, py) - 0.06, py, 0.12 + r() * 0.22, r() * 6.3]); }
       }
       const en = G.map.valueNoise(m.seed + 91); for (let k = 0; k < 3800; k++) { // woods and boulders on the high ground past the edge, thinning out into the dark
-        const side = r() * 4 | 0, d = 0.6 + r() * r() * 24, l = -d + r() * (N + 2 * d), x = side === 0 ? -d : side === 1 ? N + d : l, y = side === 2 ? -d : side === 3 ? N + d : l, near = x > N || y > N, h = this.beyond(x, y), q = r(), a = r(), b = r(), c = r();
-        if (h < 0.06) continue; const flat = Math.abs(this.beyond(x + 0.4, y) - h) + Math.abs(this.beyond(x, y + 0.4) - h) < 0.45;
-        if (flat && d > (near ? 3.4 : 1.6) && en(x * 0.13, y * 0.13) > (th_ === 'desert' ? 0.72 : 0.44)) (th_ === 'snow' || q < 0.45 ? tree[0] : tree[1 + (a < 0.4)]).push([x, h - 0.04, y, (th_ === 'desert' ? 0.7 : 0.95) + b * 0.5, c * 6.3, -1]);
-        else if (q < 0.12) rock.push([x, h - 0.1, y, 0.3 + b * b * 0.9, c * 6.3]);
+        const side = r() * 4 | 0, d = 0.6 + r() * r() * 24, l = -d + r() * (N + 2 * d), x = side === 0 ? -d : side === 1 ? N + d : l, y = side === 2 ? -d : side === 3 ? N + d : l, q = r(), a = r(), b = r(), c = r();
+        for (const near of [false, true]) { // the land there has two shapes, for when it is at the back and when it is at the front: see fore()
+        let when = 0; for (let t = 0; t < 4; t++) if (this.fore(x, y, t) === near) when |= 1 << t; if (!when) continue; const h = this.beyond(x, y, near);
+        if (h < 0.06) continue; const flat = Math.abs(this.beyond(x + 0.4, y, near) - h) + Math.abs(this.beyond(x, y + 0.4, near) - h) < 0.45;
+        if (flat && d > (near ? 3.4 : 1.6) && en(x * 0.13, y * 0.13) > (th_ === 'desert' ? 0.72 : 0.44)) (th_ === 'snow' || q < 0.45 ? tree[0] : tree[1 + (a < 0.4)]).push([x, h - 0.04, y, (th_ === 'desert' ? 0.7 : 0.95) + b * 0.5, c * 6.3, -1, when]);
+        else if (q < 0.12) rock.push([x, h - 0.1, y, 0.3 + b * b * 0.9, c * 6.3, -1, when]); }
       }
       const wood = (q, stone) => { if (q) { const p = this.props.find(e => e.m === q); p.wood = 1; p.stone = stone; return p; } }, grow = (f, list) => { const p = wood(this.inst(f(0), list, mat)); if (p) p.fine = () => f(1); }; this.logs = []; this.cut = 0;
       if (th_ === 'temperate') { grow(k => M.pine(0, k), tree[0]); grow(k => M.leafy(0x3d5a2a, 0x52703a, k), tree[1]); grow(k => M.leafy(0x6a7033, 0x7f7a3c, k), tree[2]); }
