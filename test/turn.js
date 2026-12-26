@@ -1,5 +1,5 @@
 // Turning the battlefield on the real page, with a key, the button and two fingers, with pictures: node test/turn.js [dir]
-const { chromium } = require(process.env.PW || 'playwright'), path = require('path'), DIR = process.argv[2] || require('os').tmpdir(), URL_ = 'file://' + path.join(__dirname, '../index.html?still');
+const { chromium } = require(process.env.PW || 'playwright'), path = require('path'), DIR = process.argv[2] || require('os').tmpdir(), URL_ = 'file://' + path.join(__dirname, '../index.html?still&draw=' + (process.env.DRAW || 0));
 let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
