@@ -9,7 +9,7 @@ const TMP = require('path').join(require('os').tmpdir(), 'p-');
   const go = (n = 1) => p.evaluate(n => { const s = G.debug.sim; for (let i = 0; i < n; i++) s.step(); window.T = (window.T || performance.now()) + 200; G.debug.frame(window.T); }, n);
   const at = (x, y) => p.evaluate(([x, y]) => G.editor.screen(x, y), [x, y]), cell = (x, y) => p.evaluate(([x, y]) => G.editor.d.k[y * 128 + x], [x, y]);
   const drag = async (...pts) => { await p.mouse.move(...await at(...pts[0])); await p.mouse.down(); for (const q of pts.slice(1)) await p.mouse.move(...await at(...q), { steps: 6 }); await p.mouse.up(); }, click = async (x, y) => { await p.mouse.move(...await at(x, y)); await p.mouse.click(...await at(x, y)); };
-  const page = 'file://' + __dirname + '/../index.html?still'; await p.goto(page); await p.waitForTimeout(300);
+  const page = 'file://' + __dirname + '/../index.html?still&draw=' + (process.env.DRAW || 0); await p.goto(page); await p.waitForTimeout(300);
 
   await p.click('#btn-maps'); await shot('maps-empty'); await p.click('#mm-blank'); await shot('ed-blank'); ok('an empty map can already be played', await p.locator('#ed-test').isEnabled());
   // a river from corner to corner across the way between the bases

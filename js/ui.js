@@ -46,7 +46,8 @@
   // The layout shown is the one you will play. Each battle uses up its layout and the next one gets a fresh one.
   // Layouts are worked out when first needed: the chosen map at once, the others one by one while the page is idle.
   const maps = {}, hex = i => '#' + COLORS[i].hex.toString(16).padStart(6, '0'), size = () => KINDS[opt.kind].n;
-  const cast = bases => G.roster.cast(opt.kind, [{ name: 'You', color: opt.color }], opt.bots, bases);
+  const fixed = /[?&]draw=(\d+)/.exec(location.search), toss = () => fixed ? +fixed[1] : G.roster.toss(); let draw = toss(); // who starts at which base, drawn again with every new layout and every battle. ?draw=0 in the address keeps it the same, for tests
+  const cast = bases => G.roster.cast(opt.kind, [{ name: 'You', color: opt.color }], opt.bots, bases, draw);
   const marks = (m, L = cast(m.starts.length)) => ({ cols: G.roster.byBase(L, m.starts.length, p => hex(p.color)), names: G.roster.byBase(L, m.starts.length, p => !p.ai ? 'You' : p.team && p.team === L[0].team ? 'Ally' : 'Enemy'), lines: opt.truce ? G.truce.lines(m.starts, L) : null }); // who starts where, for a map picture
   // Hand-made maps sit beside the built-in ones under ids that start with "my:". What a battle gets is the map itself, so editing or deleting it later does no harm.
   const mapIds = () => Object.keys(MAPS).concat(LIB.all().map(e => 'my:' + e.id)), docOf = id => id.startsWith('my:') ? LIB.get(id.slice(3)) : null, esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -118,11 +119,11 @@
   function reveal() { const m = $('maps'), r = m.getBoundingClientRect(), b = m.querySelector('.on').getBoundingClientRect(); if (b.left < r.left || b.right > r.right) m.scrollLeft += b.left - r.left - (r.width - b.width) / 2; } // on a phone the maps are one row that slides
   function plan(test) { // the battle as chosen. test: the id of a map being tried out from the editor
     const id = test ? 'my:' + test : opt.map, doc = docOf(id), kind = !test ? opt.kind : doc.bases === 4 ? (KINDS[opt.kind].n === 4 ? opt.kind : 'four') : 'duel';
-    const L = G.roster.cast(kind, [{ name: 'You', color: opt.color }], opt.bots, doc ? doc.bases || 2 : KINDS[kind].n);
+    const L = G.roster.cast(kind, [{ name: 'You', color: opt.color }], opt.bots, doc ? doc.bases || 2 : KINDS[kind].n, test ? 0 : draw);
     return { map: doc || id, seed: test || !MAPS[id] ? 1 + Math.floor(Math.random() * 1e6) : need(id).m.seed, kind, players: L, truce: test ? 0 : opt.truce };
   }
   function start(test) { // a test leaves the saved battle alone and returns to the editor
-    const s = plan(test); if (test) s.test = test; else if (MAPS[opt.map]) delete maps[opt.map]; begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
+    const s = plan(test); if (test) s.test = test; else { draw = toss(); if (MAPS[opt.map]) delete maps[opt.map]; } begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
   }
   function leave() { const t = setup && setup.test; if (t) G.editor.resume(t); else { home(); pick(); } }
 
@@ -152,7 +153,7 @@
   for (const t of ['pointerup', 'pointercancel']) big.addEventListener(t, e => { bv.at.delete(e.pointerId); bv.pinch = 0; });
   addEventListener('resize', () => { if ($('mapview').open) drawMap(); });
   $('mv-in').onclick = () => zoomMap(1.6); $('mv-fit').onclick = () => { Object.assign(bv, whole()); drawMap(); };
-  const fresh = () => { delete maps[opt.map]; pick(); }; $('btn-new').onclick = fresh; $('mv-new').onclick = () => { fresh(); Object.assign(bv, whole()); showMap(); }; $('btn-map').onclick = $('btn-zoom').onclick = openMap;
+  const fresh = () => { delete maps[opt.map]; draw = toss(); pick(); }; $('btn-new').onclick = fresh; $('mv-new').onclick = () => { fresh(); Object.assign(bv, whole()); showMap(); }; $('btn-map').onclick = $('btn-zoom').onclick = openMap;
   $('mv-close').onclick = () => $('mapview').close(); $('mapview').addEventListener('click', e => { if (e.target !== $('mapview')) return; const r = $('mapview').getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('mapview').close(); });
   $('mv-go').onclick = () => { $('mapview').close(); $('btn-go').click(); };
   { const c = $('mv-oil'), k = 2; c.width = c.height = 22 * k; G.preview.derrick(c.getContext('2d'), 11 * k, 12 * k, k); }
@@ -670,7 +671,7 @@
   }
 
   // what js/online.js needs from the page
-  G.page = { opt, keep, note, kind: setKind, preview: lobbyMap, seats, swatches, press, cards, maps: playable, fresh: id => { delete maps[id]; }, mapOf: id => ({ id, map: docOf(id) || id, seed: need(id).m.seed }), get mode() { return mode; }, get sim() { return sim; }, get setup() { return setup; }, get net() { return net; }, get paused() { return paused; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { home(); pick(); }, hidden() { if ((document.hidden || performance.now() - prev > 700) && net && (mode === 'play' || (mode === 'done' && !sim.over))) catchUp(80); /* covered windows may stop drawing without saying they are hidden */ } };
+  G.page = { opt, keep, note, kind: setKind, preview: lobbyMap, seats, swatches, press, cards, maps: playable, fresh: id => { delete maps[id]; draw = toss(); }, mapOf: id => ({ id, map: docOf(id) || id, seed: need(id).m.seed, draw }), get mode() { return mode; }, get sim() { return sim; }, get setup() { return setup; }, get net() { return net; }, get paused() { return paused; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { home(); pick(); }, hidden() { if ((document.hidden || performance.now() - prev > 700) && net && (mode === 'play' || (mode === 'done' && !sim.over))) catchUp(80); /* covered windows may stop drawing without saying they are hidden */ } };
   G.debug = { get net() { return net; }, get me() { return ME; }, get sim() { return sim; }, view, cmd, sel, get echo() { return echo; }, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
   G.ride.init({ touch: () => touchy, view, cmd, notch, canvas: cv, note, pause, sim: () => sim, me: () => ME, live: () => (mode === 'play' || mode === 'done') && !paused,
     changed(id) { cv.style.cursor = G.ride.on ? 'none' : 'default'; hover = null; layout(); if (!sim || mode !== 'play') return; if (id && sim.get(id)) choose([sim.target(id)]); else info(); } });
