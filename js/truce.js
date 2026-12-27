@@ -39,7 +39,11 @@
     },
     hem() { for (const u of this.units) if (!u.dead && !u.home && !this.within(u.p, u.x, u.y)) { u.x = u.px; u.y = u.py; if (u.fly) { u.goal = null; u.sp = 0; } } }, // a crowd can't shove anyone onto the strip, and aircraft stop at the border. Jets need room to turn, so they may swing over it: they see nothing there and can't be hit
     blind(P) { for (let i = 0; i < NN; i++) if (this.zone[i] < 0 || !this.ally(P.id, this.zone[i])) P.vis[i] = P.expl[i] = 0; },
+    voters() { return this.players.filter(P => P.alive && !P.ai); }, // the people still in the battle. Computers have no say
+    // Player p wants to end the truce now, or takes that back. It ends once every person wants it, so at once against computers
+    vote(p, on) { const P = this.players[p]; if (!this.truce || P.ai || !!P.enough === on) return; P.enough = on; this.emit('vote', { p, on }); },
     parley() { // once a tick: warnings, and then the end
+      const V = this.voters(); if (V.length && V.every(P => P.enough)) this.truce = this.tick;
       const left = this.truce - this.tick; if (left > 0) { if (WARN.some(s => s * TPS === left)) this.emit('truce', { left: left / TPS }); return; }
       this.truce = 0; this.shores(); this.ver++; for (const P of this.players) { P.expl.fill(1); if (P.brain) P.brain.war(); } this.emit('truce', { left: 0 });
     },
