@@ -52,7 +52,7 @@
         if (p.team === 1 || p.team === 2) o.team = p.team; if (Number.isInteger(p.start)) o.start = p.start; return o;
       });
       if (!seats.has(net.side) || players.every(p => p.team && p.team === players[0].team)) return null; if (G.map.gen(s.map, s.seed, players.length).starts.length < players.length) return null;
-      return { map: s.map, seed: s.seed, kind: R.kindOf(s.kind), players, truce: G.truce.minutes(s.truce) };
+      return { map: s.map, seed: s.seed, kind: R.kindOf(s.kind), players, truce: G.truce.minutes(s.truce), room: 0 };
     } catch (e) { console.error(e); return null; }
   }
 

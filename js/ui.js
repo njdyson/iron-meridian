@@ -1,6 +1,6 @@
 // The page: title screen, sidebar, mouse/keyboard/touch, and the main loop.
 (function (G) {
-  const { ORE, U, B, W, PLANTS, MISSILE, LAY, CHARGE, DIFF, COLORS, TPS, VERSION } = G.data, { N, MAPS, nameOf } = G.map, LIB = G.library, { hyp } = G.simUtil, { KINDS } = G.roster;
+  const { ORE, U, B, W, PLANTS, MISSILE, LAY, CHARGE, DIFF, COLORS, TPS, VERSION, ROOM } = G.data, { N, MAPS, nameOf } = G.map, LIB = G.library, { hyp } = G.simUtil, { KINDS } = G.roster;
   const $ = id => document.getElementById(id), body = document.body; let ME = 0, net = null; // which player this page is, and the link to the other machines in an online battle
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('im.' + k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('im.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del(k) { try { localStorage.removeItem('im.' + k); } catch (e) { /* ignore */ } } };
   let slow = 0, frames = 0, gfxWas = '', rose = false, wait = 900;
@@ -20,7 +20,7 @@
   const army = () => chosen().filter(e => e.unit && e.p === ME);
 
   // ---------- starting and saving ----------
-  function newSim(s) { return new G.Sim({ map: s.map, seed: s.seed, credits: G.data.START_CREDITS, players: s.players, truce: s.truce }); }
+  function newSim(s) { return new G.Sim({ map: s.map, seed: s.seed, credits: G.data.START_CREDITS, players: s.players, truce: s.truce, room: s.room === undefined ? ROOM : s.room }); } // a setup without room is from when there was a limit
   const many = () => sim.players.length > 2, foes = () => sim.players.filter(p => sim.foe(ME, p.id)), mates = () => sim.players.filter(p => p.id !== ME && sim.ally(ME, p.id));
   const list = l => l.join(', ').replace(/, ([^,]*)$/, ' and $1'), whose = p => many() ? sim.players[p].name + "'s" : 'Enemy'; // how to speak of another player's things
   let out = false, watching = false; // our base is gone while others fight on, and whether we stayed to watch
@@ -32,7 +32,7 @@
     const chunk = () => {
       const t0 = performance.now();
       while (sim.tick < log.tick && performance.now() - t0 < 30) { while (k < log.log.length && log.log[k][0] === sim.tick + 1) { sim.issue(log.log[k][1], log.log[k][2]); k++; } sim.step(); sim.ev.length = 0; }
-      $('load').querySelector('i').style.width = sim.tick / log.tick * 100 + '%'; if (sim.tick < log.tick) setTimeout(chunk, 0); else { go(); note('Battle restored.'); }
+      $('load').querySelector('i').style.width = sim.tick / log.tick * 100 + '%'; if (sim.tick < log.tick) setTimeout(chunk, 0); else { go(); if (sim.most < Infinity) cmd({ t: 'free' }); note('Battle restored.'); }
     }; chunk();
   }
   function save() { if (mode !== 'play' || sim.over || out || net || setup.test) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log, at: Date.now() }); }
@@ -122,7 +122,7 @@
   function plan(test) { // the battle as chosen. test: the id of a map being tried out from the editor
     const id = test ? 'my:' + test : opt.map, doc = docOf(id), kind = !test ? opt.kind : doc.bases === 4 ? (KINDS[opt.kind].n === 4 ? opt.kind : 'four') : 'duel';
     const L = G.roster.cast(kind, [{ name: 'You', color: opt.color }], opt.bots, doc ? doc.bases || 2 : KINDS[kind].n, test ? 0 : draw);
-    return { map: doc || id, seed: test || !MAPS[id] ? 1 + Math.floor(Math.random() * 1e6) : need(id).m.seed, kind, players: L, truce: test ? 0 : opt.truce };
+    return { map: doc || id, seed: test || !MAPS[id] ? 1 + Math.floor(Math.random() * 1e6) : need(id).m.seed, kind, players: L, truce: test ? 0 : opt.truce, room: 0 };
   }
   function start(test) { // a test leaves the saved battle alone and returns to the editor
     const s = plan(test); if (test) s.test = test; else { s.id = LIB.fresh(); draw = toss(); if (MAPS[opt.map]) delete maps[opt.map]; } begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
@@ -245,7 +245,7 @@
   const slim = () => G.phone.slim; let open = false; function shelf(on) { open = on; document.documentElement.classList.toggle('shelf', on); if (on && slim()) act = null; else $('tip').hidden = true; }
   function pickTab(t) { if (slim()) shelf(!(open && tab === t)); tab = t; drawGrid(); }
   function drawTabs() { $('tabs').innerHTML = TABS.map(t => `<button id="tab-${t[0]}" role="tab" title="${t[1]}" aria-label="${t[1]}"><svg viewBox="0 0 24 24"><path d="${t[2]}"/></svg></button>`).join(''); TABS.forEach(t => $('tab-' + t[0]).onclick = () => { G.audio.play('click', 0.5); pickTab(t[0]); }); }
-  function rooms() { const el = $('cap'); el.hidden = tab !== 'veh'; if (el.hidden) return; const a = sim.room(ME), b = sim.room(ME, 1), c = sim.room(ME, 2), t = `Vehicles ${a[0]} of ${a[1]}` + (b[1] ? `, aircraft ${b[0]} of ${b[1]}` : '') + (c[1] ? `, jets ${c[0]} of ${c[1]}` : ''); if (el.textContent !== t) el.textContent = t; el.classList.toggle('full', a[0] >= a[1]); } // how much room is taken
+  function rooms() { const el = $('cap'); el.hidden = tab !== 'veh'; if (el.hidden) return; const L = [['Aircraft', 1], ['Jets', 2]].map(([n, k]) => [n, ...sim.room(ME, k)]).filter(q => q[2]), t = L.map(([n, a, b]) => `${n} ${a} of ${b}`).join(', '); el.hidden = !t; if (el.textContent !== t) el.textContent = t; el.classList.toggle('full', L.some(q => q[1] >= q[2])); } // how much room is taken
   // Under the defences: what Sappers do, without having to find one first
   $('digs').innerHTML = '<span>Sappers</span>'; for (const [k, key, t] of [['mine', 'M', 'Lay mines'], ['clear', 'N', 'Clear mines']]) { const b = document.createElement('button'), s = document.createElement('small'); b.id = 'g-' + k; b.textContent = t; s.textContent = LAY[k] ? '$' + LAY[k].cost : key; b.append(s); b.title = LAY[k] ? `${LAY[k].name} (${key}). ${LAY[k].tip} Click a square, or drag over the ones you want. $${LAY[k].cost} apiece` : 'Find and remove enemy mines round the place you click (N)'; b.onclick = () => { G.audio.init(); aimLay(k); b.blur(); }; $('digs').append(b); }
   // The lists follow the battle. A new thing is announced once, since it may be behind another tab
@@ -267,14 +267,14 @@
   const lacks = k => sim.missing(ME, k).map(r => 'a ' + B[r].name.toLowerCase()); // what is missing before it can be built
   function tip(k, el) {
     const d = def(k), t = $('tip'), need = lacks(k), opens = B[k] ? G.tree.opens(k) : []; t.textContent = ''; const add = (tag, tx, c) => { const n = document.createElement(tag); n.textContent = tx; if (c) n.className = c; t.append(n); };
-    add('b', d.name); if (d.line) add('span', `$${d.cost} a piece`); else add('span', `$${d.cost}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); if (U[k] && sim.needs(k)) add('span', `Takes ${sim.needs(k)} of ${sim.room(ME, sim.berths(k))[1]} places`); add('p', d.tip); if (opens.length) add('p', `Opens: ${opens.map(q => def(q).name).join(', ')}`, 'opens'); if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
+    add('b', d.name); if (d.line) add('span', `$${d.cost} a piece`); else add('span', `$${d.cost}` + (d.power ? `, ${d.power > 0 ? '+' : ''}${d.power} power` : '') + `, ${d.time}s`); if (U[k] && sim.berths(k)) add('span', `Takes ${sim.needs(k)} of ${sim.room(ME, sim.berths(k))[1]} places`); add('p', d.tip); if (opens.length) add('p', `Opens: ${opens.map(q => def(q).name).join(', ')}`, 'opens'); if (need.length) add('p', 'Needs ' + need.join(' and '), 'need'); t.hidden = false; const r = el.getBoundingClientRect(); t.style.right = innerWidth - r.left + 10 + 'px'; t.style.left = 'auto'; t.style.top = Math.min(r.top, innerHeight - t.offsetHeight - 10) + 'px';
   }
   function clickItem(k, n) {
     const d = def(k), P = me(); G.audio.init(); if (d.line) { aimLay(k); return; }
     if (B[k]) { const q = P.q[d.q]; if (q && q.type === k) { if (q.ready) { shelf(false); act = { t: 'place', type: k }; if (touchy) act.g = berth(k); G.audio.play('click'); if (d.spin && !touchy && every('turning', 120000)) note('Press R to turn it'); if (k === 'gate' && sim.has(ME, k)) note('Place it near your base, or beside troops of yours out in the field'); } return; } if (q) { G.audio.play('deny', 0.6); note(`Still busy with ${B[q.type].name.toLowerCase()}`, 1); return; } }
     if (!sim.allowed(ME, k)) { G.audio.play('deny', 0.6); const need = lacks(k); if (need.length) note(`${d.name} needs ${need.join(' and ')}`, 1); return; }
-    if (U[k] && !sim.fits(ME, k) && every('room', 3000)) note(d.jet ? 'No room for more jets. Build another runway, or it will wait for a place.' : d.fly ? 'No room for more aircraft. It will wait for a place at an airfield.' : `You have ${sim.room(ME)[1]} vehicles, the most there can be. This one waits until you lose one.`, 1);
-    G.audio.play('click'); for (let i = 0; i < (U[k] ? n : 1); i++) cmd({ t: 'build', type: k }); if (every('bld', 1500)) say(B[k] ? 'Building.' : 'Training.', { low: 1 });
+    if (d.fly && !sim.fits(ME, k) && every('room', 3000)) note(d.jet ? 'No room for more jets. Build another runway, or it will wait for a place.' : 'No room for more aircraft. It will wait for a place at an airfield.', 1);
+    G.audio.play('click'); for (let i = 0; i < (U[k] ? n : 1); i++) cmd(U[k] ? { t: 'build', type: k, past: true } : { t: 'build', type: k }); if (every('bld', 1500)) say(B[k] ? 'Building.' : 'Training.', { low: 1 });
   }
   function cancelItem(k) { if (act && act.k === k) { act = null; return; } if (act && act.type === k) act = null; cmd({ t: 'cancel', type: k }); G.audio.play('click', 0.6); }
   function items() {
@@ -282,7 +282,7 @@
     for (const el of $('grid').querySelectorAll('.item')) {
       const k = el.dataset.k, d = def(k), q = P.q[d.q]; let it = null, n = 0; if (!U[k]) { if (q && q.type === k) it = q; } else { n = q.filter(i => i.type === k).length; if (q[0] && q[0].type === k) it = q[0]; }
       const other = !U[k] && q && q.type !== k && !d.line; if (d.line) el.classList.toggle('on', !!act && act.t === 'lay' && act.k === k); el.classList.toggle('no', !it && !n && !!other); el.classList.toggle('busy', !!it); el.classList.toggle('ready', !!(it && it.ready));
-      const [, clk, nn, em, , x, c] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.full ? 'No room' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : ''; x.hidden = !it && !n; c.hidden = !!it || n > 0; c.classList.toggle('poor', P.credits < def(k).cost);
+      const [, clk, nn, em, , x, c] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.full ? 'No room' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : n && !sim.fits(ME, k) ? 'No room' : ''; x.hidden = !it && !n; c.hidden = !!it || n > 0; c.classList.toggle('poor', P.credits < def(k).cost);
       if (it && it.wait && every('funds', 25000)) { say('Insufficient funds.'); note('Insufficient funds', 1); }
     }
     for (const t of TABS) { const has = t[0] === 'veh' ? P.q.veh.length + P.q.air.length : t[0] === 'inf' ? P.q.inf.length : P.q[t[0]] && P.q[t[0]].ready; $('tab-' + t[0]).classList.toggle('hot', !!has && (t[0] !== tab || (slim() && !open))); }

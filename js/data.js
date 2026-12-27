@@ -83,8 +83,8 @@
     skim: { name: 'Skimmer', cost: 900, time: 13, hp: 450, armor: 'light', speed: 3.9, r: 0.55, sight: 8, w: 'skim', q: 'veh', req: ['factory', 'works'], turn: 3.8, turret: 4, hover: 1, tip: 'Hover tank. Crosses water, so it can attack from any side.' },
     jam: { name: 'Jammer', cost: 850, time: 12, hp: 270, armor: 'light', speed: 3.3, r: 0.5, sight: 8, w: 'jam', q: 'veh', req: ['factory', 'dynamo'], turn: 4, turret: 5, tip: 'Freezes a vehicle or defence for a moment. Cannot touch infantry or aircraft.' },
     howitzer: { name: 'Howitzer', cost: 1200, time: 16, hp: 240, armor: 'light', speed: 2.1, r: 0.55, sight: 7, w: 'howitzer', q: 'veh', req: ['factory', 'radar'], turn: 2.6, tip: 'Outranges every defence. Cannot hit anything close.' },
-    heavy: { name: 'Behemoth', cost: 1750, room: 2, time: 21, hp: 1050, armor: 'heavy', speed: 1.9, r: 0.68, sight: 7, w: 'twin', q: 'veh', req: ['factory', 'works', 'lab'], turn: 2.2, turret: 2.6, crush: 1, tip: 'Twin guns and very thick armour. Counts as two vehicles.' },
-    lance: { name: 'Lancer', cost: 1500, room: 2, time: 20, hp: 780, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', req: ['factory', 'dynamo', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim. Counts as two vehicles.' },
+    heavy: { name: 'Behemoth', cost: 1750, room: 2, time: 21, hp: 1050, armor: 'heavy', speed: 1.9, r: 0.68, sight: 7, w: 'twin', q: 'veh', req: ['factory', 'works', 'lab'], turn: 2.2, turret: 2.6, crush: 1, tip: 'Twin guns and very thick armour.' },
+    lance: { name: 'Lancer', cost: 1500, room: 2, time: 20, hp: 780, armor: 'heavy', speed: 2.4, r: 0.62, sight: 8, w: 'lance', q: 'veh', req: ['factory', 'dynamo', 'lab'], turn: 2.8, crush: 1, tip: 'Long-range beam that cuts through armour. The whole tank has to turn to aim.' },
     mcv: { name: 'Mobile HQ', cost: 3000, time: 32, hp: 1000, armor: 'heavy', speed: 1.8, r: 0.65, sight: 6, q: 'veh', req: ['factory', 'radar'], turn: 2.4, crush: 1, tip: 'Unpacks into a new headquarters. Select it and press D.' },
     gunship: { name: 'Gunship', cost: 1200, time: 16, hp: 310, armor: 'air', speed: 5, r: 0.65, sight: 8, w: 'pods', q: 'air', req: ['airpad'], turn: 4, fly: 1, tip: 'Flies over everything. Only rockets, flak and missile sites can touch it.' },
     heron: { name: 'Heron', cost: 900, time: 12, hp: 380, armor: 'air', speed: 4.6, r: 0.75, sight: 7, q: 'air', req: ['airpad'], turn: 3.5, fly: 1, lands: 1, seats: 8, spill: 1, tip: 'Transport helicopter. Carries eight soldiers over rivers and cliffs, and lands wherever you send it. Unarmed, and if it is shot down they are lost with it.' },
@@ -146,7 +146,7 @@
   const BED = { dig: 4, out: 1.5, take: 0.65 }; // soldiers bedded in behind sandbags: seconds to dig in and to pack up, and what is left of the damage they take
   // Explosives a Sapper puts on a building: seconds to set, seconds until they go off, damage to the building, and to soldiers and vehicles within r cells
   const CHARGE = { set: 4, fuse: 10, dmg: 1000, r: 1.6, man: 110 };
-  const ROOM = 25; // vehicles each player can have, not counting harvesters, mobile HQs and aircraft
+  const ROOM = 25; // vehicles each player could have in battles saved before 27 December 2026. There is no limit now: this is only for replaying those
   const BAY = { time: 16, price: 0.3, near: 4.5 }; // a repair bay takes one vehicle at a time: seconds for a wreck to be as good as new, and what that costs as a share of its price. near: damaged vehicles with nothing to do this close go in by themselves
   // Spies. see: how far off each enemy unit or building spots one, in cells. Anyone else has to all but bump into them (near). bare: seconds a spy
   // stays exposed after being spotted or hurt. The plans of an advanced building let you build one at the plain price, whatever else you have. vets: which new units start as veterans from then on, for each

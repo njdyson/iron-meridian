@@ -2,7 +2,7 @@
 // The same file also makes the stand-alone guide page (tools/guide.js). It needs only data.js and tree.js, so it works without a battle and without graphics.
 // Names, prices and numbers all come from data.js, and a new unit turns up here by itself. Its extra abilities, if any, go in MORE.
 (function (G) {
-  const { U, B, W, WARHEAD, PLANTS, GATE, MISSILE, LAY, CHARGE, BAY, BED, ROOM, SPY, ORE, PACE, LOAD, SPAN } = G.data, T = G.tree, def = k => U[k] || B[k];
+  const { U, B, W, WARHEAD, PLANTS, GATE, MISSILE, LAY, CHARGE, BAY, BED, SPY, ORE, PACE, LOAD, SPAN } = G.data, T = G.tree, def = k => U[k] || B[k];
   const money = n => '$' + n.toLocaleString('en-US'), clock = s => s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`, pc = n => Math.round(n * 100) + '%';
   const names = l => l.map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1'), hold = W.snipe.dmg, tough = Object.keys(U).filter(k => U[k].armor === 'inf' && U[k].hp > hold);
 
@@ -52,7 +52,7 @@
   // The groups of the guide, in order. rule: what everyone in it can do
   const inf = k => U[k].armor === 'inf', SETS = [
     ['Soldiers', Object.keys(U).filter(inf), ['Trained at a barracks. As many as you like.', `Anyone with a gun can bed in behind sandbags (B): after ${BED.dig} seconds they take ${pc(1 - BED.take)} less damage.`, 'They can climb watchtowers, hide in houses, ride in Troop carriers and Herons, and parachute from an airfield.', 'Tanks and harvesters can run them over.', 'On a computer you can be any of them yourself in a battle on your own (C), and walk into a house to shoot from its windows (E).']],
-    ['Vehicles', Object.keys(U).filter(k => !inf(k) && !U[k].fly), [`Built at a war factory. You can have ${ROOM} at once, not counting harvesters and mobile headquarters.`, 'A repair bay or a repair truck mends them.', 'You can drive any of them yourself in a battle on your own (C, or Take control), ram other vehicles and run over soldiers. Battle tanks and anything heavier knock down trees at speed.']],
+    ['Vehicles', Object.keys(U).filter(k => !inf(k) && !U[k].fly), ['Built at a war factory, as many as you can pay for.', 'A repair bay or a repair truck mends them.', 'You can drive any of them yourself in a battle on your own (C, or Take control), ram other vehicles and run over soldiers. Battle tanks and anything heavier knock down trees at speed.']],
     ['Aircraft', Object.keys(U).filter(k => U[k].fly), [`Each airfield has room for ${B.airpad.hangar}, and each runway for ${B.strip.jets} jets.`, 'In the air, only rockets, flak, missiles and other jets can reach them. Parked, anything can.']],
     ['Defences', Object.keys(B).filter(k => B[k].w1 || k === 'tower' || k === 'wall'), ['Built beside your base, a captured oil derrick or a repair bay, but never off another defence.']],
     ['Buildings', Object.keys(B).filter(k => !B[k].w1 && k !== 'tower' && k !== 'wall'), ['Built close to the ones you have.', 'An engineer who gets inside an enemy building captures it.', 'Fixing a damaged one costs money. Selling one gives some back.']],

@@ -1,7 +1,7 @@
 // Quick checks of the rules that make the sides differ. node test/rules.js
 const G = require('./load.js'), { U, B, PLANTS, GATE, MISSILE, TPS, ROOM } = G.data, { N, T } = G.map; let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); };
 const room2 = (s, t) => { const h = s.map.starts[0]; for (let r = 3; r < 16; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (s.canPlace(0, t, h.x + x, h.y + y)) return [h.x + x, h.y + y]; };
-const mk = (map = 'bridges') => new G.Sim({ map, seed: 5, credits: 50000, players: [{ name: 'A', color: 0 }, { name: 'B', color: 1 }] });
+const mk = (map = 'bridges', room) => new G.Sim({ map, room, seed: 5, credits: 50000, players: [{ name: 'A', color: 0 }, { name: 'B', color: 1 }] });
 const run = (s, n) => { const ev = []; for (let i = 0; i < n; i++) { s.step(); ev.push(...s.ev); s.ev.length = 0; } return ev; };
 const near = (s, p, d = 6) => { const h = s.map.starts[p]; return s.nearest(h.x + (p ? -d : d), h.y + (p ? 0.5 : -0.5), 0); }, xy = c => [c % N + 0.5, (c / N | 0) + 0.5];
 const site = (s, p, t) => { for (let r = 3; r < 14; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const h = s.map.starts[p]; if (s.canPlace(p, t, h.x + x, h.y + y)) return s.addBuilding(t, p, h.x + x, h.y + y, true); } };
@@ -56,9 +56,12 @@ const site = (s, p, t) => { for (let r = 3; r < 14; r++) for (let y = -r; y <= r
   const m = mk(), [x, y] = xy(near(m, 0, 7)), r = m.addUnit('rifle', 0, x, y, 0), a = m.addUnit('medic', 0, x + 1, y, 0); r.hp = 20; run(m, 440); ok(`a medic heals (20 to ${Math.round(r.hp)})`, r.hp > 60 && a.hp === a.max);
   for (const c of [{ t: 'study', k: 'guns' }, { t: 'drop', k: 'guns' }, { t: 'upgrade', ids: [1] }]) m.issue(0, c); run(m, 2); ok('orders from the old research do nothing', !m.over);
 }
-{ // a fixed limit on vehicles, whatever is built
-  const s = mk(), P = s.players[0]; ['power', 'barracks', 'refinery', 'factory'].forEach(t => site(s, 0, t)); run(s, 3); const room = () => s.room(0).join(' of '), [x, y] = xy(near(s, 0, 9)); for (let i = 0; s.room(0)[0] < ROOM - 1; i++) s.addUnit('buggy', 0, x + i % 5, y + (i / 5 | 0), 0);
-  for (let i = 0; i < 3; i++) s.issue(0, { t: 'build', type: 'tank' }); run(s, U.tank.time * TPS * 3); ok(`vehicles stop at the limit (${room()})`, room() === `${ROOM} of ${ROOM}` && P.q.veh[0].full); site(s, 0, 'depot'); run(s, 20); ok('a repair bay makes no difference to it', s.room(0)[1] === ROOM); s.units.find(u => u.type === 'buggy').dead = 1; run(s, U.tank.time * TPS * 2); ok('one lost makes room for the next', s.units.filter(u => u.type === 'tank' && u.p === 0).length > 1); ok('a harvester needs no room, a Behemoth two', s.needs('harvester') === 0 && s.needs('heavy') === 2);
+{ // no limit on vehicles, and the old one for saves from before
+  const lab = room => { const s = mk('bridges', room); ['power', 'power', 'power', 'refinery', 'factory', 'depot'].forEach(t => site(s, 0, t)); run(s, 3); while (s.room(0)[0] < ROOM) s.addUnit('buggy', 0, ...xy(near(s, 0)), 0); return s; }, n = (s, t) => s.units.filter(u => u.p === 0 && u.type === t && !u.dead).length, order = (s, past, ...l) => { for (const type of l) s.issue(0, past ? { t: 'build', type, past } : { t: 'build', type }); run(s, 1); return s.players[0].q.veh.map(q => q.type).join(); };
+  { const s = lab(), k = n(s, 'tank'); order(s, true, 'tank', 'tank'); run(s, U.tank.time * TPS * 3); ok(`there is no limit on vehicles (${s.room(0)[0]})`, n(s, 'tank') === k + 2 && s.room(0)[0] === ROOM + 2); }
+  const s = lab(ROOM), P = s.players[0], h = n(s, 'harvester'), k = n(s, 'tank'); ok('in an older save a harvester goes ahead of what waits for room', order(s, true, 'tank', 'flak', 'harvester') === 'harvester,tank,flak');
+  run(s, U.harvester.time * TPS * 2); ok('and is built, and nothing else is', n(s, 'harvester') === h + 1 && n(s, 'tank') === k && s.room(0)[0] === ROOM && P.q.veh.length === 2 && P.q.veh[0].full); ok('its orders keep their places', order(lab(ROOM), false, 'tank', 'harvester') === 'tank,harvester');
+  s.issue(0, { t: 'free' }); run(s, U.tank.time * TPS * 3); ok('once it is lifted, what waited is built', n(s, 'tank') === k + 1 && n(s, 'flak') === 1);
 }
 { // buildings that face four ways
   const FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], open = (s, t, r) => { const h = s.map.starts[0]; for (let d = 4; d < 14; d++) for (let y = -d; y <= d; y++) for (let x = -d; x <= d; x++) if (s.canPlace(0, t, h.x + x, h.y + y, r) && s.apron(h.x + x, h.y + y, s.span(t, r).w, s.span(t, r).h, r, 6).every(i => s.pass(i))) return [h.x + x, h.y + y]; };
