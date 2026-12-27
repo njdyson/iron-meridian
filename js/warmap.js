@@ -5,7 +5,7 @@
   const fog = document.createElement('canvas'); fog.width = fog.height = N; const fc = fog.getContext('2d'), fi = fc.createImageData(N, N);
   let P = null, cv = null, q = null, ground = null, of = null, frame = null, over = null, dirty = false, last = 0, marks = [], names = '';
   const W = G.warmap = {
-    init(page) { // page: view, sim, me, live, army, act, click, aiming, alert, side
+    init(page) { // page: view, sim, me, live, army, act, click, aiming, alert, side, rivals
       P = page; cv = $('wm-cv'); q = cv.getContext('2d'); const d = $('warmap');
       cv.addEventListener('pointermove', e => { over = e.pointerType === 'touch' ? null : at(e); dirty = true; }); cv.addEventListener('pointerleave', () => { over = null; dirty = true; });
       cv.addEventListener('pointerdown', e => { const p = at(e); if (!p || (e.button !== 0 && e.button !== 2)) return; const r = P.click(p, thing(p), e.button === 2); if (r === 'go') { P.view.look(p.x, p.y); W.close(); } else if (r) { marks.push({ x: p.x, y: p.y, attack: r === 'attack' }); dirty = true; } });
@@ -53,6 +53,7 @@
     const aim = P.aiming(); box(v.x, v.z, '#fff'); if (over && !aim) box(over.x, over.y, '#ffffffa0', true);
     for (const m of marks) { const [x, y] = to(m.x, m.y); q.beginPath(); q.moveTo(x - 6 * u, y - 6 * u); q.lineTo(x + 6 * u, y + 6 * u); q.moveTo(x + 6 * u, y - 6 * u); q.lineTo(x - 6 * u, y + 6 * u); for (const [l, c] of [[5, '#101514'], [2.5, m.attack ? '#ff5a40' : '#a8ee6a']]) { q.lineWidth = l * u; q.strokeStyle = c; q.stroke(); } }
     const al = P.alert(); if (al && performance.now() - al.t < 30000) { const [x, y] = to(al.x, al.y); q.beginPath(); q.arc(x, y, 15 * u, 0, 7); q.lineWidth = 3 * u; q.strokeStyle = '#ff5a40'; q.stroke(); word('Last alert', x, y - 21 * u, u, w); }
+    for (const h of P.rivals()) { const [x, y] = to(h.x, h.y); q.beginPath(); q.arc(x, y, 9 * u, 0, 7); q.fillStyle = h.color; q.fill(); q.lineWidth = 3 * u; q.strokeStyle = '#fff'; q.stroke(); word(h.name, x, y - 16 * u, u, w); }
     const t = over && thing(over); if (t) { const [x, y] = to(t.x, t.y), who = t.p < 0 || mine(t.p) ? '' : (s.players.length > 2 ? s.players[t.p].name + "'s " : 'Enemy '), n = (t.unit ? U : B)[t.type].name; word(who ? who + n.toLowerCase() : n, x, y - 14 * u, u, w); }
     cv.style.cursor = aim || (over && P.army().length) ? 'crosshair' : 'pointer';
     const say = `${G.map.nameOf(P.map())}, ${Math.floor(s.tick / TPS / 60)}:${String(Math.floor(s.tick / TPS) % 60).padStart(2, '0')}`; if ($('wm-name').textContent !== say) $('wm-name').textContent = say;

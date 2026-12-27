@@ -189,7 +189,7 @@
         case 'ready': if (mine) { A.play('ready', 0.7); say('Construction complete.'); note(`${B[e.type].name} ready to place`); } break;
         case 'unit': if (mine) { A.play('ready', 0.4); if (every('unit', 5000)) say('Unit ready.', { low: 1 }); } break;
         case 'place': if (mine && !e.instant) A.play('place', 0.9); break;
-        case 'truce': if (e.left) { const m = e.left / 60, t = `The truce ends in ${m} minute${m > 1 ? 's' : ''}.`; note(t); say(t); } else { A.play('alert', 0.7); note('The truce is over. The whole map is open.', 1); say('The truce is over.'); info(); } break;
+        case 'truce': if (e.left) { const m = e.left / 60, t = `The truce ends in ${m} minute${m > 1 ? 's' : ''}.`; note(t); say(t); } else { A.play('alert', 0.7); note('The truce is over. The whole map is open.', 1); { const n = rivals().length; if (n) note(`Your rival${n > 1 ? 's are' : ' is'} still out there, hidden until you can see them. ${n > 1 ? 'Their bases are' : 'Their base is'} marked.`, 1); } say('The truce is over. Your rivals are still hidden.'); info(); } break;
         case 'vote': { if (sim.voters().every(P => P.enough)) break; const n = sim.players[e.p].name; if (mine) note(e.on ? 'You asked to end the truce. It ends when everyone agrees.' : 'You no longer ask to end the truce'); else { A.play('click'); note(e.on ? `${n} wants to end the truce now. Press End beside the clock if you agree.` : `${n} no longer asks to end the truce`); } break; }
         case 'deny': if (mine) { A.play('deny', 0.7); note(e.why === 'truce' ? 'Not while the truce holds' : e.why === 'deploy' ? 'Not enough room to unpack here' : e.why === 'jump' ? JUMP[e.k] : e.why === 'land' ? 'There is nowhere to land there' : e.why === 'lay' ? NOLAY : e.why === 'poor' ? 'Insufficient funds' : e.why === 'full' ? `You already have ${LAY[e.k].max} mines, the most allowed` : 'Cannot build there', 1); } break;
         case 'load': if (mine) { A.play('click', 0.35); if (sel.delete(e.id)) { if (!sel.size) sel.add(e.at); info(); } } break; // with nobody left outside, what they went into is selected instead
@@ -297,6 +297,12 @@
     minimap(); sets(); if (sel.size) infoStats();
   }
   const missileIn = b => b.mis && b.mis.wait ? 'Missile waits for money' : `Missile in ${clock((1 - (b.mis ? b.mis.prog : 0)) * MISSILE.time * TPS)}${me().low ? ', slowed by low power' : ''}`;
+  // Where rivals started, once a truce is over and until we have seen something of the base. The ground is shown then but not who is on it, so without
+  // this it looks as if nobody is there. It gives nothing away: the map picture before the battle shows the same
+  function rivals() {
+    if (!sim || !setup.truce || sim.truce || view.viewer < 0) return [];
+    return foes().filter(q => q.alive).map(q => Object.assign({ name: many() || net ? `${q.name}'s base` : 'Enemy base', color: hex(q.color), p: q.id }, sim.map.starts[q.start])).filter(h => !me().vis[(h.y | 0) * N + (h.x | 0)] && !sim.blds.some(b => b.p === h.p && b.seen >> ME & 1 && hyp(b.x - h.x, b.y - h.y) < 16));
+  }
   // The button beside the truce clock. It can't be undone, so it asks once more. With other people it says how many want it, and a second press takes it back
   let sure = 0; function peace() {
     const b = $('t-end'), V = sim.voters(), P = me(), n = V.filter(q => q.enough).length, ask = performance.now() < sure; b.hidden = !V.includes(P); if (b.hidden) return;
@@ -325,6 +331,7 @@
     const kx = w / (2 * N), ky = h / (2 * N); mc.setTransform(1, 0, 0, 1, 0, 0); mc.fillStyle = '#070a0a'; mc.fillRect(0, 0, w, h); { const [C, S] = G.View.axes(view.turn), a = N / 2; mc.setTransform(kx * C, ky * S, -kx * S, ky * C, w / 2 - kx * a * (C - S), h / 2 - ky * a * (C + S)); } mc.imageSmoothingEnabled = true; mc.drawImage(mm, 0, 0);
     const cs = [[0, 0], [view.w - (body.className ? 0 : side()), 0], [view.w - side(), view.h], [0, view.h]].map(c => view.ground(c[0], c[1])); if (cs.every(Boolean)) { mc.strokeStyle = '#fff'; mc.lineWidth = 1.6; mc.beginPath(); cs.forEach((c, i) => i ? mc.lineTo(c.x, c.y) : mc.moveTo(c.x, c.y)); mc.closePath(); mc.stroke(); }
     if (sim.truce) { mc.strokeStyle = '#fff'; mc.lineWidth = 1.3; mc.setLineDash([5, 4]); for (const [a, b, c, d] of sim.lines) { mc.beginPath(); mc.moveTo(a, b); mc.lineTo(c, d); mc.stroke(); } mc.setLineDash([]); }
+    for (const h of rivals()) { mc.beginPath(); mc.arc(h.x, h.y, 5, 0, 7); mc.fillStyle = h.color; mc.fill(); mc.strokeStyle = '#fff'; mc.lineWidth = 1.8; mc.stroke(); }
     if (alertAt) { const t = (performance.now() - alertAt.t) / 1000; if (t < 5) { mc.strokeStyle = '#ff5a40'; mc.lineWidth = 2; mc.beginPath(); mc.arc(alertAt.x, alertAt.y, 3 + (t * 14) % 14, 0, 7); mc.stroke(); } }
   }
   const miniAt = e => { const r = mini.getBoundingClientRect(), a = (e.clientX - r.left - r.width / 2) / (r.width / (2 * N)), b = (e.clientY - r.top) / (r.height / (2 * N)); const g = G.View.back((a + b - N) / 2, (b - a - N) / 2, view.turn), on = v => Math.min(N - 1, Math.max(1, N / 2 + v)); return { x: on(g[0]), y: on(g[1]) }; };
@@ -338,7 +345,7 @@
   // ---------- large map ----------
   function wide() { if (G.warmap.on) { G.warmap.close(); return; } if (mode !== 'play' || G.ride.on || document.querySelector('dialog[open]')) return; if (!me().radar && view.viewer >= 0) { G.audio.play('deny', 0.6); if (every('noradar', 1500)) note($('static').textContent, 1); return; } mouse.drag = null; mouse.mini = false; $('tip').hidden = true; G.audio.play('click', 0.5); G.warmap.open(); }
   $('btn-wide').onclick = e => { wide(); e.currentTarget.blur(); };
-  G.warmap.init({
+  G.warmap.init({ rivals,
     view, spanAt: g => spanAt(g), sim: () => sim, me: () => ME, map: () => setup.map, army, side: () => side(), touch: () => touchy, alert: () => alertAt,
     aiming: () => !act ? '' : act.t === 'super' ? 'Pick a target for the missile.' : act.t === 'amove' ? 'Attack-move: click where to go.' : act.t === 'jump' ? 'Pick where the paratroopers should land.' : act.t === 'patrol' ? 'Click each corner of the patrol. Right-click to set off.' : act.t === 'rally' ? 'Click where new units should gather.' : act.t === 'force' ? 'Click a bridge or building to destroy.' : '',
     click(p, e, right) { // says what to do or draw next: 'go' there, mark a 'move' or an 'attack', or nothing
@@ -642,6 +649,7 @@
     for (const b of sim.bricks.length ? sim.blds.concat(sim.bricks) : sim.blds) { const on = sel.has(b.id) || hover === b.id || (act && (act.t === 'repair' || act.t === 'sell') && b.p === ME && (b.type !== 'wall' || b.hp < b.max)); if (!on && !b.fix || b.ruin || !view.seen(b)) continue; const p = view.project(b.x, view.kind(b).top + 0.25, b.y), wd = b.w * s * 0.9; bar(p.x, p.y - 8, wd, b.hp / b.max, hc(b.hp / b.max), 6); if (b.fix && b.p === ME && b.type !== 'wall') { oc.fillStyle = '#bfe0ff'; oc.font = '600 14px "Barlow Semi Condensed",sans-serif'; oc.textAlign = 'center'; oc.fillText('Repairing', p.x, p.y - 13); } }
     for (const b of sim.spans) { const on = sel.has(b.id) || hover === b.id; if (!b.hp || !(on || b.dead) || !(view.viewer < 0 || P.vis[(b.y | 0) * N + (b.x | 0)] || on)) continue; const p = view.project(b.x, 0.7, b.y); if (!p.ok || p.x < -80 || p.x > view.w + 80) continue; bar(p.x, p.y - 8, 3 * s, b.hp / b.max, b.dead ? '#8fc4ff' : hc(b.hp / b.max), 6); if (b.dead && b.hp > 0) { oc.fillStyle = '#bfe0ff'; oc.font = '600 14px "Barlow Semi Condensed",sans-serif'; oc.textAlign = 'center'; oc.fillText('Mending', p.x, p.y - 13); } }
     const word = (t, x, y, c) => { oc.font = '600 16px "Barlow Semi Condensed", sans-serif'; oc.textAlign = 'center'; oc.lineWidth = 3; oc.strokeStyle = '#000b'; oc.fillStyle = c; oc.strokeText(t, x, y); oc.fillText(t, x, y); };
+    for (const h of rivals()) { const p = view.project(h.x, w.raw(h.x, h.y) + 0.5, h.y); if (!p.ok || p.x < -80 || p.x > view.w + 80 || p.y < -40 || p.y > view.h + 40) continue; oc.beginPath(); oc.arc(p.x, p.y, 11, 0, 7); oc.fillStyle = h.color; oc.fill(); oc.lineWidth = 3; oc.strokeStyle = '#fff'; oc.stroke(); word(h.name, p.x, p.y - 20, '#fff'); word('Hidden until one of yours sees it', p.x, p.y + 32, '#fff'); }
     for (const q of sim.bombs) { const b = sim.get(q.id); if (!b || !view.seen(b) || !(view.viewer < 0 || sim.ally(ME, q.p) || sim.ally(ME, sim.who(b)))) continue; const p = view.project(b.x, view.kind(b).top + 0.25, b.y); if (p.ok) word(`Explosives: ${Math.max(0, Math.ceil((q.at - sim.tick) / TPS))}`, p.x, p.y - 20, '#ff7a5e'); } // how long there is left to do something about it
     if (view.plot && view.plot.ok && act && act.t === 'lay') { const c = act.k === 'wall' ? B.wall.cost : LAY[act.k].cost, n = view.plot.cells.length; word(`$${n * c}`, mouse.x, mouse.y - 18, n * c > P.credits ? '#ff7a5e' : '#fff'); }
     // Who is inside: a pip for each place, over what you hold or have the pointer on
