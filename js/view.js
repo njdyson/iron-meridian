@@ -2,6 +2,7 @@
 (function (G) {
   const { U, B, COLORS, TPS } = G.data, { N } = G.map, { wrap, hyp } = G.simUtil;
   const CROWD = 60; // with more units than this on screen, the simpler models come in sooner
+  const HORDE = 160; // and with more than this, nobody gets the finer model up close: an army of 1,400 took 5 million triangles a frame
   const STEEP = 0.45, FLAT = [0, 0, 0], LOW = { top: 0.55, parts: [] }; // the steepest a vehicle ever lies, as rise over run: about 24 degrees
   const NEUTRAL = new THREE.Color(0xb9b2a0);
   const V3 = THREE.Vector3;
@@ -10,9 +11,7 @@
 
   class View {
     constructor(canvas) {
-      const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-      r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.32; r.setClearColor(0x000000);
-      canvas.addEventListener('webglcontextrestored', () => { if (this.world) this.world.bake(); }); // the painted ground lives only on the graphics chip
+      this.glass = canvas; this.r = this.drawer(canvas);
       this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 1, 220);
       this.x = 17; this.z = 78; this.dist = 27; this.tdist = 27; this.pitch = 0.86; this.face(0);
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 1536; this.ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -22,6 +21,20 @@
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
+    drawer(canvas) {
+      const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.32; r.setClearColor(0x000000);
+      for (const k of ['lost', 'restored']) canvas.addEventListener('webglcontext' + k, () => { if (this.r === r && this.onchip) this.onchip(k === 'lost'); }); return r;
+    }
+    // The browser can take the graphics chip away from a page at any time (js/rescue.js). Everything that lived only there has to be made again
+    get lost() { return this.r.getContext().isContextLost(); }
+    renew() { // a new canvas, for when the browser doesn't give the old one back. The old one stays on top, unseen, because the mouse and fingers are listened to there. False if there is still no chip to be had
+      const c = document.createElement('canvas'); c.className = 'pane'; let r; try { r = this.drawer(c); } catch (e) { return false; } if (r.getContext().isContextLost()) { r.dispose(); return false; }
+      const old = this.r; this.r = r; old.dispose(); if (old.domElement !== this.glass) old.domElement.remove(); this.glass.style.opacity = 0; this.glass.before(c); const w = this.w, h = this.h; this.w = 0; this.resize(w, h); return true;
+    }
+    rebuild() { // the ground, scenery and shadows. The models see to themselves
+      if (!this.world) return; this.world.dispose(); this.world = new G.World(this.scene, this.sim, this.quality, this.r); this.fx.world = this.world; const lv = this.lv || 0; this.lv = -1; this.level(lv); this.world.syncFog(this.viewer >= 0 ? this.sim.players[this.viewer] : null, 99);
+    }
     chunk() { const g = new THREE.BoxGeometry(1, 0.6, 1.4).toNonIndexed(), n = g.attributes.position.count, c = new Float32Array(n * 3).fill(0.4), m = new Float32Array(n * 3); for (let i = 0; i < n; i++) { m[i * 3] = 0.8; m[i * 3 + 2] = 1; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aMask', new THREE.BufferAttribute(m, 3)); return g; }
     // 0 is the full picture. Each step up gives slower machines less to draw. Sharpness goes last, because small units blur first.
     // 1: smaller shadow map, no grass. 2: shadows redrawn every other frame. 3 to 5: fewer pixels. 4 and 5: no shadows.
@@ -30,7 +43,7 @@
       const s = w.sun; s.castShadow = n < 4; if (s.shadow.mapSize.x !== this.quality) w.shadows(this.quality); w.plain = n > 0; w.px = 1e9;
     }
     fit() { const k = [1, 1, 0.94, 0.82, 0.7, 0.55][this.lv || 0]; this.ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(4.6e6 / Math.max(1, (this.W || 1) * (this.H || 1)))) * k; } // never more than about 4.6 million pixels
-    resize(w, h, auto) { if (auto) { this.W = w; this.H = h; this.fit(); } if (w === this.w && h === this.h && this.pr === this.ratio) return; this.w = w; this.h = h; this.pr = this.ratio; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    resize(w, h, auto) { if (auto) { this.W = w; this.H = h; this.fit(); } if (w === this.w && h === this.h && this.pr === this.ratio) return; this.w = w; this.h = h; this.pr = this.ratio; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false); if (this.r.domElement !== this.glass) { const s = this.r.domElement.style; s.width = w + 'px'; s.height = h + 'px'; } this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     load(sim, viewer) {
       const M = G.models, style = M.STYLE[sim.map.theme], old = style !== M.style; M.style = style; // houses are built in the style of the land, and only the kinds this map has
       for (const k in M.make) if (/^house/.test(k)) { if (old) for (const L of [this.models, this.hi, this.lo]) if (L[k]) { for (const { g } of L[k].parts) { const q = this.geos.get(g); if (q) { this.scene.remove(q.m); q.m.dispose(); this.geos.delete(g); } g.dispose(); } delete L[k]; } if (!this.models[k] && (k === 'house0' || sim.map.decor.some(d => 'house' + d.k === k))) this.models[k] = M.make[k](); } this.models.house = this.models.house0;
@@ -71,7 +84,7 @@
     // Use the simpler models when units are small on screen: sooner in a crowd or on a slow machine.
     scale() {
       const px = this.h * this.r.getPixelRatio() / (2 * Math.tan(this.cam.fov * Math.PI / 360)) / this.dist, lim = this.crowd || this.lv > 0 ? 130 : 75; // px: how many pixels one cell covers
-      this.crowd = this.busy > (this.crowd ? CROWD * 0.8 : CROWD); this.busy = 0; this.far = !this.near && px < (this.far ? lim * 1.08 : lim); G.shared.uPlain.value = this.far && px < 80 ? 1 : 0;
+      this.crowd = this.busy > (this.crowd ? CROWD * 0.8 : CROWD); this.horde = this.busy > (this.horde ? HORDE * 0.8 : HORDE); this.busy = 0; this.far = !this.near && px < (this.far ? lim * 1.08 : lim); G.shared.uPlain.value = this.far && px < 80 ? 1 : 0;
     }
     // The ground on screen as [left, right, top, bottom] in screen directions (see ax), from the middle of the view.
     sees() {
@@ -121,7 +134,7 @@
     // s: {ta, recoil, walk, load, team, hit, dmg, seed, missile}
     model(type, base, s) {
       const o = this.o, t = this.t, own = this.models[type].inf ? -1 - Math.abs(s.seed || 0) % 97 : 0; // soldiers: below zero, it is whose skin this is (world.js)
-      const alt = this.near ? this.hi : this.far ? this.lo : null; if (alt && !alt[type]) this.want = [alt, type]; // made one a frame, the first time each is needed
+      const alt = this.near ? (this.horde ? null : this.hi) : this.far ? this.lo : null; if (alt && !alt[type]) this.want = [alt, type]; // made one a frame, the first time each is needed
       for (const p of (alt && alt[type] || this.models[type]).parts) {
         if (p.gear && !s.off) continue; // wheels, folded away in the air
         let x = p.x || 0, y = p.y || 0, z = p.z || 0; o.rotation.set(0, 0, p.rz || 0); o.scale.setScalar(1);
