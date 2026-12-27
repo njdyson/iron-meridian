@@ -229,4 +229,10 @@ process.exitCode = bad ? 1 : 0; { // soldiers inside things: a tower, and a vehi
   const s = mk(), h = s.map.starts[0], t = site(s, 0, 'tower'), u = s.addUnit('marks', 0, t.x + 3, t.y, 0); s.issue(0, { t: 'bed', ids: [u.id] }); run(s, 200); s.issue(0, { t: 'load', ids: [u.id], id: t.id }); run(s, 100); ok('bedded in, a soldier does not climb a tower', u.bed === 1 && !u.in);
   s.issue(0, { t: 'crew', id: u.id }); run(s, 1); const x = u.x; s.issue(0, { t: 'helm', f: 1, s: 1, a: 0, r: 5, g: 4 }); run(s, 40); ok('and looking through the scope stays behind the sandbags', !!u.crew && u.x === x && u.bed === 1); s.issue(0, { t: 'crew', id: 0 }); s.issue(0, { t: 'bed', ids: [u.id], on: false }); run(s, 200); s.issue(0, { t: 'load', ids: [u.id], id: t.id }); run(s, 200); s.issue(0, { t: 'bed', ids: [u.id] }); run(s, 100); ok('packed up, up they go, without sandbags', u.in === t.id && !u.bed && !u.dug); void h;
 }
+{ // at the limit nothing that counts is built, whatever its kind, but what doesn't count is not held up by it
+  const lab = () => { const s = mk(); for (const t of ['power', 'power', 'power', 'refinery', 'factory']) site(s, 0, t); run(s, 3); while (s.room(0)[0] < ROOM) s.addUnit('buggy', 0, ...xy(near(s, 0)), 0); return s; }, n = (s, t) => s.units.filter(u => u.p === 0 && u.type === t && !u.dead).length;
+  const s = lab(), P = s.players[0], h = n(s, 'harvester'), k = n(s, 'tank'); for (const type of ['tank', 'flak', 'buggy', 'harvester']) s.issue(0, { t: 'build', type, past: true }); run(s, 1); ok('a harvester goes ahead of what waits for room', P.q.veh.map(q => q.type).join() === 'harvester,tank,flak,buggy');
+  run(s, U.harvester.time * TPS * 2); ok('and is built, and nothing else is', n(s, 'harvester') === h + 1 && n(s, 'tank') === k && !n(s, 'flak') && s.room(0)[0] === ROOM && P.q.veh.length === 3);
+  const o = lab(); for (const type of ['tank', 'harvester']) o.issue(0, { t: 'build', type }); run(o, 1); ok('orders in older saves keep their places', o.players[0].q.veh.map(q => q.type).join() === 'tank,harvester');
+}
 console.log(bad ? bad + ' problems' : 'all good');

@@ -274,7 +274,7 @@
     if (B[k]) { const q = P.q[d.q]; if (q && q.type === k) { if (q.ready) { shelf(false); act = { t: 'place', type: k }; if (touchy) act.g = berth(k); G.audio.play('click'); if (d.spin && !touchy && every('turning', 120000)) note('Press R to turn it'); if (k === 'gate' && sim.has(ME, k)) note('Place it near your base, or beside troops of yours out in the field'); } return; } if (q) { G.audio.play('deny', 0.6); note(`Still busy with ${B[q.type].name.toLowerCase()}`, 1); return; } }
     if (!sim.allowed(ME, k)) { G.audio.play('deny', 0.6); const need = lacks(k); if (need.length) note(`${d.name} needs ${need.join(' and ')}`, 1); return; }
     if (U[k] && !sim.fits(ME, k) && every('room', 3000)) note(d.jet ? 'No room for more jets. Build another runway, or it will wait for a place.' : d.fly ? 'No room for more aircraft. It will wait for a place at an airfield.' : `You have ${sim.room(ME)[1]} vehicles, the most there can be. This one waits until you lose one.`, 1);
-    G.audio.play('click'); for (let i = 0; i < (U[k] ? n : 1); i++) cmd({ t: 'build', type: k }); if (every('bld', 1500)) say(B[k] ? 'Building.' : 'Training.', { low: 1 });
+    G.audio.play('click'); for (let i = 0; i < (U[k] ? n : 1); i++) cmd(U[k] ? { t: 'build', type: k, past: true } : { t: 'build', type: k }); if (every('bld', 1500)) say(B[k] ? 'Building.' : 'Training.', { low: 1 });
   }
   function cancelItem(k) { if (act && act.k === k) { act = null; return; } if (act && act.type === k) act = null; cmd({ t: 'cancel', type: k }); G.audio.play('click', 0.6); }
   function items() {
@@ -282,7 +282,7 @@
     for (const el of $('grid').querySelectorAll('.item')) {
       const k = el.dataset.k, d = def(k), q = P.q[d.q]; let it = null, n = 0; if (!U[k]) { if (q && q.type === k) it = q; } else { n = q.filter(i => i.type === k).length; if (q[0] && q[0].type === k) it = q[0]; }
       const other = !U[k] && q && q.type !== k && !d.line; if (d.line) el.classList.toggle('on', !!act && act.t === 'lay' && act.k === k); el.classList.toggle('no', !it && !n && !!other); el.classList.toggle('busy', !!it); el.classList.toggle('ready', !!(it && it.ready));
-      const [, clk, nn, em, , x, c] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.full ? 'No room' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : ''; x.hidden = !it && !n; c.hidden = !!it || n > 0; c.classList.toggle('poor', P.credits < def(k).cost);
+      const [, clk, nn, em, , x, c] = el.children, p = it ? it.prog * 360 : 0; clk.style.background = it && !it.ready ? `conic-gradient(transparent ${p}deg, #0c1211b8 ${p}deg)` : ''; nn.textContent = n > 1 ? n : ''; em.textContent = it ? (it.ready ? 'Ready' : it.full ? 'No room' : it.wait ? 'No funds' : Math.floor(it.prog * 100) + '%') : n && !sim.fits(ME, k) ? 'No room' : ''; x.hidden = !it && !n; c.hidden = !!it || n > 0; c.classList.toggle('poor', P.credits < def(k).cost);
       if (it && it.wait && every('funds', 25000)) { say('Insufficient funds.'); note('Insufficient funds', 1); }
     }
     for (const t of TABS) { const has = t[0] === 'veh' ? P.q.veh.length + P.q.air.length : t[0] === 'inf' ? P.q.inf.length : P.q[t[0]] && P.q[t[0]].ready; $('tab-' + t[0]).classList.toggle('hot', !!has && (t[0] !== tab || (slim() && !open))); }

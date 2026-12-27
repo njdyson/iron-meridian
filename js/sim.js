@@ -164,7 +164,7 @@
           const n = Math.ceil(L.length / us.length); us.forEach((u, i) => { const part = L.slice(i * n, (i + 1) * n); if (part.length) give(u, { t: 'lay', k: c.k, todo: part }); }); break;
         }
         case 'deploy': for (const u of mine(c.ids)) if (u.type === 'mcv') this.deploy(u); break;
-        case 'build': this.enqueue(P, c.type); break;
+        case 'build': this.enqueue(P, c.type, c.past); break;
         case 'cancel': this.dequeue(P, c.type); break;
         case 'place': {
           const k = B[c.type] && B[c.type].q, q = k && P.q[k];
@@ -897,10 +897,11 @@
     full(p, type) { const d = U[type] || B[type]; return !!d.max && this.count(p, type) >= d.max; }
     missing(p, type) { return PLANTS[type] && this.players[p].plans.includes(type) ? [] : (U[type] || B[type]).req.filter(r => !this.has(p, r)); }
     allowed(p, type) { return !this.full(p, type) && !this.missing(p, type).length; }
-    enqueue(P, type) {
+    // past: go ahead of whatever waits for room, if this one has it. The page asks for that; without it, older saves replay as they were
+    enqueue(P, type, past) {
       const d = U[type] || B[type]; if (!d || !d.q || d.line || !this.allowed(P.id, type)) return;
       if (!U[type]) { if (!P.q[d.q]) P.q[d.q] = { type, prog: 0, paid: 0, ready: false }; return; }
-      const q = P.q[d.q]; if (q.length < 30) q.push({ type, prog: 0, paid: 0 });
+      const q = P.q[d.q]; if (q.length >= 30) return; const i = past && this.fits(P.id, type) ? q.findIndex(o => !this.fits(P.id, o.type)) : -1; q.splice(i < 0 ? q.length : i, 0, { type, prog: 0, paid: 0 });
     }
     dequeue(P, type) {
       const d = U[type] || B[type]; if (!d || !d.q) return;
