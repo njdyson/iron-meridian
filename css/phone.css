@@ -42,7 +42,7 @@ dialog { inset: var(--st) var(--sr) env(safe-area-inset-bottom, 0px) var(--sl); 
   #radar { position: fixed; top: calc(var(--st) + 50px); right: calc(var(--sr) + 6px); width: 112px; } #radar:has(#static:not([hidden])), #btn-wide, #radar #btn-spin { display: none; } #btn-spin2 { display: block; width: 46px; height: 44px; padding: 0; } #btn-spin2 svg { width: 24px; height: 24px; margin: auto; display: block; fill: currentColor; } #mini { cursor: pointer; }
   #super { position: fixed; top: calc(var(--st) + 140px); right: calc(var(--sr) + 6px); width: 112px; padding: 0 4px; font-size: 14px; line-height: 1.1; }
   #msgs { left: calc(var(--sl) + 8px); top: calc(var(--st) + 50px); max-width: calc(100vw - var(--sl) - var(--sr) - 138px); font-size: 15px; line-height: 1.25; } #msgs div:nth-last-child(n+4) { display: none; }
-  #truce { left: calc(var(--sl) + 6px); right: auto; top: calc(var(--st) + 50px); font-size: 15px; } #truce b { font-size: 18px; } body:has(#truce:not([hidden])) #msgs { padding: 0; top: calc(var(--st) + 88px); }
+  #truce { left: calc(var(--sl) + 6px); right: auto; top: calc(var(--st) + 50px); font-size: 15px; } #truce b { font-size: 18px; } #t-end { height: 36px; min-width: 52px; } body:has(#truce:not([hidden])) #msgs { padding: 0; top: calc(var(--st) + 102px); }
   #hold { left: 50%; max-width: calc(100vw - 24px); }
   #tip { left: calc(var(--sl) + 8px) !important; right: auto !important; top: calc(var(--st) + 50px) !important; width: min(330px, calc(100vw - 16px)); z-index: 5; }
 
