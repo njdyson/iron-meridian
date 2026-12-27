@@ -196,6 +196,7 @@
         case 'scrap': { const b = this.get(c.id); if (b && b.type === 'silo' && b.p === p && !b.dead) this.scrap(b); break; }
         case 'jump': this.jump(p, this.get(c.id), c.x, c.y); break;
         case 'super': this.launch(P, c.x, c.y); break;
+        case 'truce': this.vote(p, c.on !== false); break;
         case 'resign': for (const e of this.blds.concat(this.units, this.inside())) if (e.p === p) { e.hp = 0; this.kill(e, null); } break;
       }
     }

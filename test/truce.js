@@ -37,5 +37,13 @@ else if (mode === 'fight') {
   for (const [n, t] of [[2, 0], [4, 1]]) {
     const one = new G.Sim(setup('bridges', 6, n, t, 'hard', 10)); let why = ''; for (let i = 0; i < 119 && !why; i++) { run(one, 100); why = astray(one); } ok(`${n} computers keep to it${why ? ' (' + why + ')' : ''}`, !why && one.units.length > 20); run(one, 6000); ok('and then attack', one.players.some(P => P.stat.killed)); const two = new G.Sim(setup('bridges', 6, n, t, 'hard', 10)); run(two, one.tick); ok('the same battle twice ends the same', one.sum() === two.sum());
   }
+  { // ending it early
+    const mk = (kinds, teams) => { const o = setup('basin', 3, kinds.length, teams, null, 20); o.players.forEach((p, i) => { p.ai = kinds[i]; }); return new G.Sim(o); };
+    let q = mk([null, 'easy']); run(q, 100); q.issue(1, { t: 'truce', on: true }); run(q, 5); ok('a computer has no say in ending it', q.truce > 0); q.issue(0, { t: 'truce', on: true }); let e = run(q, 3); ok('one person against computers ends it at once', !q.truce && e.some(x => x.t === 'truce' && !x.left) && q.sees !== undefined && q.players[0].expl.every(Boolean) && q.noMissile(0, null) === 'none'); ok('and the computer gets ready for war', q.players[1].brain.next > q.tick && q.players[1].brain.next < q.tick + 20 * 60 * TPS);
+    q = mk([null, null, 'easy']); q.issue(0, { t: 'truce', on: true }); e = run(q, 50); ok('two people both have to want it', q.truce > 0 && e.some(x => x.t === 'vote' && x.p === 0 && x.on)); q.issue(0, { t: 'truce', on: false }); run(q, 2); q.issue(1, { t: 'truce', on: true }); run(q, 20); ok('and may think again', q.truce > 0); q.issue(0, { t: 'truce', on: true }); run(q, 3); ok('then it is over', !q.truce);
+    q = mk([null, null, null]); q.issue(0, { t: 'truce', on: true }); q.issue(1, { t: 'truce', on: true }); run(q, 20); const held = q.truce > 0; q.issue(2, { t: 'resign' }); run(q, 60); ok('someone who has left the battle isn\'t waited for', held && !q.truce && !q.over);
+    q = mk(['easy', 'easy']); run(q, 100); ok('computers alone never end it', q.truce > 0);
+    const a = mk([null, 'hard']), z = mk([null, 'hard']); for (const s of [a, z]) { run(s, 3000); s.issue(0, { t: 'truce', on: true }); run(s, 4000); } ok('the same battle again ends the same', !a.truce && a.sum() === z.sum());
+  }
   ok('odd lengths are turned down', G.truce.minutes(7) === 0 && G.truce.minutes('20') === 0 && G.truce.minutes(20) === 20); console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0);
 }
