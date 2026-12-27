@@ -6,7 +6,7 @@
   let slow = 0, frames = 0, gfxWas = '', rose = false, wait = 900;
   const opt = Object.assign({ sound: 0.7, music: 0, voice: true, edge: true, classic: false, speed: 1, gfx: 'auto', fps: false, map: 'bridges', color: 1, kind: 'duel' }, store.get('opt', {})); opt.kind = G.roster.kindOf(opt.kind); opt.truce = G.truce.minutes(opt.truce);
   opt.bots = [0, 1, 2].map(i => { const b = (opt.bots || [])[i] || { ai: opt.diff }; return { ai: DIFF[b.ai] ? b.ai : 'easy' }; }); delete opt.diff; delete opt.foe; delete opt.fac; // one entry for each computer. There used to be one setting for all of them
-  const view = new G.View($('view')), over = $('over'), oc = over.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
+  const view = G.rescue.view($('view')), over = $('over'), oc = over.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
   let sim = null, mode = 'menu', acc = 0, prev = performance.now(), paused = false, tab = 'bld', art = {}, act = null, setup = null, lastSave = 0, groups = {}, hover = null, alertAt = null;
   const sel = view.sel, mouse = { x: -1, y: -1, in: false, drag: null }, keys = {};
   const TABS = [
@@ -688,10 +688,10 @@
     if (net) {
       if (net.lead(sim) > 60) catchUp(30); $('load').hidden = net.lead(sim) <= 60; if (!$('load').hidden) { acc = 0; $('load').querySelector('i').style.width = sim.tick / (net.have * G.net.TURN) * 100 + '%'; return; }
       acc += raw * net.pace(sim); let n = 0; while (acc >= 1 / TPS && n++ < 8) { if (!net.step(sim)) { acc = 1 / TPS; break; } acc -= 1 / TPS; events(); } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play') scroll(raw);
-    } else if (!paused) { acc += raw * (G.ride.on ? 1 : opt.speed); let n = 0; while (acc >= 1 / TPS && n++ < 8) { G.ride.tick(); sim.step(); acc -= 1 / TPS; events(); if (mode !== 'play' && mode !== 'done') break; } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play' && !G.ride.on) scroll(raw); G.ride.frame(raw); }
+    } else if (!paused && !G.rescue.on) { acc += raw * (G.ride.on ? 1 : opt.speed); let n = 0; while (acc >= 1 / TPS && n++ < 8) { G.ride.tick(); sim.step(); acc -= 1 / TPS; events(); if (mode !== 'play' && mode !== 'done') break; } if (n >= 8) acc = 0; al = Math.min(1, acc * TPS); if (mode === 'play' && !G.ride.on) scroll(raw); G.ride.frame(raw); }
     view.ghost = view.aim = view.plot = null; if (act && act.t === 'patrol' && !roamers().length) act = null; if (act && act.t === 'rally' && !outlets().length) act = null; $('turn').hidden = !(mode === 'play' && act && act.t === 'place' && B[act.type].spin); view.path = act && act.t === 'patrol' ? act.pts : null; view.todo = mode === 'play' ? own().filter(u => u.ord.t === 'lay').flatMap(u => [u.ord, ...(u.ord.next || [])].flatMap(o => o.todo)) : []; if (act && act.t === 'lay' && mode === 'play') { if (act.k === 'wall' ? !sim.allowed(ME, 'wall') : !diggers().length) act = null; else { const d = mouse.drag && mouse.drag.b === 0 ? mouse.drag : null, g = (d || (touchy ? act.k === 'clear' : mouse.x < innerWidth - side())) && view.ground(mouse.x, mouse.y); if (g && act.k === 'clear') view.aim = { x: g.x, y: g.y, r: 4 }; else if (g) { if (d) trace(d, mouse.x, mouse.y); const all = d ? drawn(d) : [cellAt(g)], L = sim.trail(ME, act.k, all), got = new Set(L); view.plot = { cells: L, ok: L.length > 0, bad: all.filter(i => act.k === 'wall' ? !got.has(i) : !sim.canLay(ME, i)) }; } } } if (act && mode === 'play') { const g = act.g || (mouse.x < innerWidth - side() || touchy) ? act.g || view.ground(mouse.x, mouse.y) : null; if (g && act.t === 'place') { if (!me().q[B[act.type].q] || me().q[B[act.type].q].type !== act.type) act = null; else { const s = spot(act.type, g); view.ghost = { type: act.type, x: s.x, y: s.y, r: facing(act.type), ok: sim.canPlace(ME, act.type, s.x, s.y, facing(act.type)) }; } } if (g && act && act.t === 'super') view.aim = g; }
     does(); if (G.warmap.on) G.warmap.tick(now);
-    view.draw(al, paused ? 0 : raw); G.ride.look();
+    if (!G.rescue.on) view.draw(al, paused ? 0 : raw); G.ride.look();
     overlay(paused ? 0 : raw); if ((uiT += raw) > 0.1) { uiT = 0; { const t = $('truce'), left = sim.truce ? sim.truce - sim.tick : 0; t.hidden = !left; if (left) { t.querySelector('b').textContent = clock(left + TPS - 1); t.classList.toggle('soon', left <= 60 * TPS); peace(); } } if (!G.ride.on) { sidebar(); cursor(); } } if (now - lastSave > 10000) { lastSave = now; save(); }
     // Give the machine less to draw if it is struggling, and try more again once it has been smooth for a while.
     if (raw < 0.2) {
@@ -715,6 +715,13 @@
     edit() { mode = 'edit'; body.className = 'menu'; }, leave: () => { home(); pick(); }, picked: () => { home(); openMap(); },
     look(doc) { mode = 'look'; body.className = 'menu look'; sim = new G.Sim({ map: doc, seed: 1, credits: 0, players: G.roster.cast(doc.bases === 4 ? 'four' : 'duel', [{ color: opt.color }]).map(p => ({ name: '', color: p.color, ai: null })) }); view.load(sim, -1); view.look(N / 2, N / 2); view.dist = view.tdist = 40; layout(); },
   });
-  keep(); menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); home(); G.editor.arrive();
+  G.rescue.init({
+    view, save, get mode() { return mode; }, get net() { return net; }, kept: () => (mode === 'play' || mode === 'load') && !net && !setup.test, again: () => { if (battles().length) $('btn-resume').click(); },
+    back() { // the picture is there again. The sidebar's pictures come from the same place, so they may have come out empty
+      for (const L of [shots, faced]) for (const k in L) delete L[k]; if (opt.gfx === 'auto') { view.level(Math.max(view.lv || 0, 2)); frames = slow = 0; rose = false; wait = 12000; } // with less to draw for some minutes, in case that was the trouble
+      layout(); prev = performance.now(); if (sim && setup && (mode === 'play' || mode === 'done')) { art = view.cameos(setup.players[ME].color, 144, 104); listed = ''; drawGrid(); info(); }
+    },
+  });
+  keep(); menu(); G.audio.apply({ sound: opt.sound, music: opt.music, voice: opt.voice }); home(); G.editor.arrive(); G.rescue.arrive();
   if (!STILL) requestAnimationFrame(frame);
 })(globalThis.G = globalThis.G || {});
