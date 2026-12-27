@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, CHARGE, SPAN, ROOM, BED, DIFF, CREW, RAM, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, CHARGE, SPAN, BED, DIFF, CREW, RAM, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -31,7 +31,7 @@
       this.o = o; // {map, seed, players:[{name,color,ai,team,start}], credits}. Same team: allies. No team: alone. start: which base, if not the one with the player's own number
       this.map = G.map.gen(o.map, o.seed, o.players.length); const seats = places(o.players, this.map.starts.length);
       this.rs = (o.seed * 7919 + 17) | 0;
-      this.tick = 0; this.nid = 1;
+      this.tick = 0; this.nid = 1; this.most = o.room || Infinity; // vehicles each player can have. Only battles saved before the limit went have one, until `free`
       this.ents = new Map(); this.units = []; this.blds = []; this.shots = [];
       this.ev = []; this.pending = []; this.log = [];
       this.ore = this.map.ore; this.gem = this.map.gem; this.oreVer = 1;
@@ -164,6 +164,7 @@
           const n = Math.ceil(L.length / us.length); us.forEach((u, i) => { const part = L.slice(i * n, (i + 1) * n); if (part.length) give(u, { t: 'lay', k: c.k, todo: part }); }); break;
         }
         case 'deploy': for (const u of mine(c.ids)) if (u.type === 'mcv') this.deploy(u); break;
+        case 'free': this.most = Infinity; break;
         case 'build': this.enqueue(P, c.type, c.past); break;
         case 'cancel': this.dequeue(P, c.type); break;
         case 'place': {
@@ -595,13 +596,13 @@
       if ((this.tick + u.id) % 8 === 0 && (!t || (!t.unit && !t.wp))) { const s = this.scan(u, w, 0, true); if (s && (!t || s.unit || s.wp)) t = s; }
       u.tgt = t ? t.id : 0; if (t) this.engage(u, w, t, false); u.ta = u.a;
     }
-    // Every vehicle that isn't a harvester or a mobile HQ counts towards a fixed limit, and aircraft need room at airfields.
+    // Aircraft need room at airfields. Vehicles don't, except in the older saves that `most` is for: there all but harvesters and mobile HQs count.
     needs(type) { const d = U[type]; return !d.q || d.q === 'inf' || ORE[type] || type === 'mcv' ? 0 : d.room || 1; }
     // kind: 0 vehicles, 1 aircraft at airfields, 2 jets, which need a runway
     berths(type) { const d = U[type]; return d.jet ? 2 : d.fly ? 1 : 0; }
     room(p, kind = 0) { // [taken, total]
       let a = 0, b = 0; for (const u of this.units) if (u.p === p && !u.dead && this.berths(u.type) === kind) a += this.needs(u.type);
-      if (!kind) return [a, ROOM]; for (const q of this.blds) if (q.p === p && !q.dead && q.up >= 1) b += B[q.type][kind > 1 ? 'jets' : 'hangar'] || 0; return [a, b];
+      if (!kind) return [a, this.most]; for (const q of this.blds) if (q.p === p && !q.dead && q.up >= 1) b += B[q.type][kind > 1 ? 'jets' : 'hangar'] || 0; return [a, b];
     }
     fits(p, type) { const n = this.needs(type); if (!n) return true; const [a, b] = this.room(p, this.berths(type)); return a + n <= b; }
 
