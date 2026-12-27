@@ -35,11 +35,13 @@
       $('load').querySelector('i').style.width = sim.tick / log.tick * 100 + '%'; if (sim.tick < log.tick) setTimeout(chunk, 0); else { go(); note('Battle restored.'); }
     }; chunk();
   }
-  function save() { if (mode !== 'play' || sim.over || out || net || setup.test) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log }); }
+  function save() { if (mode !== 'play' || sim.over || out || net || setup.test) return; store.set('save', { v: VERSION, setup, tick: sim.tick, log: sim.log, at: Date.now() }); }
   function home() { // the setup screen. Nothing is running behind it
-    G.ride.stop(); G.warmap.close(); G.phone.awake(false); G.phone.show(); mode = 'menu'; net = null; ME = 0; sim = null; body.className = 'menu'; sel.clear(); act = null; layout(); resumeCard(); picture();
+    G.ride.stop(); G.warmap.close(); G.phone.awake(false); G.phone.show(); mode = 'menu'; net = null; ME = 0; sim = null; body.className = 'menu'; sel.clear(); act = null; layout(); resumeCard(); picture(); if (G.shelf) G.shelf.home();
   }
-  function resumeCard() { const s = store.get('save'); const ok = s && s.v === VERSION && s.tick > 200; $('resume').hidden = !ok; if (ok) $('resume').querySelector('small').textContent = `${nameOf(s.setup.map)}, ${s.setup.players.length > 2 ? KINDS[G.roster.kindOf(s.setup.kind)].name + ', ' : ''}${DIFF[s.setup.players[1].ai].name.toLowerCase()}, ${clock(s.tick)} in`; }
+  const tellOf = s => `${nameOf(s.setup.map)}, ${s.setup.players.length > 2 ? KINDS[G.roster.kindOf(s.setup.kind)].name + ', ' : ''}${DIFF[s.setup.players[1].ai].name.toLowerCase()}, ${clock(s.tick)} in`;
+  function battles() { const s = store.get('save'), ok = s && s.v === VERSION && s.tick > 200; return G.shelf ? G.shelf.battles(ok ? s : null) : ok ? [{ say: tellOf(s) }] : []; } // the latest first. Only js/shelf.js knows of more than one
+  function resumeCard() { const L = battles(); $('resume').hidden = !L.length; $('btn-more').hidden = L.length < 2; if (L.length) { $('resume').querySelector('small').textContent = L[0].say; $('btn-more').textContent = `${L.length - 1} more`; } }
   const clock = t => `${Math.floor(t / TPS / 60)}:${String(Math.floor(t / TPS) % 60).padStart(2, '0')}`;
 
   // ---------- setup screen ----------
@@ -123,7 +125,7 @@
     return { map: doc || id, seed: test || !MAPS[id] ? 1 + Math.floor(Math.random() * 1e6) : need(id).m.seed, kind, players: L, truce: test ? 0 : opt.truce };
   }
   function start(test) { // a test leaves the saved battle alone and returns to the editor
-    const s = plan(test); if (test) s.test = test; else { draw = toss(); if (MAPS[opt.map]) delete maps[opt.map]; } begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
+    const s = plan(test); if (test) s.test = test; else { s.id = LIB.fresh(); draw = toss(); if (MAPS[opt.map]) delete maps[opt.map]; } begin(s); $('p-quit').textContent = $('e-menu').textContent = test ? 'Back to editor' : 'Main menu';
   }
   function leave() { const t = setup && setup.test; if (t) G.editor.resume(t); else { home(); pick(); } }
 
@@ -159,7 +161,8 @@
   { const c = $('mv-oil'), k = 2; c.width = c.height = 22 * k; G.preview.derrick(c.getContext('2d'), 11 * k, 12 * k, k); }
   $('btn-go').onclick = () => { G.audio.init(); G.audio.play('click'); start(); };
   $('btn-how').onclick = () => $('how').showModal(); $('how-close').onclick = () => $('how').close();
-  $('btn-resume').onclick = () => { G.audio.init(); const s = store.get('save'); if (s) { begin(s.setup, s); $('p-quit').textContent = $('e-menu').textContent = 'Main menu'; } };
+  async function pickUp(q) { G.audio.init(); const s = q.far ? await G.shelf.fetch(q.id) : store.get('save'); if (!s || mode !== 'menu') return false; begin(s.setup, s); $('p-quit').textContent = $('e-menu').textContent = 'Main menu'; return true; }
+  $('btn-resume').onclick = async () => { const q = battles()[0], b = $('btn-resume'); if (!q || b.disabled) return; b.disabled = true; if (!await pickUp(q) && mode === 'menu') $('resume').querySelector('small').textContent = 'Can\'t reach the server. Try again in a minute.'; b.disabled = false; };
 
   // ---------- messages ----------
   const said = {};
@@ -225,7 +228,7 @@
     view.viewer = -1; finish({ winner: -1, tick: sim.tick }); // nothing left to spy for, so the whole map opens up
   }
   function finish(o) {
-    if (out && !sim.over && watching) return; if (!setup.test && !net) store.del('save'); const win = o.winner >= 0 && sim.ally(ME, o.winner), on = () => !sim.over; setTimeout(() => {
+    if (out && !sim.over && watching) return; if (!setup.test && !net) { store.del('save'); if (G.shelf) G.shelf.done(setup.id); } const win = o.winner >= 0 && sim.ally(ME, o.winner), on = () => !sim.over; setTimeout(() => {
       const d = $('end'); if (mode !== 'play' && !(mode === 'done' && d.open)) return; G.warmap.close(); mode = 'done'; G.ride.stop(); const a = sim.players, L = [a[ME], ...a.filter(p => p.id !== ME)]; d.className = win ? '' : 'lost'; d.querySelector('h2').textContent = win ? 'Victory' : 'Defeat';
       const with_ = many() ? KINDS[G.roster.kindOf(setup.kind)].name + (sim.over && !win && o.winner >= 0 ? `, won by ${list(a.filter(p => sim.ally(o.winner, p.id)).map(p => p.name))}` : '') : net ? 'against ' + a[1 - ME].name : DIFF[setup.players[1].ai].name.toLowerCase() + ' opponent';
       d.querySelector('p').textContent = `${nameOf(setup.map)}, ${with_}, ${clock(o.tick)}`; $('e-watch').hidden = !on(); $('e-again').hidden = !!net && on(); $('e-menu').textContent = net && on() ? 'Leave battle' : setup.test ? 'Back to editor' : 'Main menu';
@@ -685,7 +688,7 @@
   }
 
   // what js/online.js needs from the page
-  G.page = { opt, keep, note, kind: setKind, preview: lobbyMap, seats, swatches, press, cards, maps: playable, fresh: id => { delete maps[id]; draw = toss(); }, mapOf: id => ({ id, map: docOf(id) || id, seed: need(id).m.seed, draw }), get mode() { return mode; }, get sim() { return sim; }, get setup() { return setup; }, get net() { return net; }, get paused() { return paused; }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { home(); pick(); }, hidden() { if ((document.hidden || performance.now() - prev > 700) && net && (mode === 'play' || (mode === 'done' && !sim.over))) catchUp(80); /* covered windows may stop drawing without saying they are hidden */ } };
+  G.page = { opt, keep, note, kind: setKind, preview: lobbyMap, seats, swatches, press, cards, maps: playable, fresh: id => { delete maps[id]; draw = toss(); }, mapOf: id => ({ id, map: docOf(id) || id, seed: need(id).m.seed, draw }), get mode() { return mode; }, get sim() { return sim; }, get setup() { return setup; }, get net() { return net; }, get paused() { return paused; }, tell: tellOf, battles, pickUp, resume: resumeCard, remap() { for (const k in maps) if (!MAPS[k]) delete maps[k]; pick(); G.editor.refresh(); }, begin: (s, link) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); begin(s, null, link); }, menu() { home(); pick(); }, hidden() { if ((document.hidden || performance.now() - prev > 700) && net && (mode === 'play' || (mode === 'done' && !sim.over))) catchUp(80); /* covered windows may stop drawing without saying they are hidden */ } };
   G.debug = { get net() { return net; }, get me() { return ME; }, get sim() { return sim; }, view, cmd, sel, get echo() { return echo; }, get act() { return act; }, set act(v) { act = v; }, frame, begin, get mode() { return mode; } };
   G.ride.init({ touch: () => touchy, view, cmd, notch, canvas: cv, note, pause, sim: () => sim, me: () => ME, live: () => (mode === 'play' || mode === 'done') && !paused,
     changed(id) { cv.style.cursor = G.ride.on ? 'none' : 'default'; hover = null; layout(); if (!sim || mode !== 'play') return; if (id && sim.get(id)) choose([sim.target(id)]); else info(); } });

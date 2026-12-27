@@ -159,7 +159,7 @@
   // ---------- your maps ----------
   function home() { $('mm-err').textContent = ''; list(); if (!$('mymaps').open) $('mymaps').showModal(); }
   function list() {
-    const el = $('mm-list'), L = LIB.all(); el.textContent = ''; if (!L.length) { const p = document.createElement('p'); p.textContent = 'Nothing here yet. Maps you make are kept in this browser.'; el.append(p); }
+    const el = $('mm-list'), L = LIB.all(); el.textContent = ''; if (!L.length) { const p = document.createElement('p'); p.textContent = 'Nothing here yet. Maps you make ' + (G.shelf && G.shelf.on ? 'show up on all your devices.' : 'are kept in this browser.'); el.append(p); }
     for (const e of L) {
       const a = document.createElement('article'), c = document.createElement('canvas'), b = document.createElement('b'), r = document.createElement('div'), btn = (t, f) => { const q = document.createElement('button'); q.textContent = t; q.onclick = () => f(q); r.append(q); };
       const mm = C.build(C.unpack(e.doc), []); c.width = 372; c.height = Math.round(372 * G.preview.SQUASH); G.preview.draw(c, G.preview.paint(mm, 3, 1), mm, { z: 1, x: N / 2, y: N / 2 }, { cols: hk.colors(), unit: 2 }); b.textContent = b.title = e.doc.name; a.append(c, b, r); el.append(a);
@@ -193,5 +193,5 @@
   for (const t of ['pointerup', 'pointercancel']) glass.addEventListener(t, e => { eyes.delete(e.pointerId); gap = 0; });
   glass.addEventListener('wheel', e => { if (looking()) hk.view.tdist = Math.min(70, Math.max(13, hk.view.tdist * Math.exp(Math.sign(e.deltaY) * Math.min(0.14, Math.abs(e.deltaY) * 0.0016 + 0.03)))); }, { passive: true });
 
-  G.editor = { init(h) { hk = h; }, home, open, resume, back, arrive, get d() { return d; }, get id() { return id; }, at, screen(x, y) { const s = scale(); return [cv.clientWidth / 2 + (x - v.x - (y - v.y)) * s, cv.clientHeight / 2 + (x - v.x + y - v.y) * s * G.preview.SQUASH]; } };
+  G.editor = { init(h) { hk = h; }, refresh() { if ($('mymaps').open) list(); }, home, open, resume, back, arrive, get d() { return d; }, get id() { return id; }, at, screen(x, y) { const s = scale(); return [cv.clientWidth / 2 + (x - v.x - (y - v.y)) * s, cv.clientHeight / 2 + (x - v.x + y - v.y) * s * G.preview.SQUASH]; } };
 })(globalThis.G = globalThis.G || {});

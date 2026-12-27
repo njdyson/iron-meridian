@@ -15,6 +15,8 @@ To host it: serve the files, run `node server/relay.js 8090` on the same machine
 
 To see how much it is played, also run `node server/plays.js 8091 some/private/folder` and pass `/stats` and everything under it to it. The folder must not be one the web server shows. The records are at `/stats/#` followed by what is in the folder's `key` file; after the first time, `/stats` is enough in that browser.
 
+To let players have their maps and saved battles on several devices, also run `node server/shelf.js 8092 another/private/folder` and pass `/shelf/` to it, for bodies up to 3 MB.
+
 ## Work on it
 ```
 git clone https://github.com/njdyson/iron-meridian.git

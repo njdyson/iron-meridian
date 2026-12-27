@@ -44,7 +44,7 @@
   <section id="field" aria-label="Battlefield">
     <header><h1>Iron Meridian</h1><button id="btn-how">How to play</button><button id="btn-guide" title="The tech tree, and what every unit and building does">Guide</button><button id="btn-maps">Map editor</button></header>
     <div id="getapp" hidden><button id="btn-app">Play full screen</button><small>No browser bars in the way</small></div>
-    <div id="resume" hidden><button id="btn-resume">Resume last battle</button><small></small></div>
+    <div id="resume" hidden><button id="btn-resume">Resume last battle</button><small></small><button id="btn-more" hidden></button></div>
     <div id="chosen">
       <button id="btn-map" title="Look closer" aria-label="Look closer at the map"><canvas id="pic"></canvas></button>
       <div class="name"><h2 id="map-name"></h2><p id="blurb"></p></div>
@@ -57,7 +57,7 @@
     <h2>Kind of battle</h2><div id="kinds" class="seg four"></div>
     <h2>Players</h2><div id="seats" class="seats"></div>
     <h2 id="truce-h">Truce to start with</h2><div id="truces" class="seg four" role="group" aria-labelledby="truce-h"></div><p id="truce-say" hidden></p>
-    <div id="who" class="who" hidden><label><span>Your name</span><input id="my-name" maxlength="16" placeholder="Optional" autocomplete="nickname" spellcheck="false"></label></div>
+    <div id="who" class="who" hidden><label><span>Your name</span><input id="my-name" maxlength="16" placeholder="Optional" autocomplete="nickname" spellcheck="false"></label><button id="btn-shelf" title="Your maps and saved battles on your other devices" hidden>My devices</button></div>
     <div class="foot"><button id="btn-go" class="go">Start battle</button><button id="btn-net" class="go alt" hidden>Play friends online</button><button id="btn-back" class="go alt" hidden>Rejoin your online battle</button></div>
   </section>
 </main>
@@ -170,6 +170,29 @@
   <div class="row"><button id="p-go" class="go">Continue</button><button id="p-hold" hidden>Pause for both</button><button id="p-tree" hidden>Tech tree</button><button id="p-full">Full screen</button><button id="p-quit">Main menu</button></div>
   <p class="note">Your battle saves itself in this browser every few seconds.</p>
 </dialog>
+<dialog id="shelf">
+  <h2>My devices</h2>
+  <div id="sf-off">
+    <p>Get your maps and saved battles on your phone, laptop or any other device. Make a code on one of them and type it in on the others.</p>
+    <button id="sf-new" class="go">Make a code</button>
+    <h3>Already have one?</h3>
+    <form id="sf-form"><input id="sf-in" placeholder="Your code" aria-label="Your code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Use it here</button></form>
+  </div>
+  <div id="sf-on" hidden>
+    <p>This is your code. Type it in here on your other devices, or open the link there. Write it down: a lost code can't be found again.</p>
+    <output id="sf-code"></output>
+    <p id="sf-say" role="status"></p>
+    <div class="row"><button id="sf-copy">Copy link</button><button id="sf-stop">Stop using it here</button></div>
+  </div>
+  <p id="sf-err" role="alert"></p>
+  <div class="row"><button id="sf-close">Close</button></div>
+</dialog>
+<dialog id="battles">
+  <h2>Saved battles</h2>
+  <div id="bt-list"></div>
+  <p id="bt-err" role="alert"></p>
+  <div class="row"><button id="bt-close">Close</button></div>
+</dialog>
 <dialog id="lobby">
   <section id="l-field">
     <div class="pic"><canvas id="l-pic"></canvas></div>
@@ -230,5 +253,6 @@
 <script src="js/ui.js"></script>
 <script src="js/online.js"></script>
 <script src="js/plays.js"></script>
+<script src="js/shelf.js"></script>
 </body>
 </html>
