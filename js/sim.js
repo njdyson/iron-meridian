@@ -157,10 +157,10 @@
         case 'service': { const b = this.get(c.id); if (this.bay(p, b)) for (const u of mine(c.ids)) if (this.canService(u)) this.order(u, { t: 'service', id: b.id }); break; }
         case 'warp': { const b = this.get(c.id); if (!b || b.unit) break; if (this.barred(p, b)) { this.emit('deny', { p, why: 'truce' }); break; } for (const u of mine(c.ids)) if (this.canWarp(u, b) && !this.noWarp(b)) this.order(u, { t: 'warp', id: b.id }); break; }
         case 'lay': { // a line of mines, shared out among the Sappers. Or clear the enemy's round one place. add: after what they are already doing
-          const give = (u, o) => { if (c.add && u.ord.t === 'lay' && !u.crew) { const q = u.ord.next = u.ord.next || []; if (q.length < 20) q.push(o); } else this.order(u, o); };
+          const give = (u, o) => { if (c.add && u.ord.t === 'lay' && !u.crew) { const q = u.ord.next = u.ord.next || [], l = q.length ? q[q.length - 1] : u.ord; if (c.path && l.k === o.k) { if (l.todo.length < 200) l.todo.push(...o.todo); return; } /* mines set one at a time make one job */ if (q.length < 20) q.push(o); } else this.order(u, o); };
           const us = mine(c.ids).filter(u => u.type === 'sapper'); if (!us.length) break;
           if (c.k === 'clear') { for (const u of us) give(u, { t: 'lay', k: 'clear', x: c.x, y: c.y, todo: [] }); break; }
-          if (!Object.prototype.hasOwnProperty.call(LAY, c.k)) break; const L = this.line(p, c.k, c.x, c.y, c.x2, c.y2); if (!L.length) { this.emit('deny', { p, why: 'lay' }); break; }
+          if (!Object.prototype.hasOwnProperty.call(LAY, c.k)) break; const L = c.path ? this.trail(p, c.k, c.path) : this.line(p, c.k, c.x, c.y, c.x2, c.y2); if (!L.length) { this.emit('deny', { p, why: 'lay' }); break; }
           const n = Math.ceil(L.length / us.length); us.forEach((u, i) => { const part = L.slice(i * n, (i + 1) * n); if (part.length) give(u, { t: 'lay', k: c.k, todo: part }); }); break;
         }
         case 'deploy': for (const u of mine(c.ids)) if (u.type === 'mcv') this.deploy(u); break;

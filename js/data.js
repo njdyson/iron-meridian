@@ -117,7 +117,7 @@
     tower: { name: 'Watchtower', w: 1, h: 1, hp: 450, cost: 400, time: 7, power: 0, sight: 17, reach: 15, seats: 2, ports: 1, high: 1.4, over: 1, spill: 0.5, q: 'def', req: ['hq', 'barracks'], tip: 'Sees more than twice as far as a soldier, and can stand well outside your base. Two soldiers can climb it and shoot much further from the top.' },
     bunker: { name: 'Bunker', w: 1, h: 1, hp: 700, cost: 500, time: 8, power: 0, sight: 9, w1: 'bunker', turret: 7, q: 'def', req: ['hq', 'barracks'], tip: 'Machine guns that stop infantry. Needs no power.' },
     turret: { name: 'Gun turret', w: 1, h: 1, hp: 850, cost: 700, time: 10, power: -15, sight: 10, w1: 'turret', turret: 3, q: 'def', req: ['hq', 'barracks'], tip: 'Anti-tank gun.' },
-    wall: { name: 'Wall', w: 1, h: 1, hp: 500, cost: 50, time: 5, power: 0, sight: 0, line: 1, reach: 8, q: 'def', req: ['hq', 'barracks'], tip: 'Drawn on the ground as a line, up to 8 cells from your buildings, for $50 a piece. Nobody walks or drives through it, your own side included, so leave a gap. Guns fire over it, and attackers have to shoot their way through. Nothing can be built off a wall.' }, // not in Sim.blds: see js/forts.js
+    wall: { name: 'Wall', w: 1, h: 1, hp: 500, cost: 50, time: 5, power: 0, sight: 0, line: 1, reach: 8, q: 'def', req: ['hq', 'barracks'], tip: 'Drawn on the ground a square at a time, up to 8 cells from your buildings, for $50 a piece. Nobody walks or drives through it, your own side included, so leave a gap. Guns fire over it, and attackers have to shoot their way through. Nothing can be built off a wall.' }, // not in Sim.blds: see js/forts.js
     sam: { name: 'Missile site', w: 1, h: 1, hp: 700, cost: 800, time: 11, power: -25, sight: 10, w1: 'sam', turret: 5, q: 'def', req: ['hq', 'radar'], tip: 'Shoots down aircraft. Cannot hit ground targets.' },
     arc: { name: 'Arc tower', w: 1, h: 1, hp: 1000, cost: 1500, time: 16, power: -70, sight: 10, w1: 'arc', turret: 0, q: 'def', req: ['hq', 'dynamo'], tip: 'Devastating lightning. Goes dead without power.' },
     battery: { name: 'Rocket battery', w: 1, h: 1, hp: 900, cost: 1000, time: 12, power: -30, sight: 11, w1: 'battery', turret: 4, q: 'def', req: ['hq', 'works'], tip: 'Rockets for both aircraft and vehicles.' },
@@ -159,7 +159,7 @@
     vets: { barracks: 'inf', factory: 'veh', lab: 'veh', airpad: 'air', strip: 'air', hq: '', armoury: '' },
   };
   const SPAN = { time: 90 }; // seconds one engineer takes to put a bridge back up from nothing. Two take half as long, and so on
-  const LINE = 30, SPOT = 4, CLEAR = 1.5; // longest line in one order, how far off a Sapper spots mines, seconds to clear one
+  const LINE = 30, TRAIL = 200, SPOT = 4, CLEAR = 1.5; // longest straight line in one order, most cells in one drawn by hand, how far off a Sapper spots mines, seconds to clear one
 
   const DIFF = {
     easy: { name: 'Easy', rate: 0.6, income: 0.9, first: 660, gap: 260, wave: 5, grow: 2, maxWave: 12, harv: 2, def: 2, ref: 1, tier: 1, mix: 0.6 },
@@ -220,5 +220,5 @@
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, SPAN, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 34 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, TRAIL, SPAN, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 34 };
 })(globalThis.G = globalThis.G || {});

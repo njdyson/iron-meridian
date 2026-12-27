@@ -39,7 +39,7 @@
     dynamo: [`The blast reaches ${B.dynamo.blast.r} cells`, 'Does not blow up if you sell it'],
     barracks: ['More than one trains faster'], factory: ['More than one builds faster', 'Each one lets you hold a missile'],
     airpad: ['Kestrels come here to rearm'],
-    wall: ['Not built like the rest: pick it, then click or drag a line on the ground', 'Stops every shell and soldier but the ones on your side, whose guns fire over it', 'Sell a piece to open a gap. Repairing one piece mends all that are joined to it', 'Hover tanks and soldiers cannot cross it either. Aircraft can'],
+    wall: ['Not built like the rest: pick it, then click a square or drag over the ones you want', 'Stops every shell and soldier but the ones on your side, whose guns fire over it', 'Sell a piece to open a gap. Repairing one piece mends all that are joined to it', 'Hover tanks and soldiers cannot cross it either. Aircraft can'],
     tower: [`Soldiers on top shoot ${pc(B.tower.high - 1)} further`, `Can stand up to ${B.tower.reach} cells outside your base`, `Sees through a spy from ${SPY.see.tower} cells away`],
     turret: ['Short of power, it still fires, but at half the rate'], sam: ['Goes dead without power'], battery: ['Goes dead without power'],
     bastion: [`Cannot hit anything closer than ${W.bastion.min} cells`, 'Goes dead without power'],

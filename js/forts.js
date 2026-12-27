@@ -1,6 +1,6 @@
 // Walls, mines, explosives and the repair bay. The numbers are in B.wall, LAY, CHARGE and BAY in data.js. Part of the Sim, so the rules of sim.js apply.
 (function (G) {
-  const { ORE, TPS, W, U, B, LAY, LINE, SPOT, CLEAR, BAY, CHARGE } = G.data, { T, N } = G.map, { hyp, turnTo } = G.simUtil;
+  const { ORE, TPS, W, U, B, LAY, LINE, TRAIL, SPOT, CLEAR, BAY, CHARGE } = G.data, { T, N } = G.map, { hyp, turnTo } = G.simUtil;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, DEEP = -1.05, SIDE = -0.5; // DEEP, SIDE: where in a repair bay a vehicle stands, as for Sim.before
 
   Object.assign(G.Sim.prototype, {
@@ -12,7 +12,7 @@
       return !this.units.some(u => !u.fly && !u.dead && u.p !== p && (u.x | 0) === x && (u.y | 0) === y) && this.nearBase(p, x, y, 1, 1, B.wall.reach, true);
     },
     build(P, c) { // a line of wall, as far as the money goes. The pieces go up one after the other
-      if (!this.allowed(P.id, 'wall') || !this.has(P.id, 'hq')) return; const L = this.line(P.id, 'wall', c.x, c.y, c.x2, c.y2), D = B.wall; if (!L.length) { this.emit('deny', { p: P.id, why: 'lay' }); return; }
+      if (!this.allowed(P.id, 'wall') || !this.has(P.id, 'hq')) return; const L = c.path ? this.trail(P.id, 'wall', c.path) : this.line(P.id, 'wall', c.x, c.y, c.x2, c.y2), D = B.wall; if (!L.length) { this.emit('deny', { p: P.id, why: 'lay' }); return; }
       let n = 0; for (const i of L) { if (P.credits < D.cost) { this.emit('deny', { p: P.id, why: 'poor' }); break; } P.credits -= D.cost; P.stat.spent += D.cost; this.addWall(P.id, i, -0.03 * n++); }
       if (n) { this.ver++; this.emit('walled', { p: P.id, x: L[0] % N + 0.5, y: (L[0] / N | 0) + 0.5 }); }
     },
@@ -61,6 +61,15 @@
         const a = Math.floor(x + (x2 - x) * s / n), b = Math.floor(y + (y2 - y) * s / n), i = b * N + a; if (a < 1 || b < 1 || a >= N - 1 || b >= N - 1 || i === last) continue;
         if (k === 'mine' && last >= 0 && Math.max(Math.abs(a - last % N), Math.abs(b - (last / N | 0))) < 2) continue;
         last = i; if (k === 'wall' ? this.canWall(p, i) : this.canLay(p, i)) out.push(i); if (out.length >= LINE) break;
+      } return out;
+    },
+    // The same for cells picked one by one, as people draw them: these cells and no others
+    trail(p, k, path) {
+      const out = []; let last = -1; if (!Array.isArray(path)) return out;
+      for (const i of new Set(path.slice(0, TRAIL))) {
+        if (!Number.isInteger(i) || i < 0 || i >= NN) continue; const a = i % N, b = i / N | 0; if (a < 1 || b < 1 || a >= N - 1 || b >= N - 1) continue;
+        if (k === 'mine' && last >= 0 && Math.max(Math.abs(a - last % N), Math.abs(b - (last / N | 0))) < 2) continue;
+        last = i; if (k === 'wall' ? this.canWall(p, i) : this.canLay(p, i)) out.push(i);
       } return out;
     },
     laid(p, k) { let n = 0; for (const o of this.obs.values()) if (o.p === p && o.k === k) n++; return n; },
