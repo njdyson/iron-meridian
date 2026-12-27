@@ -100,6 +100,18 @@
     p.box(-W2 + 0.13, R.floor, -D2 + 0.13, 0.22, 0.2, 0.22, 0x7a6040, { b: 0.01 }); if (w > 1) p.cyl(W2 - 0.14, R.floor, -D2 + 0.14, 0.1, 0.1, 0.27, 0x6f5238, { s: 10 }).box(-W2 + 0.14, R.floor, D2 - 0.16, 0.24, 0.13, 0.28, 0x8a7a58, { b: 0.03 });
     return p.done();
   };
+  // What is left of a house of w by d cells once it has been shot down: the corners of its walls, a heap of what fell in, and beams
+  M.fallen = (w, d) => {
+    const s = st(), r = G.map.rng(w * 11 + d * 5 + s), p = P(), W2 = w / 2 - 0.3, D2 = d / 2 - 0.32, J = k => (r() - 0.5) * k, inner = [0x96543f, 0xb8986c, WOOD][s], bit = [PALE, 0x96543f, STONE[0], 0x5a4a3c], sand = [PALE, 0xcbb189, 0xb8986c, WOOD], wood = [WOOD, 0x4a3626, 0x8a6a48, STONE[2]], C4 = [bit, sand, wood][s];
+    p.box(0, -0.1, 0, W2 * 2 + 0.1, 0.14, D2 * 2 + 0.1, 0x4d443a, { b: 0.02 });
+    for (const [L, off, k] of [[W2, D2, 0], [D2, W2, 1]]) for (const e of [-1, 1]) { const n = Math.max(3, Math.round(L * 2 / 0.17)); for (let i = 0; i < n; i++) { // each wall in upright strips: high at the corners, down to nothing in the middle
+      const a = -L + (i + 0.5) * L * 2 / n, far = Math.abs(a) / L, h = (0.05 + 0.62 * far * far * far) * (0.55 + r() * 0.6) * (e < 0 ? 1.15 : 0.75); if (h < 0.07) continue; const put = (h, t, col, o) => k ? p.box(e * off, -0.04, a, t, h, L * 2 / n + 0.005, col, Object.assign({ b: 0 }, o)) : p.box(a, -0.04, e * off, L * 2 / n + 0.005, h, t, col, Object.assign({ b: 0 }, o));
+      put(h + 0.04, 0.1, PALE, s ? { t: 0.95 } : {}); put(h + 0.07, 0.055, inner); } }
+    for (let i = 0; i < w * d * 9; i++) { const z = 0.1 + r() * 0.2; p.box(J(W2 * 1.8), 0.02 + r() * 0.08, J(D2 * 1.8), z, 0.04 + r() * 0.1, z * (0.5 + r() * 0.6), C4[r() * 4 | 0], { rx: J(0.9), ry: r() * 6, rz: J(0.9), b: 0 }); }
+    if (s !== 1) for (let i = 0; i < w * d * 3; i++) p.box(J(W2 * 1.7), 0.09 + r() * 0.08, J(D2 * 1.7), 0.24, 0.03, 0.17, s ? SNOW : 0xffffff, { t: s ? 0 : 1, rx: J(0.8), ry: r() * 6, rz: J(0.8), b: 0 }); // roof
+    for (let i = 0; i < w * d + 1; i++) { const x = J(W2 * 1.2), z = J(D2 * 1.2), a = r() * 6; p.bar([x, 0.05, z], [x + Math.cos(a) * 0.5, 0.2 + r() * 0.32, z + Math.sin(a) * 0.5], 0.032, 0.028, i % 2 ? 0x2e241b : WOOD, { s: 4 }); }
+    return p.done();
+  };
   const TOP = [1.15, 1.6, 1.9, 0.8, 1.5, 2.2, 1.5, 2.1];
   G.data.HOMES.forEach((d, k) => { M.make['house' + k] = () => def([{ g: HOME[k]().done() }].concat(k === 7 ? [{ g: sails(), y: 1.62, z: 0.6, turn: 0.45 }] : []), TOP[k]); });
   M.make.house = M.make.house0; // stands for any of them where only a rough size is needed

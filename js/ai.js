@@ -316,7 +316,7 @@
       const h = this.home, f = this.front, l = hyp(f.x - h.x, f.y - h.y) || 1, going = e => e.men.length + s.units.reduce((n, u) => n + (u.ord.t === 'load' && u.ord.id === e.id ? 1 : 0), 0); let best = null, bs = 1e9, held = 0;
       for (const b of s.blds) {
         const own = s.known(P.id, b), n = going(b); if (b.type === 'house' && n && own !== -1 && own === P.id) held++;
-        if (b.type !== 'house' || this.d.tier < 2 || n >= 2 || (own >= 0 && own !== P.id) || !(b.seen >> P.id & 1)) continue;
+        if (b.type !== 'house' || b.ruin || this.d.tier < 2 || n >= 2 || (own >= 0 && own !== P.id) || !(b.seen >> P.id & 1)) continue;
         const out = ((b.x - h.x) * (f.x - h.x) + (b.y - h.y) * (f.y - h.y)) / l, d = hyp(b.x - h.x, b.y - h.y); if (out < 8 || d > 50) continue; const v = d - n * 30; if (v < bs) { bs = v; best = b; }
       }
       if (!best || (!best.men.length && held > 0)) return; const v = u => hyp(u.x - best.x, u.y - best.y), u = spare.reduce((a, q) => v(q) < v(a) ? q : a);

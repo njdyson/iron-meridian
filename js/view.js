@@ -2,7 +2,7 @@
 (function (G) {
   const { U, B, COLORS, TPS } = G.data, { N } = G.map, { wrap, hyp } = G.simUtil;
   const CROWD = 60; // with more units than this on screen, the simpler models come in sooner
-  const STEEP = 0.45, FLAT = [0, 0, 0]; // the steepest a vehicle ever lies, as rise over run: about 24 degrees
+  const STEEP = 0.45, FLAT = [0, 0, 0], LOW = { top: 0.55, parts: [] }; // the steepest a vehicle ever lies, as rise over run: about 24 degrees
   const NEUTRAL = new THREE.Color(0xb9b2a0);
   const V3 = THREE.Vector3;
 
@@ -38,7 +38,7 @@
       this.world = new G.World(this.scene, sim, this.quality, this.r); this.fx.world = this.world; const lv = this.lv || 0; this.lv = -1; this.level(lv);
       const s = sim.map.starts[viewer >= 0 ? viewer : 0]; this.look(s.x, s.y); this.world.syncFog(viewer >= 0 ? sim.players[viewer] : null, 99);
     }
-    kind(e) { return this.models[e.type === 'house' ? 'house' + e.k : e.type]; } // its model
+    kind(e) { return e.type === 'house' && e.ruin ? LOW : this.models[e.type === 'house' ? 'house' + e.k : e.type]; } // its model
     holder(b) { return this.viewer < 0 ? this.sim.who(b) : this.sim.known(this.viewer, b); } // whose it is, as far as the viewer can tell
     color(p) { return p < 0 ? NEUTRAL : this.cols[this.sim.players[p].color]; }
     look(x, z) { this.x = Math.min(N - 3, Math.max(3, x)); this.z = Math.min(N - 3, Math.max(3, z)); }
@@ -167,6 +167,7 @@
         const h = w.raw(b.x, b.y), up = Math.min(1, b.up + (b.up < 1 ? al * 0.03 : 0)), top = this.kind(b).top, e = 1 - (1 - up) * (1 - up);
         const an = this.state(b.id, live), hp = b.ruin ? 1 : b.hp / b.max;
         const home = b.type === 'house'; if (home && this.ride && this.ride.fp && this.ride.at === b.id) { this.indoors(b, h, al, live, dt); continue; } // seen from inside
+        if (home) { const hard = b.hp > an.hp; an.hp = b.hp; if (hard || an.work > 0) { an.work = hard ? 0.3 : an.work - dt; if (Math.random() < dt * 9) { const q = Math.random() * 6.3, X = b.x + Math.cos(q) * b.w * 0.42, Z = b.y + Math.sin(q) * b.h * 0.42; fx.sparks(X, h + 0.2 + Math.random() * 0.5, Z, 2, 1, [1, 0.85, 0.6]); fx.smoke(X, h + 0.1, Z, 1, 0.3, 0.7, 0.55, 0.22); } } if (b.ruin) { this.fallenHouse(b, h, s); continue; } } // somebody is at work on it
         if (this.ride && this.ride.at === b.id && this.ride.glass && this.ride.zoom > 1.4) continue; // the lamp and the flagpole would fill the scope
         if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
         this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.75 ? G.scar(1, (0.78 - hp) * 1.25, b.id) : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
@@ -280,6 +281,13 @@
       // A gun that has to turn gets one large drop, pointing where it points. Only what fires every way at once has a ring: arc towers, and soldiers at windows
       const aims = e => !e.men.length && (e.unit || B[e.type].turret); for (const e of G1) if (aims(e)) { const p = at(e, 0), w = gun(e); this.fx.drops.put(p.x, p.z, e.pt + wrap(e.ta - e.pt) * al, w.range, w.min || 0, this.world); }
       this.ring(G1.filter(e => !aims(e)).map(e => at(e, gun(e).range)), true); if (L.length === 1) { const e = L[0]; if (!e.unit && B[e.type].blast) this.ring([at(e, B[e.type].blast.r)], true); this.ring([at(e, e.type === 'house' ? Math.max(...e.men.map(u => U[u.type].sight)) : e.unit ? U[e.type].sight : B[e.type].sight + (e.w > 1 ? 1 : 0))], false); }
+    }
+
+    // A house that has been shot down. Built up again, it rises out of its own rubble inside a scaffold
+    fallenHouse(b, h, s) {
+      const k = `home${b.w}x${b.h}/${G.models.style}`, f = b.hp / b.max, md = this.models['house' + b.k], tint = G.models.tint(b.id, s.map.theme); if (f < 0.7) this.push(this.rub[k] || (this.rub[k] = G.models.fallen(b.w, b.h)), this.base(b.x, h + 0.02, b.y, 0), tint, 0, G.scar(1, 0.3, b.id));
+      if (!f) return; this.model('house' + b.k, this.base(b.x, h - (1 - f) * (md.top + 0.1), b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05), { ta: 0, team: tint, recoil: 0, seed: b.id * 1.7, hit: 0, dmg: 0, off: false, missile: 0 });
+      const o = this.o; o.position.set(b.x, h, b.y); o.rotation.set(0, 0, 0); o.scale.set(b.w - 0.1, Math.min(md.top * 0.8, 0.35 + f * md.top), b.h - 0.1); o.updateMatrix(); this.push(this.scafG, o.matrix, NEUTRAL, 0, 0);
     }
 
     // Damage and repairs on bridges. The bridge itself, standing or broken, is part of the scenery: World.syncSpans
@@ -415,7 +423,7 @@
         case 'place': if (!e.instant) fx.wave(e.x, y + 0.1, e.y, 5, 0.5, [0.8, 0.75, 0.6]); break;
         case 'spied': fx.wave(e.x, y + 0.2, e.y, 6, 0.8, [1, 0.85, 0.4]); fx.sparks(e.x, y + 0.8, e.y, 20, 2.2, [1, 0.9, 0.5]); break;
         case 'spotted': fx.wave(e.x, y + 0.1, e.y, 1.8, 0.5, [1, 0.4, 0.25]); break;
-        case 'capture': case 'fixed': fx.wave(e.x, y + 0.2, e.y, 5, 0.7, [0.7, 1, 0.6]); fx.sparks(e.x, y + 0.8, e.y, 24, 2.6, [0.8, 1, 0.6]); break;
+        case 'capture': case 'fixed': case 'home': fx.wave(e.x, y + 0.2, e.y, 5, 0.7, [0.7, 1, 0.6]); fx.sparks(e.x, y + 0.8, e.y, 24, 2.6, [0.8, 1, 0.6]); break;
         case 'span': { // a bridge falls, or is whole again
           const b = this.sim.get(e.id), d = b.deck, [ux, uy] = this.sim.lane(d), at = () => { const a = (Math.random() - 0.5) * d.len, c = (Math.random() - 0.5) * d.w; return [e.x + ux * a - uy * c, e.y + uy * a + ux * c]; };
           if (e.up) { for (let i = 0; i < 5; i++) { const [x, z] = at(); fx.sparks(x, 0.3, z, 8, 2, [0.8, 1, 0.6]); } fx.wave(e.x, 0.2, e.y, d.len * 0.7, 0.8, [0.7, 1, 0.6]); break; }

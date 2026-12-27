@@ -65,7 +65,7 @@
   const U = {
     rifle: { name: 'Rifleman', cost: 200, time: 4, hp: 125, armor: 'inf', speed: 1.9, r: 0.23, sight: 6, w: 'rifle', q: 'inf', req: ['barracks'], tip: 'Cheap and good against infantry. Weak against tanks.' },
     rocket: { name: 'Rocket trooper', cost: 300, time: 6, hp: 110, armor: 'inf', speed: 1.7, r: 0.23, sight: 7, w: 'rocket', q: 'inf', req: ['barracks'], tip: 'Hits tanks and aircraft hard. Weak against infantry.' },
-    engineer: { name: 'Engineer', cost: 500, time: 8, hp: 80, armor: 'inf', speed: 1.8, r: 0.23, sight: 5, q: 'inf', req: ['barracks'], tip: 'Captures buildings and oil derricks, puts a destroyed derrick back to work, or fully repairs a building of yours, and is used up doing it. Also mends broken bridges, slowly, and faster with others helping.' },
+    engineer: { name: 'Engineer', cost: 500, time: 8, hp: 80, armor: 'inf', speed: 1.8, r: 0.23, sight: 5, q: 'inf', req: ['barracks'], tip: 'Captures buildings and oil derricks, puts a destroyed derrick back to work, or fully repairs a building of yours, and is used up doing it. Also mends bridges and village houses, even fallen ones, slowly, and faster with others helping.' },
     sapper: { name: 'Sapper', cost: 600, time: 9, hp: 100, armor: 'inf', speed: 1.9, r: 0.23, sight: 6, q: 'inf', req: ['barracks'], tip: 'Lays hidden mines, and finds and clears the enemy\'s. Can rig a rival building with explosives if it gets there alive, and then do it again. Unarmed.' },
     medic: { name: 'Medic', cost: 350, time: 7, hp: 110, armor: 'inf', speed: 1.8, r: 0.23, sight: 5, q: 'inf', req: ['barracks', 'refinery'], heal: { inf: 1, r: 3, rate: 9 }, tip: 'Heals soldiers standing nearby. Unarmed.' },
     spy: { name: 'Spy', cost: 800, time: 10, hp: 90, armor: 'inf', speed: 1.9, r: 0.23, sight: 7, q: 'inf', req: ['barracks', 'camp'], tip: 'Passes for one of the enemy\'s own riflemen. Slip into a rival building to steal plans, money or secrets, and is used up doing it. Watchtowers, scout cars and engineers see through the disguise.' },
@@ -126,7 +126,7 @@
     gate: { name: 'Teleporter', w: 2, h: 2, hp: 900, cost: 2500, time: 30, power: -120, sight: 6, q: 'bld', req: ['hq', 'lab'], max: 2, tip: 'Build two, and whoever you send into one comes out at the other. The first goes in your base. The second can go anywhere you have troops on the ground, but not close to an enemy building. Both go dead when power is low.' },
     depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], front: 1, spin: 1, max: 4, reach: 25, tip: 'Vehicles drive in one at a time and come out as good as new, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
     derrick: { name: 'Oil derrick', w: 2, h: 2, hp: 900, cost: 1000, time: 0, power: 0, sight: 5, req: [], neutral: 1, tip: 'Send an engineer to capture it for steady income. Once it is yours you can build defences beside it. A destroyed one can be repaired by an engineer, who takes it over.' },
-    house: { name: 'House', w: 2, h: 2, hp: 1000, cost: 300, time: 0, power: 0, sight: 5, seats: 5, ports: 1, high: 1.15, spill: 0.4, req: [], neutral: 1, tip: 'Soldiers can hide in it and fire from the windows: two in a cabin, eight in a barn or chapel. Nobody sees them until they shoot or an enemy comes close.' },
+    house: { name: 'House', w: 2, h: 2, hp: 1000, cost: 300, time: 0, power: 0, sight: 5, seats: 5, ports: 1, high: 1.15, spill: 0.4, req: [], neutral: 1, tip: 'Soldiers can hide in it and fire from the windows: two in a cabin, eight in a barn or chapel. Nobody sees them until they shoot or an enemy comes close. Engineers can repair one, even from a ruin.' },
     bridge: { name: 'Bridge', w: 9, h: 5, hp: 2500, cost: 0, time: 0, power: 0, sight: 0, req: [], neutral: 1, tip: 'Anyone can cross it, and anyone can shoot it down with Force fire. Whoever is on it goes down with it. Engineers can mend it from the bank.' }, // not a building: see Sim.spans
   };
 
@@ -159,6 +159,7 @@
     vets: { barracks: 'inf', factory: 'veh', lab: 'veh', airpad: 'air', strip: 'air', hq: '', armoury: '' },
   };
   const SPAN = { time: 90 }; // seconds one engineer takes to put a bridge back up from nothing. Two take half as long, and so on
+  const MASON = 22; // health an engineer gives a house back each second, whether it is damaged or a ruin: 45 seconds for a cottage from nothing
   const LINE = 30, TRAIL = 200, SPOT = 4, CLEAR = 1.5; // longest straight line in one order, most cells in one drawn by hand, how far off a Sapper spots mines, seconds to clear one
 
   const DIFF = {
@@ -220,5 +221,5 @@
   MISSILE.time = Math.round(MISSILE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, TRAIL, SPAN, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 34 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, TRAIL, SPAN, MASON, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 35 };
 })(globalThis.G = globalThis.G || {});
