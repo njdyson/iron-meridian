@@ -9,7 +9,7 @@
   const me = () => ({ name: opt.name || '', color: opt.color, team: opt.team }), say = t => { $('l-say').textContent = t; };
   const crowd = () => room ? room.seats.map((s, i) => s && { name: name(s.me, i), color: col(s.me), team: s.me.team, seat: i, s }).filter(Boolean) : [];
   // What the host has chosen, as every page reads it: the kind of battle, and everyone in it, computers included.
-  function plan() { const d = (net && net.side === 0 ? draft : room && room.draft) || {}, people = crowd(), kind = R.fit(d.kind, people.length), m = d.map; return { d, people, kind, L: R.cast(kind, people, d.bots, m && typeof m === 'object' ? m.bases || 2 : KINDS[kind].n) }; }
+  function plan() { const d = (net && net.side === 0 ? draft : room && room.draft) || {}, people = crowd(), kind = R.fit(d.kind, people.length), m = d.map; return { d, people, kind, L: R.cast(kind, people, d.bots, m && typeof m === 'object' ? m.bases || 2 : KINDS[kind].n, d.draw) }; }
 
   const TROUBLE = { gone: 'That battle has ended, or the link is wrong. Ask your friend for a new one.', full: 'That battle is full, or it has already started.', down: 'The online server is not answering. Try again in a minute.', busy: 'The online server is full. Try again in a minute.', updated: 'The game was updated while you were away, so this battle can\'t be picked up again.', bad: 'The online server did not understand this page. Reload and try again.', rules: 'You and your friends have different versions of the game. Everyone reload the page, then open the link again.' };
   function fail(why) { stop(); say(TROUBLE[why] || TROUBLE.down); draw(); if (!$('lobby').open) { if (P.mode !== 'menu') P.menu(); $('lobby').showModal(); } }
@@ -84,7 +84,7 @@
   const who0 = () => room.seats[0] ? name(room.seats[0].me, 0) : 'the host';
   function start() {
     const { d, kind, L } = plan(); net.say({ t: 'start', setup: { map: d.map, seed: d.seed, kind, truce: G.truce.minutes(d.truce), players: L.map(p => ({ name: p.name, color: p.color, ai: p.ai, team: p.team, start: p.start, seat: p.ai ? undefined : p.seat })) } });
-    if (P.maps().includes(d.id)) { P.fresh(d.id); change(P.mapOf(d.id)); } else change({ seed: 1 + Math.floor(Math.random() * 1e6) }); // the next battle gets fresh ground
+    if (P.maps().includes(d.id)) { P.fresh(d.id); change(P.mapOf(d.id)); } else change({ seed: 1 + Math.floor(Math.random() * 1e6), draw: R.toss() }); // the next battle gets fresh ground and bases
   }
 
   function banner() { // what the battle is waiting for
