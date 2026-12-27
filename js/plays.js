@@ -39,5 +39,6 @@
     for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(e, () => { touched = performance.now(); }, { passive: true, capture: true });
     setInterval(tick, 1000); document.addEventListener('visibilitychange', () => { if (document.hidden && cur && !cur.end) note(true); });
   }).catch(() => { /* a copy of the game without the counter */ });
-  G.plays = { get on() { return on; }, get cur() { return cur; }, tick };
+  G.plays = { player: () => { if (!id) set(localStorage, 'player', id = fresh()); return id; }, be(v) { if (typeof v !== 'string' || !/^[a-z0-9]{12,32}$/.test(v) || v === id) return false; set(localStorage, 'player', id = v); return true; }, // js/shelf.js: one person on several devices counts once
+    get on() { return on; }, get cur() { return cur; }, tick };
 })(globalThis.G = globalThis.G || {});
