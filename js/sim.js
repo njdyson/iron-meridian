@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, CHARGE, SPAN, BED, DIFF, CREW, RAM, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, CHARGE, SPAN, MASON, BED, DIFF, CREW, RAM, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -138,7 +138,7 @@
         case 'harvest': for (const u of mine(c.ids)) if (ORE[u.type]) { this.order(u, { t: 'harvest' }); u.hs = 'seek'; u.near = c.cell; u.cell = -1; } break;
         case 'dock': for (const u of mine(c.ids)) if (ORE[u.type]) { this.order(u, { t: 'harvest' }); u.hs = 'back'; u.ref = c.id; } break;
         case 'enter': if (this.get(c.id) && this.barred(p, this.get(c.id))) { this.emit('deny', { p, why: 'truce' }); break; } if (this.get(c.id) && this.get(c.id).type === 'wall') break; if (this.get(c.id) && this.get(c.id).deck) { this.exec(p, { t: 'mend', ids: c.ids, id: c.id }); break; } if (this.get(c.id) && this.get(c.id).type === 'house') { this.exec(p, { t: 'load', ids: c.ids, id: c.id }); break; } for (const u of mine(c.ids)) if (u.type === 'engineer' || (u.type === 'spy' && this.canSpy(p, this.get(c.id)))) this.order(u, { t: 'enter', id: c.id }); break;
-        case 'mend': { const b = this.get(c.id); if (this.canMend(b)) for (const u of mine(c.ids)) if (u.type === 'engineer') this.order(u, { t: 'mend', id: b.id }); break; }
+        case 'mend': { const b = this.get(c.id); if (!this.canMend(b) || this.taken(p, b)) break; if (!b.deck && this.barred(p, b)) { this.emit('deny', { p, why: 'truce' }); break; } for (const u of mine(c.ids)) if (u.type === 'engineer') this.order(u, { t: 'mend', id: b.id }); break; }
         case 'load': { // into a building or vehicle with seats. If not all fit, those who make most of it go first
           const e = this.get(c.id), us = mine(c.ids).filter(u => this.mayLoad(u, e)); if (!us.length) break; if (this.barred(p, e)) { this.emit('deny', { p, why: 'truce' }); break; }
           const far = u => hyp(u.x - e.x, u.y - e.y) - (this.defOf(e).ports && u.w ? 1000 + W[u.w].range * 100 : 0); us.sort((a, b) => far(a) - far(b) || a.id - b.id);
@@ -485,17 +485,22 @@
       b.dead = 1; b.hp = 0; this.redeck(); for (const i of b.cells) { const o = this.obs.get(i); if (o) this.unlay(o, 'shell'); } this.emit('span', { x: b.x, y: b.y, id: b.id, up: 0 });
       for (const u of this.units.slice()) if (!u.dead && !this.up(u) && !u.hov && b.cells.includes((u.y | 0) * N + (u.x | 0))) { u.hp = 0; u.sunk = 1; this.kill(u, by); }
     }
-    canMend(b) { return !!b && !!b.deck && b.hp < b.max; }
+    canMend(b) { return !!b && (!!b.deck || (b.type === 'house' && !b.dead)) && b.hp < b.max; } // bridges and village houses, whether damaged or down
+    taken(p, b) { const o = b.deck ? -1 : this.known(p, b); return o >= 0 && this.foe(p, o); } // an enemy sits in it, as far as player p can tell: nobody mends it for them
     bank(u, b) { // the nearer end of a bridge that a unit can get to, or null
       const [ux, uy] = this.lane(b.deck), reg = this.regionOf(u); let best = null, bs = INF;
       for (const s of [-1, 1]) { const x = b.x + ux * s * (b.deck.len / 2 - 0.4), y = b.y + uy * s * (b.deck.len / 2 - 0.4), c = this.nearest(x, y, reg, u.hov); if (c < 0) continue; const p = { x: c % N + 0.5, y: (c / N | 0) + 0.5 }; if (hyp(p.x - x, p.y - y) > 2) continue; const v = hyp(p.x - u.x, p.y - u.y); if (v < bs) { bs = v; best = p; } }
       return best;
     }
-    mendSpan(u, o) { // an engineer at work on a bridge, from the bank. Several work faster, and what is done stays done
-      const b = this.get(o.id); if (!this.canMend(b) || (o.lost || 0) > 6) { this.order(u, { t: 'idle' }); return; }
-      if (this.gap(u, b) > (o.at ? 0.9 : 0.5)) { o.at = 0; if (!u.goal) { o.lost = (o.lost || 0) + 1; const e = this.bank(u, b); if (e) this.go(u, e.x, e.y); else o.lost = 9; } return; }
-      o.at = 1; o.lost = 0; o.busy = this.tick; u.goal = null; u.sp = 0; u.a = turnTo(u.a, G.num.atan2(b.y - u.y, b.x - u.x), 0.4); b.hp = Math.min(b.max, b.hp + b.max / (SPAN.time * TPS)); if (b.hp < b.max) return;
-      if (b.dead) { b.dead = 0; this.redeck(); } this.emit('span', { x: b.x, y: b.y, id: b.id, up: 1 });
+    mending(u, o) { // an engineer at work on a bridge, from the bank, or beside a house. Several work faster, and what is done stays done
+      const b = this.get(o.id); if (!this.canMend(b) || this.taken(u.p, b) || (o.lost || 0) > 6) { this.order(u, { t: 'idle' }); return; }
+      if (this.gap(u, b) > (o.at ? 0.9 : 0.5)) { o.at = 0; if (!u.goal) { o.lost = (o.lost || 0) + 1; const e = b.deck && this.bank(u, b); if (!b.deck) this.goBuilding(u, b); else if (e) this.go(u, e.x, e.y); else o.lost = 9; } return; }
+      o.at = 1; o.lost = 0; o.busy = this.tick; u.goal = null; u.sp = 0; u.a = turnTo(u.a, G.num.atan2(b.y - u.y, b.x - u.x), 0.4); this.raise(u, b);
+    }
+    raise(u, b) { // one engineer's work for one tick
+      b.hp = Math.min(b.max, b.hp + (b.deck ? b.max / SPAN.time : MASON) / TPS); if (b.hp < b.max) return;
+      if (b.deck) { if (b.dead) { b.dead = 0; this.redeck(); } this.emit('span', { x: b.x, y: b.y, id: b.id, up: 1 }); return; }
+      const ruin = b.ruin; b.ruin = 0; this.emit('home', { p: u.p, x: b.x, y: b.y, id: b.id, ruin }); // a house again, and still nobody's
     }
 
     hash() {
@@ -633,20 +638,21 @@
       const q = this.first(u.p, u.x + m * from, u.y + n * from, u.x + m * (K.fat ? R : end), u.y + n * (K.fat ? R : end), K.fat || 0.06, u.in); u.cd = Math.round(K.cd * TPS * (u.rank > 1 ? 0.8 : 1)); u.shot = this.tick;
       this.emit('fire', { id: u.id, k: u.w, x: u.x, y: u.y, a, tx: q.x, ty: q.y, tb: q.e && !q.e.unit }); if (q.e && this.fair(u.p, q.e)) this.strike(u, q.e, dmg, w.head, 0);
     }
-    // What a soldier walked by a person can do right where they stand, as { b, how }, or null. how: mend a bridge, enter a building for good (engineers and spies),
+    // What a soldier walked by a person can do right where they stand, as { b, how }, or null. how: mend a bridge or a house, enter a building for good (engineers and spies),
     // or load, which is to go into a house or up a tower and stay themselves. The page asks too, to offer it
     near(u) {
       const spy = u.type === 'spy'; let best = null, bd = 0.7; const free = Object.assign({}, u, { crew: null });
       for (const b of this.blds) {
         const d = this.gap(u, b); if (d >= bd || b.dead || b.up < 1 || this.barred(u.p, b)) continue; const own = b.type !== 'house' && (spy ? this.canSpy(u.p, b) : u.type === 'engineer' && (!this.ally(u.p, b.p) || b.hp < b.max || this.bombs.some(q => q.id === b.id)));
         if (u.type === 'sapper' && this.canRig(u.p, b) && !this.bombs.some(q => q.id === b.id && q.by === u.id)) { bd = d; best = { b, how: 'rig' }; continue; }
+        if (u.type === 'engineer' && b.type === 'house' && this.canMend(b) && !this.taken(u.p, b)) { bd = d; best = { b, how: 'mend' }; continue; }
         if (own) { bd = d; best = { b, how: 'enter' }; } else if (B[b.type].ports && this.mayLoad(free, b)) { bd = d; best = { b, how: 'load' }; }
       }
       if (!best && u.type === 'engineer') for (const b of this.spans) if (this.canMend(b) && !this.barred(u.p, b) && this.gap(u, b) < 0.9 && !this.onSpan(b, u)) best = { b, how: 'mend' }; return best;
     }
     use(u, press) { // true if they are not out there any more. press: the key has only just gone down, so that nobody goes in and out as long as it is held
       const q = this.near(u); if (!q) return false; const b = q.b, c = u.crew;
-      if (q.how === 'mend') { b.hp = Math.min(b.max, b.hp + b.max / (SPAN.time * TPS)); if (b.hp >= b.max) { if (b.dead) { b.dead = 0; this.redeck(); } this.emit('span', { x: b.x, y: b.y, id: b.id, up: 1 }); } return false; }
+      if (q.how === 'mend') { this.raise(u, b); return false; }
       if (q.how === 'rig') { c.rig = (c.rig || 0) + 1; if (c.rig >= CHARGE.set * TPS) { c.rig = 0; this.arm(u, b); } return false; }
       if (q.how === 'enter') { this.enter(u, b); return !!u.dead; }
       if (!press) return false; const x = u.x, y = u.y; u.crew = null; const ok = this.load(u, b); u.crew = c; if (!ok) { if (b.men.length && this.foe(u.p, b.men[0].p)) b.spot |= this.players[u.p].mates; return false; } // somebody else is in there
@@ -766,7 +772,7 @@
       }
       return { x: x0 + ux * best, y: y0 + uy * best, e, wall };
     }
-    low(p, id) { const e = this.get(id); return !!e && e.type === 'wall' && this.ally(p, e.p); } // guns fire over their own side's walls
+    low(p, id) { const e = this.get(id); return !!e && ((e.type === 'wall' && this.ally(p, e.p)) || (e.type === 'house' && !!e.ruin)); } // guns fire over their own side's walls, and over what is left of a house
     fair(p, e) { return this.foe(p, e.p) || (e.type === 'house' && !this.ally(p, this.who(e))); } // what a person's own shots hurt: enemies, and houses without friends in them
     // A hit by a person's own aim, reported back so that the page can show it. from: the way the shell was going, for hits on the side and rear
     strike(u, t, dmg, head, K, dx, dy) {
@@ -790,7 +796,7 @@
     inside() { const l = []; if (this.held) for (const L of [this.units, this.blds]) for (const e of L) if (e.men.length) l.push(...e.men); return l; }
     free(e) { return (this.defOf(e).seats || 0) - e.men.length; }
     // Could this soldier get in there now? Not how far away it is
-    canLoad(u, e) { return !!u && !!e && u.unit === 1 && u.armor === 'inf' && !u.dead && !u.in && !u.crew && !u.dug && !u.bed && !(u.land > this.tick) && !e.dead && this.free(e) > 0 && (e.unit ? !e.crew && !this.up(e) && !U[e.type].plane : e.up >= 1) && (e.p === u.p || (e.type === 'house' && (!e.men.length || e.men[0].p === u.p))); }
+    canLoad(u, e) { return !!u && !!e && u.unit === 1 && u.armor === 'inf' && !u.dead && !u.in && !u.crew && !u.dug && !u.bed && !(u.land > this.tick) && !e.dead && !e.ruin && this.free(e) > 0 && (e.unit ? !e.crew && !this.up(e) && !U[e.type].plane : e.up >= 1) && (e.p === u.p || (e.type === 'house' && (!e.men.length || e.men[0].p === u.p))); }
     mayLoad(u, e) { return this.canLoad(u, e) || (!!e && !!u && e.type === 'house' && !e.dead && e.men.length > 0 && this.known(u.p, e) < 0 && this.canLoad(u, Object.assign({}, e, { men: [] }))); } // the same, as far as they know: an enemy may be hiding in there
     target(id) { const t = this.get(id); return t && t.in ? this.get(t.in) : t; } // whoever aims at a soldier inside something hits the thing they are in
     load(u, e) { // puts one in at once
@@ -1084,10 +1090,10 @@
         }
       }
       if (t.unit) { this.emit('die', { type: t.type, p: t.p, x: t.x, y: t.y, a: t.a, fly: t.fly, flat: t.flat, in: t.in, sunk: t.sunk }); if (t.men.length) this.spill(t, by); }
-      else { this.emit('bdie', { type: t.type, p: t.p, x: t.x, y: t.y, w: t.w, h: t.h }); if (t.type === 'strip') for (const u of this.units) if (u.home === t.id && u.low && !u.dead) { u.hp = 0; this.kill(u, by); } if (t.type === 'derrick') this.wreck(t); else this.raze(t, by); if (B[t.type].blast && t.up >= 1 && by) this.burst(t, by); }
+      else { this.emit('bdie', { type: t.type, p: t.p, x: t.x, y: t.y, w: t.w, h: t.h }); if (t.type === 'strip') for (const u of this.units) if (u.home === t.id && u.low && !u.dead) { u.hp = 0; this.kill(u, by); } if (t.type === 'derrick' || t.type === 'house') this.wreck(t, by); else this.raze(t, by); if (B[t.type].blast && t.up >= 1 && by) this.burst(t, by); }
     }
-    // A derrick is never quite gone. Its wreck (ruin) stays where it is, belongs to nobody and can't be hurt, until an engineer repairs it (enter)
-    wreck(b) { b.dead = 0; b.ruin = 1; b.p = -1; b.hp = 0; b.fix = false; b.tgt = 0; b.stun = 0; this.power(); }
+    // A derrick or a house is never quite gone. What is left (ruin) stays where it is, belongs to nobody and can't be hurt, until an engineer repairs the derrick (enter) or engineers build the house up again (mending)
+    wreck(b, by) { b.dead = 0; b.ruin = 1; b.p = -1; b.hp = 0; b.fix = false; b.tgt = 0; b.stun = 0; this.power(); if (b.men.length) this.spill(b, by); b.spot = 0; }
     burst(b, by) { // an arc or nuclear plant goes up and takes whatever stands near it along, whoever it belongs to. Not when it is sold or its owner gives in
       const { r, dmg } = B[b.type].blast; this.churn(b.x, b.y, r * 0.55);
       for (const e of this.units.concat(this.blds, this.bricks, this.spans)) { if (e.dead || this.up(e)) continue; const d = this.gap(b, e); if (d < r) this.hurt(e, dmg * (1 - 0.75 * d / r), 'none', by); }
@@ -1153,7 +1159,7 @@
         else if (this.gap(u, b) < 0.45) { this.enter(u, b); return; }
         else if (!u.goal) this.goBuilding(u, b);
       }
-      if (o.t === 'mend') { this.mendSpan(u, o); this.drive(u); u.ta = u.a; return; }
+      if (o.t === 'mend') { this.mending(u, o); this.drive(u); u.ta = u.a; return; }
       if (o.t === 'load') { // on the way into something, which may be on the move itself
         const e = this.get(o.id); if (!this.mayLoad(u, e)) { this.order(u, { t: 'idle' }); this.drive(u); return; }
         if (this.gap(u, e) < (e.unit ? 0.95 : 0.5)) { if (!this.load(u, e)) this.order(u, { t: 'idle' }); return; }

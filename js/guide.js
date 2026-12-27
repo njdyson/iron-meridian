@@ -2,13 +2,13 @@
 // The same file also makes the stand-alone guide page (tools/guide.js). It needs only data.js and tree.js, so it works without a battle and without graphics.
 // Names, prices and numbers all come from data.js, and a new unit turns up here by itself. Its extra abilities, if any, go in MORE.
 (function (G) {
-  const { U, B, W, WARHEAD, PLANTS, GATE, MISSILE, LAY, CHARGE, BAY, BED, SPY, ORE, PACE, LOAD, SPAN } = G.data, T = G.tree, def = k => U[k] || B[k];
+  const { U, B, W, WARHEAD, PLANTS, GATE, MISSILE, LAY, CHARGE, BAY, BED, SPY, ORE, PACE, LOAD, SPAN, MASON } = G.data, T = G.tree, def = k => U[k] || B[k];
   const money = n => '$' + n.toLocaleString('en-US'), clock = s => s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`, pc = n => Math.round(n * 100) + '%';
   const names = l => l.map(k => def(k).name).join(', ').replace(/, ([^,]*)$/, ' and $1'), hold = W.snipe.dmg, tough = Object.keys(U).filter(k => U[k].armor === 'inf' && U[k].hp > hold);
 
   // What each can do besides what its tip says
   const MORE = {
-    engineer: ['Makes explosives safe by getting into the building before they go off', `Puts a fallen bridge back up in ${clock(SPAN.time)}, or ${clock(SPAN.time / 3)} with two others. It is not used up, and it costs nothing`, `Sees through a spy from ${SPY.see.engineer} cells away`],
+    engineer: ['Makes explosives safe by getting into the building before they go off', `Puts a fallen bridge back up in ${clock(SPAN.time)}, or ${clock(SPAN.time / 3)} with two others. It is not used up, and it costs nothing`, `Repairs village houses the same way: ${clock(Math.round(B.house.hp / MASON))} to put a cottage back up from its ruin, less if it is only damaged`, `Sees through a spy from ${SPY.see.engineer} cells away`],
     sapper: [`Mines cost ${money(LAY.mine.cost)} each. They only go off under enemies, and never under an enemy Sapper`, `Needs ${CHARGE.set} seconds beside a building to rig it. ${CHARGE.fuse} seconds later that takes ${CHARGE.dmg.toLocaleString('en-US')} health off it`, 'An engineer who gets inside in time makes the charge safe', 'It is not used up, and the charge costs nothing'],
     gate: ['Soldiers, vehicles and harvesters can use it, and soldiers ride along inside carriers. Aircraft cannot', `One at a time: ${GATE.foot} second for a soldier, ${GATE.car} for a vehicle`, `The second needs someone of yours on the ground within ${GATE.near} cells, and must be ${GATE.clear} cells or more from any enemy building you have seen`, 'Nothing else can be built off it, so it has to be guarded', 'An ally can use yours'],
     medic: [`Heals every soldier within ${U.medic.heal.r} cells, allies too`],
@@ -46,7 +46,7 @@
     silo: [`A missile flattens an area ${6 * 2} cells across, anywhere on the map`, 'It hurts your own side too', 'It lands about seven seconds after launch'],
     depot: [`Can stand up to ${B.depot.reach} cells outside your base`, `Takes one vehicle at a time, and the rest wait outside. A wreck is as good as new in ${BAY.time} seconds, for ${pc(BAY.price)} of its price`, 'Damaged vehicles standing close by with nothing to do go in by themselves'],
     derrick: ['$500 when you capture it', `Then about ${money(20 * PACE.oil * 30)} a minute`, 'Destroyed, it belongs to nobody until an engineer repairs it. No $500 for that one'],
-    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one', `From a cabin that hides ${Math.min(...G.data.HOMES.map(h => h.seats))} to a barn or chapel that hides ${Math.max(...G.data.HOMES.map(h => h.seats))}`, 'To knock one down, use Force fire'],
+    house: [`Soldiers inside shoot ${pc(B.house.high - 1)} further`, 'Stands in villages from the start. Nobody can build one', `From a cabin that hides ${Math.min(...G.data.HOMES.map(h => h.seats))} to a barn or chapel that hides ${Math.max(...G.data.HOMES.map(h => h.seats))}`, 'To knock one down, use Force fire. Its ruin stays, and stops vehicles', 'Engineers repair one, even from a ruin, and it belongs to nobody afterwards'],
     bridge: ['Nobody shoots at one unless told to: use Force fire, or hold Ctrl and click it', 'Missiles, and plants that blow up, bring one down too', `One engineer mends it in ${clock(SPAN.time)}, three in ${clock(SPAN.time / 3)}`],
   };
   // The groups of the guide, in order. rule: what everyone in it can do
