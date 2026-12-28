@@ -15,11 +15,12 @@
     },
 
     // What a spy of player p would get from building b: { k, what }, or null if there is nothing in it.
-    // k: plan (what: the plant whose plans they are), vets (inf, veh or air), cash, dark, peek or silo
+    // k: plan (what: the plant whose plans they are), vets (inf, veh or air), cash, dark, peek, silo or drone
     loot(p, b) {
       if (!b || b.unit || b.dead || b.up < 1 || b.p < 0 || !this.foe(p, b.p)) return null; const P = this.players[p], Q = this.players[b.p], cash = n => { const v = Math.min(n, Math.floor(Q.credits / 2)); return v > 0 ? { k: 'cash', what: v } : null; };
       if (B[b.type].power > 0) return { k: 'dark', what: SPY.dark }; if (b.type === 'radar') return { k: 'peek', what: SPY.peek }; if (b.type === 'refinery') return cash(SPY.cash);
       if (b.type === 'silo') return b.arms || b.mis ? { k: 'silo', what: b.arms ? 1 : 0 } : null;
+      if (b.type === 'drones') return b.aloft || b.set || b.uav ? { k: 'drone', what: b.aloft ? 2 : b.set } : null; // 2: the one in the air, 1: one that is ready, 0: one being built
       if (PLANTS[b.type]) return P.plans.includes(b.type) || this.count(p, b.type) ? cash(SPY.cash / 2) : { k: 'plan', what: b.type };
       const v = SPY.vets[b.type]; return v === undefined ? null : v && !P.vets[v] ? { k: 'vets', what: v } : cash(SPY.cash / 2);
     },
@@ -33,6 +34,7 @@
         case 'dark': Q.dark = this.tick - this.tick % 5 + l.what * TPS; this.power(); break;
         case 'peek': P.peek[b.p] = this.tick + l.what * TPS; break;
         case 'silo': if (b.arms) b.arms--; else { b.mis = null; b.want = 0; } break; // a finished missile, or else the one in the works
+        case 'drone': if (b.aloft) this.comeDown(b, true); else { b.set = 0; b.uav = null; } break;
       }
       b.seen |= P.mates; this.emit('spied', { p: u.p, old: b.p, type: b.type, x: b.x, y: b.y, k: l.k, what: l.what });
     },

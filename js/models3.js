@@ -1,6 +1,6 @@
 // Spies, carriers, the transport helicopter, jets and their runway. Same rules as models.js.
 (function (G) {
-  const { C, make, kit: { P, def, soldier, body, sleeve, wheels, slab } } = G.models, T1 = { t: 1 }, COAT = 0x6b5d47, FELT = 0x3a342c;
+  const { C, make, kit: { P, scout, def, soldier, body, sleeve, wheels, slab } } = G.models, T1 = { t: 1 }, COAT = 0x6b5d47, FELT = 0x3a342c;
   const blades = (n, r, w) => { const q = P(); for (let i = 0; i < n; i++) { const a = i * 6.283 / n, c = Math.cos(a), s = Math.sin(a); q.box(c * r / 2, 0, s * r / 2, r, 0.015, w, C.black, { ry: -a, b: 0 }).box(c * r * 0.93, 0.001, s * r * 0.93, r * 0.09, 0.016, w + 0.002, C.brass, { ry: -a, b: 0 }); } return q.cyl(0, -0.04, 0, 0.05, 0.04, 0.07, C.steel, { s: 8 }).done(); };
 
   Object.assign(make, {
@@ -103,6 +103,14 @@
       b.cyl(0, 0.86, 0, 0.5, 0.5, 0.03, 0x1c7fb8, { ax: 'z', s: 24, g: 0.7 }).cyl(0, 0.86, 0, 0.27, 0.27, 0.045, 0x8fe6ff, { ax: 'z', s: 20, g: 0.8 });
       for (const x of [-1, 1]) b.box(x * 0.78, 0.05, 0, 0.24, 0.95, 0.4, C.conc2).box(x * 0.78, 1, 0, 0.3, 0.07, 0.46, C.team, T1).cyl(x * 0.78, 1.07, 0, 0.04, 0.02, 0.4, C.dark, { s: 6 }).sph(x * 0.78, 1.5, 0, 0.05, GLOW, { g: 1, s: 8, v: 6 }).box(x * 0.72, 0.05, -0.66, 0.34, 0.36, 0.42, C.drab2).box(x * 0.72, 0.41, -0.66, 0.38, 0.05, 0.46, C.team, T1).bar([x * 0.72, 0.3, -0.48], [x * 0.72, 0.5, -0.18], 0.035, 0.035, C.black, { s: 5 });
       return def([{ g: b.done() }], 1.6);
+    },
+    drones: () => { // a launching rail with the drone on it, a hut with a wide window, and a dish that follows it
+      const b = slab(2, 2).box(-0.5, 0.05, -0.52, 0.8, 0.5, 0.72, C.conc).box(-0.5, 0.55, -0.52, 0.86, 0.07, 0.78, C.team, T1).box(-0.5, 0.29, -0.15, 0.62, 0.15, 0.02, C.glass, { g: 0.6, b: 0 }).box(-0.09, 0.29, -0.52, 0.02, 0.15, 0.5, C.glass, { g: 0.6, b: 0 })
+        .cyl(0.62, 0.05, -0.62, 0.2, 0.16, 0.3, C.conc2, { s: 10 }).cyl(0.62, 0.35, -0.62, 0.05, 0.05, 0.22, C.dark, { s: 8 })
+        .bar([-0.7, 0.2, 0.42], [0.72, 0.62, 0.42], 0.05, 0.05, C.steel, { s: 4 }).bar([-0.45, 0.05, 0.42], [-0.45, 0.28, 0.42], 0.05, 0.05, C.dark, { s: 6 }).each([0.28, 0.56], (p, z) => p.bar([0.5, 0.05, z], [0.5, 0.55, 0.42], 0.04, 0.04, C.dark, { s: 6 })).box(0, 0.05, 0.42, 1.6, 0.05, 0.34, C.dark).each([-0.7, 0.7], (p, x) => p.box(x, 0.1, 0.75, 0.12, 0.012, 0.12, C.brass, { b: 0 }))
+        .cyl(-0.8, 0.62, -0.8, 0.02, 0.012, 0.7, C.steel, { s: 5 }).sph(-0.8, 1.33, -0.8, 0.04, C.red, { g: 1, s: 8, v: 6 });
+      const dish = P().add(new THREE.LatheGeometry([[0, 0], [0.14, 0.03], [0.24, 0.1], [0.3, 0.2], [0.28, 0.2], [0.22, 0.12], [0, 0.03]].map(a => new THREE.Vector2(...a)), 18), 0, 0, 0, C.white).cyl(0, 0.02, 0, 0.015, 0.015, 0.22, C.steel, { s: 5 }).sph(0, 0.25, 0, 0.035, C.red, { s: 7, v: 5 });
+      return def([{ g: b.done() }, { g: dish.done(), x: 0.62, y: 0.58, z: -0.62, sway: 1 }, { g: scout().done(), x: -0.05, y: 0.54, z: 0.42, rz: 0.287, craft: 1 }], 1.25);
     },
     atom: () => { // a round reactor hall, a big cooling tower and a turbine house between them
       const b = slab(3, 3), V = (r, y) => new THREE.Vector2(r, y), GLOW = 0xb6ff8a;
