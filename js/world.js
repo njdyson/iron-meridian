@@ -2,7 +2,7 @@
 (function (G) {
   const { N, T, smooth } = G.map, S = 2, HN = N * S + 1, RIM = 56; // RIM: how many cells of land there are beyond the edge of the map, for the look of it only
   const turned = (a, b, k) => !b || a !== b && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) > (Math.abs(a[0]) === 1 ? 0 : k); // has the view turned since b was noted? Exactly so once it is at rest
-  const FOOT = 0.3; // as high as open ground gets: anything above is cliff
+  const FOOT = 0.3, BANK = -0.2, KNEE = -0.65; // as high as open ground gets: anything above is cliff
   const THEMES = {
     temperate: { sun: 0xffe3b8, sunI: 3.2, sky: 0x9fb4c4, gnd: 0x5a4c36, hemi: 0.8, gA: 0x3f5227, gB: 0x6b6c36, dirt: 0x68543d, sand: 0x857551, rock: 0x6d6559, top: 0x5a6332, wS: 0x566f5c, wD: 0x23403f, foam: 0.4, sway: 0.03, blades: 1, ripple: 0, worn: 0.2, haze: 0xb4b9b0, zenith: 0x4d7196 },
     desert: { sun: 0xffdcaa, sunI: 3.3, sky: 0xb9c4c8, gnd: 0x7a5638, hemi: 0.6, gA: 0xa07549, gB: 0xb58d5b, dirt: 0x80552f, sand: 0xc09c6b, rock: 0x87492c, top: 0xa27747, wS: 0x4a8a80, wD: 0x1d4346, foam: 0.35, sway: 0, blades: 0.16, ripple: 1, worn: 0.2, haze: 0xd0b896, zenith: 0x5d83a0 },
@@ -167,9 +167,19 @@
           const [al, ac] = this.onBridge(b, wx, wy), e = Math.abs(al) - b.len / 2;
           if (Math.abs(ac) < b.w / 2 + 2 && e > -2.2 && e < 4) { const k = smooth(b.w / 2 + 2, b.w / 2 + 0.3, Math.abs(ac)) * (e < 0 ? smooth(-2.2, -0.8, e) : smooth(4, 0.8, e)); v = v * (1 - k) + (e < 0 ? -0.06 : 0.02) * k; }
         }
+        if (v < BANK) { // The banks stay up a little further out, then drop: cells whose middle is dry can be driven on to their very corners, and nobody there should look as if they stood in the water, which lies at -0.34
+          v = v > KNEE ? BANK + (v - BANK) * 0.2 : Math.max(-1.15, BANK + (KNEE - BANK) * 0.2 + (v - KNEE) * 2);
+          if (v < BANK - 0.09) v = Math.max(v, BANK - 0.09 - this.offLand(wx, wy) * 1.7); // the odd corner that still sticks out
+        }
         if (v > 0.35) { const k = smooth(0.35, 0.9, v), t = (v + rough(wx * 0.35, wy * 0.35) * 0.5) / 0.5, f = Math.floor(t), e = (f + smooth(0.25, 0.85, t - f)) * 0.5; v += ((e - v) * 0.7 + (rough(wx * 0.8 + 7, wy * 0.8) - 0.6) * 0.35) * k; } // cliffs climb in ledges
         h[y * HN + x] = v;
       }
+    }
+    // How far a point is from the nearest cell of dry ground, up to one cell
+    offLand(x, y) {
+      const t = this.map.type, cx = Math.floor(x), cy = Math.floor(y); let d = 1;
+      for (let j = Math.max(0, cy - 1); j <= Math.min(N - 1, cy + 1); j++) for (let i = Math.max(0, cx - 1); i <= Math.min(N - 1, cx + 1); i++) if (t[j * N + i] === T.GROUND) d = Math.min(d, Math.hypot(Math.max(0, i - x, x - i - 1), Math.max(0, j - y, y - j - 1)));
+      return d;
     }
     // How much cliff there is about a point (cells out of 25) and how far inside it the point lies, up to one cell
     inCliff(x, y) {
