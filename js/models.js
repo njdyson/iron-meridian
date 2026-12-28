@@ -377,6 +377,21 @@
     const g = new THREE.BufferGeometry(), p = [], n = []; for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 0.05 + i * 0.012, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.13 + (i % 3) * 0.045, c = Math.cos(a + 1.3) * 0.018, s = Math.sin(a + 1.3) * 0.018; p.push(x - c, 0, z - s, x + c, 0, z + s, x * 2.1, h, z * 2.1); for (let k = 0; k < 3; k++) n.push(0, 1, 0); p.push(x + c, 0, z + s, x - c, 0, z - s, x * 2.1, h, z * 2.1); for (let k = 0; k < 3; k++) n.push(0, 1, 0); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return P().add(g, 0, 0, 0, theme === 'desert' ? 0x9a7f4c : theme === 'snow' ? 0x8a8468 : 0x77803c).done(true);
   }
+  function bush(theme) { // low scrub: a few mounds of loose leaves, bare twigs in the snow
+    const r = G.map.rng(61), L = [], cs = theme === 'desert' ? [0x97914f, 0xb09a5a] : theme === 'snow' ? [0x5d6656, 0xd5dee2] : [0x58793a, 0x7b8f48];
+    for (const [x, z, R, c] of [[0, 0, 0.2, 0], [0.19, 0.07, 0.15, 1], [-0.13, 0.15, 0.14, 1]]) for (let i = 0, n = Math.round(R * 120); i < n; i++) {
+      const t = i * 2.4 + r(), v = (i + 0.5) / n, h = Math.sqrt(1 - v * v), d = [Math.cos(t) * h, v, Math.sin(t) * h], o = [x + d[0] * R, d[1] * R * 0.95, z + d[2] * R], s = 0.068 + r() * 0.045, g = r() * 6.3, f = k => { const e = g + k * 2.094, u = Math.cos(e) * s, w = Math.sin(e) * s; return [o[0] - d[2] * u + d[0] * w * -d[1], o[1] + w * (0.35 + h * 0.65), o[2] + d[0] * u - d[2] * w * d[1]]; }, A = f(0), B = f(1), C_ = f(2);
+      const nx = (B[1] - A[1]) * (C_[2] - A[2]) - (B[2] - A[2]) * (C_[1] - A[1]), ny = (B[2] - A[2]) * (C_[0] - A[0]) - (B[0] - A[0]) * (C_[2] - A[2]), nz = (B[0] - A[0]) * (C_[1] - A[1]) - (B[1] - A[1]) * (C_[0] - A[0]), nn = [d[0] * 0.7, d[1] * 0.7 + 0.45, d[2] * 0.7], col = tint(theme === 'snow' && v > 0.38 ? cs[1] : cs[theme === 'snow' ? 0 : c], (0.6 + r() * 0.5) * (0.65 + 0.5 * v)); L.push(nx * d[0] + ny * d[1] + nz * d[2] > 0 ? [A, B, C_, nn, col] : [A, C_, B, nn, col]); }
+    const p = loose(L); for (const [x, z, R, c] of [[0, 0, 0.2, 0], [0.19, 0.07, 0.15, 1], [-0.13, 0.15, 0.14, 1]]) { const g = new THREE.IcosahedronGeometry(R * 1.02, 0); p.add(g, x, 0.02, z, theme === 'snow' ? 0x8f9a9c : tint(cs[c], 0.62)); } return p.done(true);
+  }
+  const spike = (L, x, z, a, lean, h, w, col) => { const c = Math.cos(a) * w, s = Math.sin(a) * w, X = x + Math.cos(a + 1.3) * lean, Z = z + Math.sin(a + 1.3) * lean, up = [0, 1, 0]; L.push([[x - c, 0, z - s], [x + c, 0, z + s], [X, h, Z], up, col]); return [X, h, Z]; };
+  function reed(theme) { // a clump standing in the shallows, some with brown heads
+    const r = G.map.rng(62), L = [], g = theme === 'snow' ? 0x9a9272 : theme === 'desert' ? 0x9aa65a : 0x8fa04e; for (let i = 0; i < 11; i++) { const a = r() * 6.3, q = 0.05 + r() * 0.16, h = 0.5 + r() * 0.3, t = spike(L, Math.cos(a) * q, Math.sin(a) * q, r() * 6.3, 0.05 + r() * 0.12, h, 0.018, tint(g, 0.75 + r() * 0.5)); if (i % 3 === 0) { const c = tint(0x7a5230, 1), w = 0.02, up = [0, 1, 0]; for (const [u, v] of [[w, 0], [0, w]]) L.push([[t[0] - u, h - 0.1, t[2] - v], [t[0] + u, h - 0.1, t[2] + v], [t[0], h + 0.04, t[2]], up, c]); } } return loose(L).done(true);
+  }
+  function bloom(a, b) { // wild flowers: a few small heads over thin leaves
+    const r = G.map.rng(63), L = [], up = [0, 1, 0]; for (let i = 0; i < 9; i++) { const g = r() * 6.3, q = Math.sqrt(r()) * 0.26, x = Math.cos(g) * q, z = Math.sin(g) * q, h = 0.07 + r() * 0.07, s = 0.022 + r() * 0.014, c = tint(i % 3 ? a : b, 0.85 + r() * 0.25); spike(L, x, z, r() * 6.3, 0.03, h, 0.012, tint(0x55702f, 1)); L.push([[x - s, h, z - s], [x - s, h, z + s], [x + s, h, z + s], up, c], [[x - s, h, z - s], [x + s, h, z + s], [x + s, h, z - s], up, c]); } return loose(L).done(true);
+  }
+  const log = theme => P().cyl(0, 0.07, 0, 0.075, 0.06, 0.62, theme === 'snow' ? 0x5d5348 : 0x54402c, { ax: 'x', s: 7 }).cyl(0.315, 0.07, 0, 0.055, 0.05, 0.015, 0xa88656, { ax: 'x', s: 7 }).cyl(-0.12, 0.09, 0.03, 0.022, 0.014, 0.18, 0x54402c, { s: 4, rx: 0.7 }).cyl(0.02, 0, 0.3, 0.075, 0.06, 0.13, 0x4d3826, { s: 7 }).cyl(0.02, 0.13, 0.3, 0.055, 0.03, 0.015, 0xb08a58, { s: 7 }).done(true); // a felled trunk beside its stump
   function pebble(c) { const g = new THREE.IcosahedronGeometry(1, 0); g.scale(1, 0.6, 0.8); return P().add(g, 0, 0.2, 0, c).done(true); }
   function boulder(c, k) { // broken stones: a rough ball with flat faces cut off it, and a smaller one leaning on its side
     const r = G.map.rng(40 + k), p = P(), stone = (x, y, z, R, detail, cuts) => {
@@ -471,5 +486,5 @@
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  G.models = { make, hi, lo, blades, pine, leafy, stump, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, drone: () => scout().done(), rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, scout, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, stump, cactus, boulder, tuft, bush, reed, bloom, log, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, drone: () => scout().done(), rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, scout, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

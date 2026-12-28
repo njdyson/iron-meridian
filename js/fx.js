@@ -108,7 +108,7 @@
     fire(x, y, z, n, size, life) { for (let i = 0; i < n; i++) this.add({ x: x + (Math.random() - 0.5) * size * 0.7, y: y + Math.random() * size * 0.4, z: z + (Math.random() - 0.5) * size * 0.7, vx: (Math.random() - 0.5) * size * 1.6, vy: Math.random() * size * 1.6, vz: (Math.random() - 0.5) * size * 1.6, k: 2, c: [1, 0.66, 0.5], s0: size * 0.55, s1: size * 1.35, life: life * (0.6 + Math.random() * 0.7), al: 0.95, add: 0.3, vr: (Math.random() - 0.5) * 3, drag: 3 }); }
     sparks(x, y, z, n, sp, c) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, v = sp * (0.4 + Math.random()); this.add({ x, y, z, vx: Math.cos(a) * v, vy: sp * (0.3 + Math.random() * 0.9), vz: Math.sin(a) * v, k: 0, c: c || [1, 0.7, 0.3], s0: 0.12, s1: 0.03, life: 0.3 + Math.random() * 0.4, al: 1, add: 1, g: 9 }); } }
     flash(x, y, z, s, c, life = 0.1) { this.add({ x, y, z, vx: 0, vy: 0, vz: 0, k: 0, c: c || [1, 0.8, 0.45], s0: s, s1: s * 0.6, life, al: 1, add: 1 }); }
-    glow(x, y, z, s, c, life) { this.add({ x, y: y + 0.06, z, vx: 0, vy: 0, vz: 0, k: 0, c, s0: s, s1: s * 0.8, life, al: 0.55, add: 1, flat: 1, rot: 0 }); } // light thrown on the ground
+    glow(x, y, z, s, c, life) { this.add({ x, y: y + 0.06, z, vx: 0, vy: 0, vz: 0, k: 0, c, s0: s, s1: s * 0.8, life, al: 0.55, add: 1, flat: 1, rot: 0, lamp: 1 }); } // light thrown on the ground, and on whatever stands near (lamps)
     wave(x, y, z, s, life, c) { this.add({ x, y, z, vx: 0, vy: 0, vz: 0, k: 3, c: c || [1, 0.85, 0.65], s0: s * 0.2, s1: s, life, al: 0.8, add: 1, flat: 1, rot: 0 }); }
     mark(x, y, z, s, kind, al, life, rot, c) { if (this.marks.length > 1500) this.marks.shift(); this.marks.push({ x, y, z, s, kind, al, life, t: 0, rot: rot === undefined ? Math.random() * 6.3 : rot, c: c || [1, 1, 1] }); }
     debris(x, y, z, n, sp, team) { for (let i = 0; i < n && this.chunks.length < 260; i++) { const a = Math.random() * 6.3, v = sp * (0.3 + Math.random()); this.chunks.push({ x, y, z, vx: Math.cos(a) * v, vy: sp * (0.8 + Math.random()), vz: Math.sin(a) * v, r: Math.random() * 6, w: (Math.random() - 0.5) * 16, s: 0.07 + Math.random() * 0.13, t: 0, life: 1.6 + Math.random() * 1.6, team: Math.random() < 0.5 ? team : null }); } }
@@ -124,16 +124,16 @@
       for (let i = 0; i < n; i++) { this.line({ a: pts[i], b: pts[i + 1], w: 0.085, c: [0.45, 0.7, 1], life: 0.26, al: 1 }); if (Math.random() < 0.35) { const p = pts[i + 1]; this.line({ a: p, b: [p[0] + (Math.random() - 0.5), p[1] + (Math.random() - 0.5), p[2] + (Math.random() - 0.5)], w: 0.035, c: [0.4, 0.65, 1], life: 0.18, al: 0.9 }); } }
     }
     update(dt, view) {
-      const A = this.air, Gd = this.gnd, far = p => Math.abs(p.x - view.x) + Math.abs(p.z - view.z) > view.r * 2.2;
+      const lit = []; const A = this.air, Gd = this.gnd, far = p => Math.abs(p.x - view.x) + Math.abs(p.z - view.z) > view.r * 2.2;
       let w = 0;
       for (const p of this.p) {
         p.t += dt; if (p.t >= p.life) continue; this.p[w++] = p;
         const q = p.t / p.life, d = p.drag ? Math.exp(-p.drag * dt) : 1; p.vx *= d; p.vy = p.vy * d - (p.g || 0) * dt; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += (p.vr || 0) * dt;
-        if (far(p)) continue;
+        if (far(p)) continue; if (p.lamp) lit.push(p);
         const s = p.s0 + (p.s1 - p.s0) * (1 - (1 - q) * (1 - q)), al = p.al * (p.k === 1 ? Math.min(1, q * 6) * (1 - q) : 1 - q * q);
         (p.flat ? Gd : A).put(p.x, p.y, p.z, s, p.rot, p.k, p.c[0], p.c[1], p.c[2], al, p.add || 0);
       }
-      this.p.length = w; w = 0;
+      this.p.length = w; w = 0; this.lamps(lit);
       for (const m of this.marks) { m.t += dt; if (m.t >= m.life) continue; this.marks[w++] = m; if (!far(m)) Gd.put(m.x, m.y, m.z, m.s, m.rot, m.kind, m.c[0], m.c[1], m.c[2], m.al * Math.min(1, (1 - m.t / m.life) * 2.5), 0); }
       this.marks.length = w; w = 0;
       for (const l of this.lines) { l.t += dt; if (l.t >= l.life) continue; this.lines[w++] = l; const f = 1 - l.t / l.life; this.beams.put(l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2], l.w, l.c[0], l.c[1], l.c[2], l.al * f); }
@@ -141,6 +141,10 @@
       for (const c of this.chunks) { c.t += dt; if (c.t >= c.life) continue; this.chunks[w++] = c; c.vy -= 9 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.r += c.w * dt; const g = this.world ? this.world.raw(c.x, c.z) + 0.04 : 0; if (c.y < g) { c.y = g; c.vy *= -0.35; c.vx *= 0.5; c.vz *= 0.5; c.w *= 0.4; } }
       this.chunks.length = w;
       this.shake *= Math.exp(-dt * 5);
+    }
+    lamps(lit) { // the four strongest lights go to the shader of units and buildings
+      const S = G.shared, L = S.uLamp.value; lit.sort((a, b) => b.s0 * (1 - b.t / b.life) - a.s0 * (1 - a.t / a.life)); S.uLamps.value = Math.min(4, lit.length);
+      for (let i = 0; i < 4 && i < lit.length; i++) { const p = lit[i], q = 1 - p.t / p.life, k = 2.4 * q * Math.min(1.6, 0.5 + p.s0 / 7); L[i].set(p.x, p.y + 0.5 + p.s0 * 0.08, p.z, p.s0 * 0.8); S.uLit.value[i].set(p.c[0] * k, p.c[1] * k, p.c[2] * k); }
     }
     flush() { this.air.flush(); this.gnd.flush(); this.drops.flush(); this.beams.flush(); }
   }

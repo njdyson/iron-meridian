@@ -38,6 +38,15 @@
     chunk() { const g = new THREE.BoxGeometry(1, 0.6, 1.4).toNonIndexed(), n = g.attributes.position.count, c = new Float32Array(n * 3).fill(0.4), m = new Float32Array(n * 3); for (let i = 0; i < n; i++) { m[i * 3] = 0.8; m[i * 3 + 2] = 1; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aMask', new THREE.BufferAttribute(m, 3)); return g; }
     // 0 is the full picture. Each step up gives slower machines less to draw. Sharpness goes last, because small units blur first.
     // 1: smaller shadow map, no grass. 2: shadows redrawn every other frame. 3 to 5: fewer pixels. 4 and 5: no shadows.
+    // Light snow in the cold, a little blown dust in the desert. Each flake has its place on the map and its own fall, so nothing is kept between frames. Few and small, so that they never hide a unit, and left out as soon as frames are slow.
+    weather() {
+      const k = this.world.map.theme; if (this.lv > 0 || k === 'temperate') return; const A = this.fx.air, F = this.focus, t = this.t, snow = k === 'snow', n = snow ? 260 : 9, B = snow ? this.ride ? 16 : Math.max(14, F.r * 2.4) : F.r * 3, H = snow ? 7 : 1, wrap = (v, c) => v - Math.floor((v - c) / B + 0.5) * B; // B: the patterns repeat after so many cells
+      for (let i = 0; i < n; i++) {
+        const a = i * 0.618034 % 1, b = i * 0.754878 % 1, c = i * 0.569840 % 1;
+        if (snow) { const s = 0.7 + c * 0.6, y = H - (t * s + b * H * 7) % H, x = wrap(a * B + t * 0.5 + Math.sin(t * 0.9 + i) * 0.25, F.x), z = wrap(b * B * 13 + t * 0.2 + Math.cos(t * 0.7 + i * 2) * 0.25, F.z); A.put(x, y, z, 0.05 + c * 0.05, 0, 0, 0.95, 0.97, 1, 0.8 * Math.min(1, y * 2, (H - y) * 2), 0); }
+        else { const x = wrap(a * B + t * (1.1 + c), F.x), z = wrap(b * B * 3 + t * 0.35, F.z), e = Math.min(1, 3 - 6 * Math.abs((x - F.x) / B), 3 - 6 * Math.abs((z - F.z) / B)) * (0.5 + 0.5 * Math.sin(t * 0.3 + i * 2)); if (e > 0) A.put(x, 0.5 + c * 0.5, z, 4 + b * 4, (a - 0.5) * 0.8, 1, 0.72, 0.55, 0.36, 0.09 * e, 0); }
+      }
+    }
     level(n) {
       if (n === this.lv) return; this.lv = n; this.quality = n < 1 ? 1536 : n < 2 ? 1280 : 1024; const w = this.world; this.fit(); if (!w) return;
       const s = w.sun; s.castShadow = n < 4; if (s.shadow.mapSize.x !== this.quality) w.shadows(this.quality); w.plain = n > 0; w.px = 1e9;
@@ -73,7 +82,7 @@
       const nr = Math.min(1, Math.max(0, (CLOSE - d) / 3)), pt = this.over(this.pitch - 0.24 * nr, nr, d), gy = Math.max(0, this.world.raw(this.x, this.z)) * nr; this.near = nr > 0 && !(this.lv > 2); G.shared.uNear.value = nr; G.shared.uGrit.value = this.lv > 1 ? 0 : nr; this.lift += (gy - this.lift) * 0.12; if (!nr) this.lift = 0;
       const y = Math.cos(pt) * d, h = Math.sin(pt) * d + this.lift;
       c.position.set(this.x + Math.sin(this.yaw) * y + j(), h + j(), this.z + Math.cos(this.yaw) * y + j()); c.lookAt(this.x, this.lift, this.z); c.updateMatrixWorld();
-      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; this.world.fitSun(c, this.yaw); const b = this.sees(); this.world.face(Math.round(this.yaw / Math.PI * 2 - 0.5)); this.world.finer(this.near); this.world.cull(this.x, this.z, b, this.ax); this.world.grass(this.x, this.z, b, this.near, this.ax);
+      const r = d * 0.42 * Math.max(1, Math.min(1.9, c.aspect)); this.focus = { x: this.x, z: this.z, r }; G.shared.uSoft.value = this.lv > 0 || d > 34 ? 0 : 1.2 / this.quality; this.world.fitSun(c, this.yaw); const b = this.sees(); this.world.face(Math.round(this.yaw / Math.PI * 2 - 0.5)); this.world.finer(this.near); this.world.cull(this.x, this.z, b, this.ax); this.world.grass(this.x, this.z, b, this.near, this.ax);
     }
     // Up close a building can stand between the camera and what it looks at. Then the camera rises until it sees over the roof.
     over(pt, nr, d) {
@@ -219,7 +228,7 @@
       this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, c.team ? 0 : G.scar(2, 0.7, 1)); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) { this.laying(this.plot.cells, [0.45, 1, 0.4], 0.85); this.laying(this.plot.bad, [1, 0.2, 0.12], 0.85); } if (this.todo && this.todo.length) this.laying(this.todo, [0.95, 0.85, 0.45], 0.4);
       if (this.want) { const [set, k] = this.want; set[k] = G.models[set === this.hi ? 'hi' : 'lo'](k); this.want = null; }
-      if (this.ride) this.arms(this.ride);
+      if (this.ride) this.arms(this.ride); this.weather();
       this.commit(); fx.flush(); const sm = this.r.shadowMap; this.odd = !this.odd; sm.autoUpdate = !(this.lv > 1 && this.odd) || this.world.fresh; this.world.fresh = false;
       this.r.info.render.frame++; // three sends new positions once per frame number, and would skip them in every frame without a shadow pass
       this.r.render(this.scene, this.cam);
