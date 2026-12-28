@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, CHARGE, SPAN, MASON, BED, DIFF, CREW, RAM, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, CHARGE, SPAN, MASON, BED, DIFF, CREW, RAM, LAST, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -51,11 +51,11 @@
         return {
           mates, start: seats[i], // mates: one bit for each player on this side, this one included
           id: i, name: p.name, color: p.color, ai: p.ai || null, alive: true,
-          plans: [], plants: [], hull: 1, slow: 1, vets: {}, dark: 0, peek: [], mill: false, drill: 0,
+          plans: [], plants: [], hull: 1, slow: 1, vets: {}, dark: 0, peek: [], mill: false, drill: 0, most: 0, // most: buildings at their height
           credits: o.credits, supply: 0, drain: 0, low: false, radar: false,
           rate: d ? d.rate : 1, income: d ? d.income : 1,
           q: { bld: null, def: null, inf: [], veh: [], air: [] },
-          expl: new Uint8Array(NN), vis: new Uint8Array(NN),
+          expl: new Uint8Array(NN), vis: new Uint8Array(NN), last: new Int32Array(NN), // last: the tick each place was last in sight, for explorers. One cell in nine, and only kept for the first of a side
           crew: 0, stat: { built: 0, lost: 0, killed: 0, razed: 0, mined: 0, spent: 0 }, brain: null,
         };
       });
@@ -566,17 +566,19 @@
       const L = u.ord.loop; if (!L) { this.order(u, { t: 'idle' }); return; } L.got.add(u.id); if (!L.at) L.at = this.tick;
       const us = L.ids.map(i => this.get(i)).filter(e => e && !e.dead && !e.in && e.ord.loop === L); if (us.every(e => L.got.has(e.id)) || this.tick - L.at > 12 * TPS) this.leg(L, us);
     }
-    // Exploring: on to the nearest ground this side hasn't seen, away from where its other explorers are heading, until none is left. Looks at one cell in nine, and only when it needs somewhere new
+    // Exploring: on to the nearest ground this side hasn't seen, away from where its other explorers are heading. When none is left, on to what nobody has looked at for longest, for as long as the order stands. Looks at one cell in nine, and only when it needs somewhere new
     explore(u, o) {
-      if (o.i >= 0 && (this.tick + u.id) % 10 === 0 && this.players[u.p].expl[o.i]) o.i = -1;
+      const P = this.players[u.p]; if (o.i >= 0 && (this.tick + u.id) % 10 === 0 && (o.again ? P.vis : P.expl)[o.i]) o.i = -1;
       if (o.i >= 0 && !u.goal) { if (++o.tries > 3) { if (o.skip.length < 60) o.skip.push(o.i); o.i = -1; } else this.go(u, o.i % N + 0.5, (o.i / N | 0) + 0.5); }
-      if (o.i >= 0 || (this.tick + u.id) % 6) return; // a crowd takes turns to choose
-      const expl = this.players[u.p].expl, reg = u.fly ? 0 : this.regionOf(u), R = u.hov ? this.regionH : this.region, busy = this.units.filter(e => e !== u && !e.dead && e.p === u.p && e.ord.t === 'explore' && e.ord.i >= 0).map(e => e.ord.i); let b = -1, bd = INF;
+      if (o.i >= 0 || (this.tick + u.id) % 6 || o.rest > this.tick) return; // a crowd takes turns to choose
+      const seen = this.players.find(q => P.mates >> q.id & 1).last, reg = u.fly ? 0 : this.regionOf(u), R = u.hov ? this.regionH : this.region, busy = this.units.filter(e => e !== u && !e.dead && e.p === u.p && e.ord.t === 'explore' && e.ord.i >= 0).map(e => e.ord.i); let b = -1, bd = INF, r = -1, rs = 0;
       for (let y = 1; y < N; y += 3) for (let x = 1; x < N; x += 3) {
-        const i = y * N + x; if (expl[i] || (!u.fly && (R[i] !== reg || !this.pass(i, u.hov))) || o.skip.includes(i) || !this.within(u.p, x, y)) continue;
-        let d = hyp(x - u.x, y - u.y); if (d >= bd) continue; for (const j of busy) { const g = hyp(j % N - x, (j / N | 0) - y); if (g < 24) d += 24 - g; } if (d < bd) { bd = d; b = i; }
+        const i = y * N + x; if (P.vis[i] || (P.expl[i] && b >= 0) || (!u.fly && (R[i] !== reg || !this.pass(i, u.hov))) || o.skip.includes(i) || !this.within(u.p, x, y)) continue;
+        let d = hyp(x - u.x, y - u.y); if (!P.expl[i] && d >= bd) continue; for (const j of busy) { const g = hyp(j % N - x, (j / N | 0) - y); if (g < 24) d += 24 - g; }
+        if (!P.expl[i]) { if (d < bd) { bd = d; b = i; } } else { const v = (this.tick - seen[i]) / (d + 10); if (v > rs) { rs = v; r = i; } }
       }
-      if (b < 0) { this.order(u, { t: 'idle' }); this.emit('explored', { p: u.p, id: u.id, x: u.x, y: u.y }); return; }
+      if (b < 0) { if (!o.again) { o.again = 1; this.emit('explored', { p: u.p, id: u.id, x: u.x, y: u.y }); } b = r; }
+      if (b < 0) { o.skip = []; o.rest = this.tick + 2 * TPS; return; } // everything is in sight, or out of reach: look again shortly
       o.i = b; o.tries = 0; this.go(u, b % N + 0.5, (b / N | 0) + 0.5);
     }
     guard(u, o, w) {
@@ -1331,15 +1333,20 @@
         for (const u of this.inside()) if (eyes >> u.p & 1) stamp(u, U[u.type].sight + (u.crew ? CREW[u.type].sight : 0));
         for (const b of this.blds) if (b.p >= 0 && eyes >> b.p & 1) stamp(b, B[b.type].sight + (b.w > 1 ? 1 : 0));
         if (this.truce) this.blind(P);
+        for (let y = 1; y < N; y += 3) for (let x = 1; x < N; x += 3) if (P.vis[y * N + x]) P.last[y * N + x] = this.tick;
         for (const b of this.blds) if (!(b.seen >> P.id & 1)) { const V = b.type === 'house' ? P.expl : P.vis; for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (V[(b.cy + y) * N + b.cx + x]) b.seen |= P.mates; }
         for (const b of this.bricks) if (P.vis[b.i]) b.seen |= P.mates;
       }
     }
     growOre() { for (const i of this.oreCells) if (!this.occ[i] && this.ore[i] < this.oreMax[i]) this.ore[i] = Math.min(this.oreMax[i], this.ore[i] + 14); this.oreVer++; }
+    // A player is out once their last building falls, whatever units they have left, a Mobile HQ included (Nick's rule). Derricks and walls don't count
+    // What a player has left that counts, and whether they are down to their last few after having had a proper base: then the page marks those for their rivals
+    stands(p) { return this.blds.filter(b => b.p === p && b.type !== 'derrick' && !b.dead); }
+    cornered(p) { const n = this.stands(p).length; return n > 0 && n <= LAST && this.players[p].most >= LAST * 2; }
     judge() {
       if (this.over) return;
       for (const P of this.players) if (P.alive) {
-        const ok = this.blds.some(b => b.p === P.id && b.type !== 'derrick') || this.units.some(u => u.p === P.id && u.type === 'mcv');
+        const n = this.stands(P.id).length, ok = n > 0; P.most = Math.max(P.most, n);
         if (!ok) { P.alive = false; for (const o of [...this.obs.values()]) if (o.p === P.id) this.obs.delete(o.i); for (const b of this.bricks.slice()) if (b.p === P.id) this.crumble(b); this.bombs = this.bombs.filter(q => q.p !== P.id); for (const u of this.units.concat(this.inside())) if (u.p === P.id) { u.hp = 0; this.kill(u, null); } for (const b of this.blds) if (b.p === P.id && !b.dead) { b.p = -1; b.tgt = 0; b.fix = false; } this.emit('defeat', { p: P.id }); } // their derricks are up for grabs again
       }
       const left = this.players.filter(p => p.alive); // over once everyone left is on one side. winner: one of them
