@@ -17,7 +17,7 @@
       this.mat = G.solid(); this.models = {}; this.hi = {}; this.lo = {}; this.want = null; this.far = false; this.busy = 0; this.near = false; this.lift = 0; this.geos = new Map(); this.sway = 0; this.t = 0; this.quality = 1536; this.ratio = Math.min(2, window.devicePixelRatio || 1);
       this.fx = new G.FX(this.scene);
       for (const k in G.models.make) if (!/^house\d/.test(k)) this.models[k] = G.models.make[k](); this.models.house0 = this.models.house; // the other houses wait for load()
-      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.mineG = G.models.mine(); this.postG = G.models.post(); this.armG = G.models.arm(); this.bagG = G.models.bags(); this.stumpG = G.models.stump(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
+      this.shellG = G.models.shell(); this.missileG = G.models.missile(); this.nukeG = G.models.nuke(); this.droneG = G.models.drone(); this.scafG = G.models.scaffold(); this.chuteG = G.models.chute(); this.mineG = G.models.mine(); this.postG = G.models.post(); this.armG = G.models.arm(); this.bagG = G.models.bags(); this.stumpG = G.models.stump(); this.rub = {}; this.chunkG = this.chunk(); this.flagG = G.models.flag();
       this.cols = COLORS.map(c => new THREE.Color(c.hex)); this.o = new THREE.Object3D(); this.M = new THREE.Matrix4(); this.M2 = new THREE.Matrix4(); this.anim = new Map(); this.w = this.h = 0;
       this.ghost = null; this.sel = new Set(); this.focus = { x: 0, z: 0, r: 20 };
     }
@@ -136,7 +136,7 @@
       const o = this.o, t = this.t, own = this.models[type].inf ? -1 - Math.abs(s.seed || 0) % 97 : 0; // soldiers: below zero, it is whose skin this is (world.js)
       const alt = this.near ? (this.horde ? null : this.hi) : this.far ? this.lo : null; if (alt && !alt[type]) this.want = [alt, type]; // made one a frame, the first time each is needed
       for (const p of (alt && alt[type] || this.models[type]).parts) {
-        if (p.gear && !s.off) continue; // wheels, folded away in the air
+        if (p.craft && !s.craft) continue; if (p.gear && !s.off) continue; // wheels, folded away in the air
         let x = p.x || 0, y = p.y || 0, z = p.z || 0; o.rotation.set(0, 0, p.rz || 0); o.scale.setScalar(1);
         if (p.turret) { const a = -(s.ta || 0), rc = p.recoil ? (s.recoil || 0) * p.recoil : 0, ox = x - rc; if (p.recoil !== undefined) { x = Math.cos(a) * ox; z = -Math.sin(a) * ox; } o.rotation.y = a; }
         else if (p.recoil) { x -= Math.cos(p.rz) * s.recoil * p.recoil; y -= Math.sin(p.rz) * s.recoil * p.recoil; }
@@ -183,7 +183,7 @@
         if (home) { const hard = b.hp > an.hp; an.hp = b.hp; if (hard || an.work > 0) { an.work = hard ? 0.3 : an.work - dt; if (Math.random() < dt * 9) { const q = Math.random() * 6.3, X = b.x + Math.cos(q) * b.w * 0.42, Z = b.y + Math.sin(q) * b.h * 0.42; fx.sparks(X, h + 0.2 + Math.random() * 0.5, Z, 2, 1, [1, 0.85, 0.6]); fx.smoke(X, h + 0.1, Z, 1, 0.3, 0.7, 0.55, 0.22); } } if (b.ruin) { this.fallenHouse(b, h, s); continue; } } // somebody is at work on it
         if (this.ride && this.ride.at === b.id && this.ride.glass && this.ride.zoom > 1.4) continue; // the lamp and the flagpole would fill the scope
         if (b.p >= 0 && !home) { const c = w.worn, k = b.id * 2.4; fx.gnd.put(b.x, h + 0.015, b.y, Math.max(b.w, b.h) * 1.45 + 1.8, k, 8, c.r, c.g, c.b, 0.42 * e, 0); } // trodden earth round it: nearly black and half clear, so shadows still show through
-        this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.75 ? G.scar(1, (0.78 - hp) * 1.25, b.id) : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0 });
+        this.model(home ? 'house' + b.k : b.ruin ? 'ruin' : b.type, home ? this.base(b.x, h, b.y, -(b.rot * Math.PI / 2 + 0.05), false, 1.05) : this.base(b.x, h + 0.03 - (1 - e) * (top + 0.1), b.y, b.r4 * Math.PI / 2, false), { ta: b.pt + wrap(b.ta - b.pt) * al, team: home ? G.models.tint(b.id, s.map.theme) : this.color(b.p), recoil: Math.max(0, 1 - (s.tick + al - (b.shot || -99)) / 8), seed: b.id * 1.7, hit: Math.max(0, 0.22 - (s.tick + al - b.hit) * 0.05), dmg: hp < 0.75 ? G.scar(1, (0.78 - hp) * 1.25, b.id) : 0, off: b.p >= 0 && s.players[b.p].low && (b.type === 'radar' || b.type === 'arc'), missile: b.arms ? 1 : b.mis ? b.mis.prog : 0, craft: b.set });
         if (home) { const p = b.men.length ? this.holder(b) : -1; if (p >= 0) this.push(this.flagG, this.base(b.x + 0.25, h + this.kind(b).top - 0.1, b.y, Math.sin(this.t * 2.3 + b.id) * 0.25 - 0.6 + this.yaw - Math.PI / 4), this.color(p), 0, 0); }
         an.a += dt; if (b.ruin) { if (an.a > 0.3) { an.a = 0; fx.smoke(b.x + 0.7, h + 0.35, b.y, 1, 0.24, 2.2, 0.12, 0.7); } continue; } // a thin trail from the well
         if (up < 1) { const o = this.o; o.position.set(b.x, h, b.y); o.rotation.set(0, 0, 0); o.scale.set(b.w - 0.1, Math.min(1, 1.6 * (1 - up) + 0.25) * (top * 0.8 + 0.1), b.h - 0.1); o.updateMatrix(); this.push(this.scafG, o.matrix, NEUTRAL, 0, 0); if (Math.random() < dt * 5) fx.sparks(b.x + (Math.random() - 0.5) * b.w, h + e * top, b.y + b.h * 0.45, 3, 1, [0.7, 0.85, 1]); if (an.a > 0.05) { an.a = 0; const q = Math.random() * 6.3; fx.smoke(b.x + Math.cos(q) * b.w * 0.55, h + 0.1, b.y + Math.sin(q) * b.h * 0.55, 1, 0.5, 0.8, 0.5, 0.25); } continue; }
@@ -214,7 +214,7 @@
         }
       }
       if (this.t - (this.lastGc || 0) > 5) { this.lastGc = this.t; for (const k of this.anim.keys()) if (!s.ents.has(k)) this.anim.delete(k); }
-      for (const q of s.shots) this.shot(q, al, dt);
+      for (const q of s.shots) this.shot(q, al, dt); this.scouts(al, near);
       this.obstacles(near); this.logs(near, al); this.walls(near); this.fuses(); this.spans(near, live, dt);
       this.remains(dt, near); const o = this.o; for (const c of fx.chunks) { o.position.set(c.x, c.y, c.z); o.rotation.set(c.r, c.r * 0.7, c.r * 0.4); o.scale.setScalar(c.s); o.updateMatrix(); this.push(this.chunkG, o.matrix, c.team || this.grey || (this.grey = new THREE.Color(0.12, 0.11, 0.1)), 0, c.team ? 0 : G.scar(2, 0.7, 1)); if (c.vy > 0.3 && Math.random() < 0.25) fx.smoke(c.x, c.y, c.z, 1, 0.14, 0.6, 0.15, 0.1); }
       this.marks(al); fx.update(dt, this.focus); if (this.ghost) this.ghosts(); if (this.plot) { this.laying(this.plot.cells, [0.45, 1, 0.4], 0.85); this.laying(this.plot.bad, [1, 0.2, 0.12], 0.85); } if (this.todo && this.todo.length) this.laying(this.todo, [0.95, 0.85, 0.45], 0.4);
@@ -386,6 +386,19 @@
       if (rk) { fx.smoke(x, y, z, 1, 0.17, 0.7, 0.72, 0.05); fx.flash(x, y, z, 0.4, [1, 0.6, 0.25], 0.06); } else fx.flash(x, y, z, 0.42, [1, 0.8, 0.5], 0.05); void dt;
     }
 
+    // Drones in the air: up from the rail, round over the middle of the map, and home again at the end. Only a picture, since nothing can reach one.
+    // Rivals see one only where they see the ground below it
+    scouts(al, near) {
+      const s = this.sim, up = G.data.DRONE.up, o = this.o, R = N * 0.27, ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+      for (const b of s.blds) {
+        if (!b.aloft || b.dead) continue; const T = up - (b.aloft - s.tick - al) / TPS, h = this.world.raw(b.x, b.y) + 0.57;
+        const at = t => { const k = ease(Math.min(t / 14, (up - t) / 14)), a = t * 0.05 + Math.atan2(b.y - N / 2, b.x - N / 2), run = Math.min(t, 3) * 1.2 + b.x; return [run + (N / 2 + Math.cos(a) * R - run) * k, h + Math.min(t, 3) * 0.36 * (1 - k) + (5.5 - h) * k, b.y + 0.42 + (N / 2 + Math.sin(a) * R - b.y - 0.42) * k]; };
+        const p = at(T), q = at(Math.min(up, T + 0.1)), dx = q[0] - p[0], dz = q[2] - p[2], l = hyp(dx, dz); if (!near(p[0], p[2], 8)) continue;
+        if (this.viewer >= 0 && !s.ally(this.viewer, b.p) && !(p[0] >= 0 && p[2] >= 0 && p[0] < N && p[2] < N && s.players[this.viewer].vis[(p[2] | 0) * N + (p[0] | 0)])) continue;
+        o.position.set(...p); o.rotation.set(0.12, l > 1e-4 ? -Math.atan2(dz, dx) : 0, Math.atan2(q[1] - p[1], l || 1), 'YXZ'); o.scale.setScalar(1.25); o.updateMatrix(); o.rotation.order = 'XYZ'; this.push(this.droneG, o.matrix, this.color(b.p), 0, 0);
+      }
+    }
+
     // ---------- turning events into pictures ----------
     event(e) {
       if (e.t === 'warp') { this.zap(e.x, e.y); this.zap(e.tx, e.ty); return; }
@@ -443,6 +456,7 @@
           fx.shake = Math.max(fx.shake, 0.5); for (let i = 0, n = Math.round(d.len * 0.8); i < n; i++) { const [x, z] = at(); setTimeout(() => { if (this.world === w) { fx.blast(x, 0.1, z, 0.7 + Math.random() * 0.5); this.splash(x, z, 5); } }, i * 70); } for (let i = 0; i < 14; i++) { const [x, z] = at(); fx.smoke(x, 0.1, z, 1, 1, 3, 0.4, 0.5); } break;
         }
         case 'rank': fx.wave(e.x, y + 0.1, e.y, 2, 0.6, [1, 0.9, 0.4]); fx.sparks(e.x, y + 0.6, e.y, 14, 1.8, [1, 0.85, 0.35]); break;
+        case 'drone': fx.smoke(e.x - 0.6, y + 0.3, e.y + 0.42, 8, 0.4, 1.2, 0.7, 0.3); break;
         case 'launch': fx.smoke(e.x, y + 0.3, e.y, 24, 1.1, 2.6, 0.65, 0.3); fx.shake = Math.max(fx.shake, 0.25); break;
         case 'burst': if (e.type === 'atom') { // no lightning: a white flash, a ring of dust and a tall column of smoke
           fx.flash(e.x, y + 1, e.y, e.r * 3.2, [1, 0.95, 0.8], 0.7); fx.flash(e.x, y + 2, e.y, e.r * 1.5, [1, 0.6, 0.25], 1.6); fx.wave(e.x, y + 0.15, e.y, e.r * 2.3, 1.1, [1, 0.75, 0.4]); fx.wave(e.x, y + 0.2, e.y, e.r * 1.6, 1.6, [0.8, 0.5, 0.3]);
@@ -470,7 +484,7 @@
       const keep = this.push, hidden = this.world; this.t = 0.4; this.near = this.far = false; G.shared.uPlain.value = 0; // icons always use the full models
       for (const k of only || Object.keys(this.models)) {
         const list = []; this.push = (g, M, tm) => { const G2 = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color', 'aMask']) G2.setAttribute(a, g.attributes[a]); G2.setAttribute('iTeam', new THREE.InstancedBufferAttribute(new Float32Array([tm.r, tm.g, tm.b]), 3)); G2.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(2), 2)); const m = new THREE.InstancedMesh(G2, this.mat, 1); m.setMatrixAt(0, M); m.frustumCulled = false; S.add(m); list.push(m); };
-        const u = U[k], a = u ? 0.35 : 0; this.model(k, new THREE.Matrix4().makeRotationY(u ? -0.15 : 0), { ta: a ? -0.5 : 0.4, team, walk: 0.8, move: 0, aim: 1, load: 1, seed: 1, missile: 1, recoil: 0 });
+        const u = U[k], a = u ? 0.35 : 0; this.model(k, new THREE.Matrix4().makeRotationY(u ? -0.15 : 0), { ta: a ? -0.5 : 0.4, team, walk: 0.8, move: 0, aim: 1, load: 1, seed: 1, missile: 1, craft: 1, recoil: 0 });
         const box = new THREE.Box3(); for (const m of list) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox.clone(), M = new THREE.Matrix4(); m.getMatrixAt(0, M); box.union(b.applyMatrix4(M)); }
         box.min.y = Math.max(box.min.y, 0); const ce = box.getCenter(new V3()), r = box.getSize(new V3()).length() / 2, d = r / Math.tan(12 * Math.PI / 180) * (u ? 0.92 : 0.86);
         cam.position.set(ce.x + d * 0.6, ce.y + d * 0.5, ce.z + d * 0.62); cam.lookAt(ce); this.r.clear(); this.r.render(S, cam); x.clearRect(0, 0, w, h); x.drawImage(this.r.domElement, 0, 0, w, h); out[k] = c.toDataURL('image/png'); for (const m of list) { S.remove(m); m.geometry.dispose(); }

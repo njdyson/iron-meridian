@@ -460,6 +460,9 @@
   const missile = () => P().cyl(0, 0, 0, 0.045, 0.045, 0.3, C.cream, { ax: 'x', s: 8 }).cyl(0.19, 0, 0, 0.045, 0.005, 0.1, C.red, { ax: 'x', s: 8 }).box(-0.13, -0.09, 0, 0.09, 0.18, 0.012, C.dark, { b: 0 }).box(-0.13, -0.006, 0, 0.09, 0.012, 0.18, C.dark, { b: 0 }).done();
   const nuke = () => P().cyl(0, -0.55, 0, 0.24, 0.24, 1.0, C.cream, { s: 14 }).cyl(0, 0.45, 0, 0.24, 0.02, 0.55, C.red, { s: 14 }).box(0, -0.6, 0, 0.72, 0.3, 0.03, C.dark, { b: 0 }).box(0, -0.6, 0, 0.03, 0.3, 0.72, C.dark, { b: 0 }).done();
 
+  // A scout drone with long thin wings, nose along x: on its rail at the station, and in the air
+  const scout = () => P().cyl(0, 0, 0, 0.075, 0.075, 0.5, C.cream, { ax: 'x', s: 10 }).sph(0.27, 0.025, 0, 0.1, C.cream, { s: 10, v: 7 }).cyl(-0.32, 0, 0, 0.03, 0.075, 0.16, C.cream, { ax: 'x', s: 10 }).box(0.02, 0.05, 0, 0.17, 0.025, 1.5, C.team, { t: 1, b: 0.008 }).box(-0.34, 0.04, 0.09, 0.12, 0.2, 0.02, C.team, { t: 1, rx: 0.6, b: 0 }).box(-0.34, 0.04, -0.09, 0.12, 0.2, 0.02, C.team, { t: 1, rx: -0.6, b: 0 }).cyl(-0.14, 0.09, 0, 0.05, 0.05, 0.22, C.dark, { ax: 'x', s: 8 }).sph(0.2, -0.09, 0, 0.05, C.black, { s: 8, v: 6 });
+
   // A tuft of grass blades, seen only close up. Normals point up, so it is lit like the ground it stands on.
   function blades(n) {
     const r = G.map.rng(77), p = [], h = []; for (let i = 0; i < n; i++) { const a = r() * 6.283, x = (r() - 0.5) * 0.3, z = (r() - 0.5) * 0.3, H = 0.07 + r() * 0.12, W = 0.006 + r() * 0.006, lx = Math.cos(a), lz = Math.sin(a), b = H * (0.3 + r() * 0.5), mx = x + lx * b * 0.35, mz = z + lz * b * 0.35, wx = -lz * W, wz = lx * W;
@@ -468,5 +471,5 @@
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  G.models = { make, hi, lo, blades, pine, leafy, stump, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, lo, blades, pine, leafy, stump, cactus, boulder, tuft, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, drone: () => scout().done(), rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, scout, soldier, body, sleeve, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

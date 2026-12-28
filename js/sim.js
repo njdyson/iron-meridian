@@ -3,7 +3,7 @@
 // whatever state it finds. Same seed + same commands = same battle, which is
 // what save/resume uses today and what lockstep multiplayer would use later.
 (function (G) {
-  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, CHARGE, SPAN, MASON, BED, DIFF, CREW, RAM, LAST, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
+  const { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, DRONE, LAY, CHARGE, SPAN, MASON, BED, DIFF, CREW, RAM, LAST, LOAD } = G.data, DIG = Math.round(10 * PACE.dig);
   const { T, N, along, across } = G.map;
   const NN = N * N, DT = 1 / TPS, INF = 1e9, FACE = [[0, 1], [-1, 0], [0, -1], [1, 0]], OUT = [Math.PI / 2, Math.PI, -Math.PI / 2, 0]; // the ways a building can face, and the same as angles
   const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -111,7 +111,7 @@
       if (this.held) this.riders();
       this.fly();
       this.sweep();
-      if (this.tick % 5 === 0) { this.watchSpies(); this.sight(); }
+      if (this.tick % 5 === 0) { this.watchSpies(); this.flights(); this.sight(); }
       if (this.tick % 400 === 0) this.growOre();
       if (this.tick % 20 === 0) this.judge();
     }
@@ -194,6 +194,9 @@
         }
         case 'missile': { const b = this.get(c.id); if (!this.noMissile(p, b)) b.want++; break; }
         case 'scrap': { const b = this.get(c.id); if (b && b.type === 'silo' && b.p === p && !b.dead) this.scrap(b); break; }
+        case 'drone': { const b = this.get(c.id); if (!this.noDrone(p, b)) b.uav = { prog: 0, paid: 0 }; break; }
+        case 'undrone': { const b = this.get(c.id); if (this.station(p, b)) this.undrone(b); break; }
+        case 'sendup': this.sendUp(p, this.get(c.id)); break;
         case 'jump': this.jump(p, this.get(c.id), c.x, c.y); break;
         case 'super': this.launch(P, c.x, c.y); break;
         case 'truce': this.vote(p, c.on !== false); break;
@@ -855,7 +858,7 @@
       if (type === 'house' && !home) home = { k: 0, rot: 0 }; const d = home ? Object.assign({}, HOMES[home.k], G.map.homeSize(home)) : Object.assign({}, B[type], this.span(type, r4));
       const b = {
         id: this.nid++, type, p, cx, cy, w: d.w, h: d.h, x: cx + d.w / 2, y: cy + d.h / 2, hp: d.hp, max: d.hp, armor: 'bldg', r: Math.max(d.w, d.h) / 2,
-        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, arms: 0, want: 0, mis: null, warm: 0, turn: 0,
+        up: instant ? 1 : 0, wp: d.w1 || null, ta: G.num.atan2(N / 2 - cy - d.h / 2, N / 2 - cx - d.w / 2), pt: 0, cd: 0, tgt: 0, seen: 0, rally: null, prime: false, fix: false, dock: 0, r4, sent: 0, hit: -99, born: this.tick, rank: 0, xp: 0, stun: 0, men: [], door: null, spot: 0, arms: 0, want: 0, mis: null, uav: null, set: 0, aloft: 0, warm: 0, turn: 0,
       };
       b.pt = b.ta; if (home) { b.k = home.k; b.rot = home.rot; }
       this.blds.push(b); this.ents.set(b.id, b);
@@ -934,6 +937,7 @@
         if (advance(it, B[it.type], this.count(P.id, 'hq'))) { it.ready = true; this.emit('ready', { p: P.id, type: it.type }); }
       }
       for (const b of this.blds) if (b.want && b.p === P.id && !b.dead) { b.mis = b.mis || { prog: 0, paid: 0 }; if (advance(b.mis, MISSILE, 1)) { b.mis = null; b.want--; b.arms++; this.emit('superready', { p: P.id, id: b.id }); } }
+      for (const b of this.blds) if (b.uav && b.p === P.id && !b.dead && advance(b.uav, DRONE, 1)) { b.uav = null; b.set = 1; this.emit('droneready', { p: P.id, id: b.id }); }
       for (const [k, home] of [['inf', 'barracks'], ['veh', 'factory'], ['air', 'airpad']]) {
         const q = P.q[k]; if (!q.length) continue; const D = U[q[0].type];
         const from = this.blds.filter(b => b.p === P.id && b.type === (D.from || home) && !b.dead && b.up >= 1);
@@ -1102,7 +1106,7 @@
       this.emit('burst', { p: b.p, type: b.type, x: b.x, y: b.y, r }); // after what it destroyed, so that it is the last thing the page says
     }
     raze(b, by) { // take a building off the map
-      while (b.want) this.scrap(b); b.dead = 1;
+      while (b.want) this.scrap(b); this.undrone(b); this.comeDown(b, true); b.dead = 1;
       for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) this.occ[(b.cy + y) * N + b.cx + x] = 0;
       this.reserve(); this.ver++; this.power(); if (b.men.length) this.spill(b, by);
     }
@@ -1225,7 +1229,7 @@
       if (u.type === 'spy') { if (this.canSpy(u.p, b)) { u.dead = 1; u.gone = 1; this.infiltrate(u, b); } else this.order(u, { t: 'idle' }); return; }
       u.dead = 1; u.gone = 1;
       if (this.defuse(b)) this.emit('defused', { p: u.p, x: b.x, y: b.y, type: b.type }); if (this.ally(u.p, b.p)) { b.hp = b.max; b.fix = false; this.power(); this.emit('fixed', { p: u.p, x: b.x, y: b.y }); return; }
-      if (b.men.length) this.unload(b); while (b.want) this.scrap(b); const old = b.p, ruin = b.ruin; if (ruin) { b.ruin = 0; b.hp = b.max; } b.p = u.p; b.rally = null; b.prime = false; b.fix = false; b.tgt = 0; b.seen |= this.players[u.p].mates;
+      if (b.men.length) this.unload(b); while (b.want) this.scrap(b); this.undrone(b); this.comeDown(b, true); const old = b.p, ruin = b.ruin; if (ruin) { b.ruin = 0; b.hp = b.max; } b.p = u.p; b.rally = null; b.prime = false; b.fix = false; b.tgt = 0; b.seen |= this.players[u.p].mates;
       if (b.type === 'derrick' && !ruin) this.players[u.p].credits += 500; // nothing left in the tanks of a wreck
       this.power(); this.emit('capture', { p: u.p, old, ruin, type: b.type, x: b.x, y: b.y });
     }
@@ -1332,6 +1336,7 @@
         for (const u of this.units) if (eyes >> u.p & 1) stamp(u, U[u.type].sight + (u.crew ? CREW[u.type].sight : 0));
         for (const u of this.inside()) if (eyes >> u.p & 1) stamp(u, U[u.type].sight + (u.crew ? CREW[u.type].sight : 0));
         for (const b of this.blds) if (b.p >= 0 && eyes >> b.p & 1) stamp(b, B[b.type].sight + (b.w > 1 ? 1 : 0));
+        if (this.overhead(P.id)) { P.vis.fill(1); P.expl.fill(1); }
         if (this.truce) this.blind(P);
         for (let y = 1; y < N; y += 3) for (let x = 1; x < N; x += 3) if (P.vis[y * N + x]) P.last[y * N + x] = this.tick;
         for (const b of this.blds) if (!(b.seen >> P.id & 1)) { const V = b.type === 'house' ? P.expl : P.vis; for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (V[(b.cy + y) * N + b.cx + x]) b.seen |= P.mates; }
@@ -1356,7 +1361,7 @@
     sum() {
       let h = this.tick; const mix = v => { h = (Math.imul(h ^ (v | 0), 16777619) + 12345) | 0; };
       for (const u of this.units.concat(this.inside())) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); mix(u.in); }
-      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.arms * 16 + b.want); mix(b.warm); if (b.mis) mix(b.mis.prog * 1e6); } for (const b of this.spans) { mix(b.hp * 10); mix(b.dead); } for (const b of this.bricks) { mix(b.id); mix(b.hp * 10); } for (const q of this.bombs) mix(q.at); mix(this.felled.length); for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
+      for (const b of this.blds) { mix(b.id); mix(b.hp * 10); mix(b.p); mix(b.arms * 16 + b.want); mix(b.warm); if (b.mis) mix(b.mis.prog * 1e6); if (b.uav) mix(b.uav.prog * 1e6); mix(b.set); mix(b.aloft); } for (const b of this.spans) { mix(b.hp * 10); mix(b.dead); } for (const b of this.bricks) { mix(b.id); mix(b.hp * 10); } for (const q of this.bombs) mix(q.at); mix(this.felled.length); for (const o of this.obs.values()) { mix(o.i); mix(o.hp * 10); } for (const p of this.players) mix(p.credits);
       return h;
     }
   }

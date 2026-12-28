@@ -80,6 +80,7 @@
         if (!n('strip') && this.jets < 5 && n('lab') && n('airpad') && sec > 520 && P.credits > 2600 && s.allowed(P.id, 'strip')) return spare < 50 ? 'power' : 'strip';
         if (n('lab') && !n('silo') && spare < 150) return 'power';
         if (n('lab') && !n('gate') && P.credits > 3200 && (n('silo') || sec > 700) && s.allowed(P.id, 'gate')) return spare < 260 ? 'power' : 'gate'; // room for the second one too
+        if (n('silo') && !n('drones') && P.credits > 5000 && s.allowed(P.id, 'drones')) return spare < 80 ? 'power' : 'drones';
       }
       if (P.credits > 3500 && n('factory') < 2) return 'factory';
       if (!n('atom') && n('lab') && spare < 150 && P.credits > 3200 && s.allowed(P.id, 'atom')) return 'atom';
@@ -298,9 +299,9 @@
       const men = this.army().filter(u => u.armor === 'inf' && u.w && !u.dug && !u.bed && !this.post.has(u.id) && u.ord.t === 'idle' && !u.tgt && !this.wave.has(u.id) && hyp(u.x - b.x, u.y - b.y) < 25).slice(0, B.airpad.seats); if (men.length < 6) return;
       this.squad = { at: b.id, ids: men.map(u => u.id), until: s.tick + 40 * TPS }; this.cmd({ t: 'load', ids: men.map(u => u.id), id: b.id });
     }
-    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, armoury: 3, strip: 6, airpad: 4, works: 4, camp: 6, dynamo: 6 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
+    soft(air) { let b = null, bs = 0; for (const q of this.s.blds) if (this.foe(q) && !q.dead && (q.seen >> this.P.id & 1)) { const v = ({ refinery: 5, power: 5, mill: 4, derrick: 4, radar: 4, lab: 4, armoury: 3, strip: 6, drones: 5, airpad: 4, works: 4, camp: 6, dynamo: 6 }[q.type] || 0) - this.guard(q) * 2 - (air ? this.guard(q, true) * 1.5 : 0) + this.s.rnd(); if (v > bs) { bs = v; b = q; } } return b; }
     spying(u) { // into the building it is likeliest to reach that has something worth taking
-      const { s, P } = this; let b = null, bs = 1e9; for (const q of s.blds) if (this.foe(q) && (q.seen >> P.id & 1)) { const l = s.loot(P.id, q); if (!l) continue; let v = hyp(q.x - u.x, q.y - u.y) * 0.5 + { plan: 0, dark: 25, vets: 5, cash: 12, peek: 30, silo: 0 }[l.k] + s.rnd() * 10; for (const e of s.blds) if (e.p === q.p && SPY.see[e.type] && hyp(e.x - q.x, e.y - q.y) < SPY.see[e.type]) v += 12; if (v < bs) { bs = v; b = q; } }
+      const { s, P } = this; let b = null, bs = 1e9; for (const q of s.blds) if (this.foe(q) && (q.seen >> P.id & 1)) { const l = s.loot(P.id, q); if (!l) continue; let v = hyp(q.x - u.x, q.y - u.y) * 0.5 + { plan: 0, dark: 25, vets: 5, cash: 12, peek: 30, silo: 0, drone: 10 }[l.k] + s.rnd() * 10; for (const e of s.blds) if (e.p === q.p && SPY.see[e.type] && hyp(e.x - q.x, e.y - q.y) < SPY.see[e.type]) v += 12; if (v < bs) { bs = v; b = q; } }
       if (b) this.cmd({ t: 'enter', ids: [u.id], id: b.id });
     }
 
@@ -339,6 +340,7 @@
       }
       this.garrison();
       const silo = s.blds.find(b => b.p === P.id && b.type === 'silo' && !b.dead); if (silo && P.credits > 4000 && silo.want < 1 && !s.noMissile(P.id, silo)) this.cmd({ t: 'missile', id: silo.id });
+      const post = s.blds.find(b => s.station(P.id, b)); if (post) { if (P.credits > 5000 && !post.aloft && !s.noDrone(P.id, post)) this.cmd({ t: 'drone', id: post.id }); if (!s.noFlight(P.id, post)) this.cmd({ t: 'sendup', id: post.id }); } // only with money to spare, and never one after the other without a gap
       if (silo && silo.arms) {
         let best = null, bs = 0;
         for (const b of s.blds) if (this.foe(b)) { let v = 0; for (const c of s.blds) if (c.p === b.p && hyp(c.x - b.x, c.y - b.y) < 5) v += B[c.type].cost + 100; if (v > bs) { bs = v; best = b; } }

@@ -60,6 +60,8 @@
   };
   // Missiles are built to order in a silo, one at a time, and paid for as they go. A player can hold as many as they have war factories.
   const MISSILE = { cost: 2500, time: 112 };
+  // Drones are built to order too, one at a time. up: seconds that one shows the whole map for
+  const DRONE = { cost: 1500, time: 75, up: 300 };
 
   // speed cells/s, r = collision radius, turn = radians/s
   const U = {
@@ -108,7 +110,7 @@
     radar: { name: 'Radar station', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -50, sight: 11, q: 'bld', req: ['hq', 'factory'], tip: 'Switches on the minimap, and opens the way to everything advanced. Needs power.' },
     airpad: { name: 'Airfield', w: 3, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 6, spin: 1, hangar: 4, seats: 8, spill: 0.4, q: 'bld', req: ['hq', 'radar'], tip: 'Builds aircraft, and has room for four. Send up to eight soldiers in and a plane drops them by parachute anywhere you have explored.' },
     strip: { name: 'Runway', w: 5, h: 2, hp: 1300, cost: 1800, time: 18, power: -40, sight: 7, jets: 4, q: 'bld', req: ['hq', 'airpad'], tip: 'Extends your airfield so that it can fly jets. Has places for four. Jets on the ground are lost with it.' },
-    lab: { name: 'Research centre', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar'], tip: 'Opens the missile silo, the nuclear plant, the teleporter and the best aircraft and vehicles.' },
+    lab: { name: 'Research centre', w: 3, h: 2, hp: 1000, cost: 2000, time: 22, power: -80, sight: 6, q: 'bld', req: ['hq', 'radar'], tip: 'Opens the missile silo, the drone station, the nuclear plant, the teleporter and the best aircraft and vehicles.' },
     mill: { name: 'Ore mill', w: 2, h: 2, hp: 1000, cost: 1500, time: 16, power: -40, sight: 5, q: 'bld', req: ['hq', 'radar'], max: 1, tip: 'All ore you bring in is worth 20% more.' },
     armoury: { name: 'Weapons lab', w: 2, h: 2, hp: 1000, cost: 1000, time: 14, power: -30, sight: 5, q: 'bld', req: ['hq', 'radar'], tip: 'Lets you build one or all of the Training centre for advanced troops, Heavy works for vehicles and defences, and Arc works for beams and lightning. If you lose the lab, the ones you have go on working.' },
     camp: { name: 'Training centre', w: 3, h: 2, hp: 800, cost: 1500, time: 30, power: -40, sight: 6, q: 'bld', req: ['hq', 'armoury'], max: 1, tip: 'Opens advanced troops: marksmen, flame troopers and spies. While it stands, soldiers of every kind train a quarter faster and start as veterans, who hit harder and last longer. Its walls are thin.' },
@@ -123,6 +125,7 @@
     battery: { name: 'Rocket battery', w: 1, h: 1, hp: 900, cost: 1000, time: 12, power: -30, sight: 11, w1: 'battery', turret: 4, q: 'def', req: ['hq', 'works'], tip: 'Rockets for both aircraft and vehicles.' },
     bastion: { name: 'Bastion gun', w: 2, h: 2, hp: 1600, cost: 1700, time: 18, power: -50, sight: 11, w1: 'bastion', turret: 1.6, q: 'def', req: ['hq', 'works'], tip: 'A fortress gun with very long range. Slow, and helpless up close.' },
     silo: { name: 'Missile silo', w: 2, h: 2, hp: 1200, cost: 3500, time: 45, power: -120, sight: 5, q: 'def', req: ['hq', 'lab'], max: 1, tip: 'Builds huge missiles, one at a time, when you order them: $2,500 each and about three minutes. You can hold one for each war factory you have. One silo to a player.' },
+    drones: { name: 'Drone station', w: 2, h: 2, hp: 900, cost: 2000, time: 24, power: -60, sight: 6, q: 'bld', req: ['hq', 'lab'], max: 1, tip: 'Builds a drone when you order one: $1,500 and about two minutes. Launch it and you see the whole map for five minutes, with every enemy building and unit on it. If the station is destroyed, the drone comes down with it.' },
     gate: { name: 'Teleporter', w: 2, h: 2, hp: 900, cost: 2500, time: 30, power: -120, sight: 6, q: 'bld', req: ['hq', 'lab'], max: 2, tip: 'Build two, and whoever you send into one comes out at the other. The first goes in your base. The second can go anywhere you have troops on the ground, but not close to an enemy building. Both go dead when power is low.' },
     depot: { name: 'Repair bay', w: 3, h: 2, hp: 1100, cost: 800, time: 12, power: -10, sight: 5, q: 'bld', req: ['hq', 'refinery'], front: 1, spin: 1, max: 4, reach: 25, tip: 'Vehicles drive in one at a time and come out as good as new, for a fee. Can be built far outside your base, so tanks can be mended close to the fighting. Defences can go beside it, but no other buildings.' },
     derrick: { name: 'Oil derrick', w: 2, h: 2, hp: 900, cost: 1000, time: 0, power: 0, sight: 5, req: [], neutral: 1, tip: 'Send an engineer to capture it for steady income. Once it is yours you can build defences beside it. A destroyed one can be repaired by an engineer, who takes it over.' },
@@ -218,8 +221,8 @@
   for (const k in U) { const u = U[k]; u.speed = r2(u.speed * PACE.move); u.time = Math.round(u.time * PACE[u.q]); if (u.turn) u.turn = r2(u.turn * PACE.turn); if (u.turret) u.turret = r2(u.turret * PACE.turn); if (u.heal) u.heal.rate = r2(u.heal.rate * PACE.mend); }
   for (const k in B) { const b = B[k]; if (b.w1 || k === 'tower') b.hp = Math.round(b.hp * PACE.hold / 10) * 10; if (b.q) b.time = Math.round(b.time * PACE[b.q]); if (b.turret) b.turret = r2(b.turret * PACE.turn); }
   for (const k in CREW) { const c = CREW[k]; c.turn = r2(c.turn * PACE.turn); c.pull = r2(c.pull * PACE.move); c.brake = r2(c.brake * PACE.move); if (c.grip) c.grip = r2(c.grip * PACE.move); if (c.cd) c.cd = r2(c.cd * PACE.cd); }
-  MISSILE.time = Math.round(MISSILE.time * PACE.power);
+  MISSILE.time = Math.round(MISSILE.time * PACE.power); DRONE.time = Math.round(DRONE.time * PACE.power);
 
   const ORE = {}; for (const k in U) if (U[k].ore) ORE[k] = 1; // everything that harvests
-  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, LAY, LINE, TRAIL, SPAN, MASON, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, LAST: 3, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 36 };
+  G.data = { HOMES, ORE, TPS, PACE, WARHEAD, W, U, B, PLANTS, MISSILE, DRONE, LAY, LINE, TRAIL, SPAN, MASON, SPOT, CLEAR, CHARGE, ROOM, BAY, GATE, SPY, BED, DIFF, CREW, RAM, LAST: 3, COLORS, START_CREDITS: 7500, LOAD: 1000, VERSION: 37 };
 })(globalThis.G = globalThis.G || {});
