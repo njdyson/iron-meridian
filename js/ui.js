@@ -213,7 +213,7 @@
         case 'fixed': if (mine) { A.play('ready', 0.6); note('Repairs complete'); } break;
         case 'rank': if (mine) { A.play('ready', 0.6); if (every('rank', 8000)) say('Unit promoted.'); } break;
         case 'sell': if (mine) A.play('sell', 0.8); break;
-        case 'explored': if (mine && every('explored', 5000)) note('Nothing left to explore'); break;
+        case 'explored': if (mine && every('explored', 5000)) note('No new ground left. Still scouting'); break;
         case 'burst': A.play('nuke', Math.max(0.4, v * 0.9), pan); if (mine) { alertAt = { x: e.x, y: e.y, t: performance.now() }; note(`Our ${B[e.type].name.toLowerCase()} has blown up (Space to look)`, 1); } break;
         case 'jump': if (mine) say('Paratroops dropping.'); else if (sim.ally(ME, e.p)) break; else if (v > 0) { alertAt = { x: e.x, y: e.y, t: performance.now() }; note('Enemy paratroops (Space to look)', 1); A.play('alert', 0.6); } break;
         case 'launch': A.play('launch', 1); if (mine) say('Missile launched.', { top: 1 }); else if (sim.ally(ME, e.p)) note('Your ally has launched a missile'); else { alertAt = { x: e.tx, y: e.ty, t: performance.now() }; A.play('alert', 0.8); note(`${whose(e.p)} missile launched`, 1); say('Warning. Enemy missile launched.', { top: 1 }); } break;
@@ -295,14 +295,24 @@
     const w = $('pow'), r = P.supply ? P.drain / P.supply : P.drain ? 2 : 0; w.className = r > 1 ? 'low' : r > 0.85 ? 'mid' : ''; w.firstChild.style.width = Math.min(1, r) * 100 + '%'; w.lastChild.textContent = `Power ${P.drain} of ${P.supply}` + (r > 1 ? ', low' : '');
     lists(); items(); rooms(); { const b = $('c-patrol'), t = act && act.t === 'patrol' ? 'Set off' : 'Patrol'; if (b && b.firstChild.data !== t) b.firstChild.data = t; } { const b = $('c-bed'); if (b) { const t = army().some(u => sim.canBed(u) && !u.dug) ? 'Bed in' : 'Pack up'; if (b.firstChild.data !== t) b.firstChild.data = t; } } if (tab === 'def') for (const k of ['mine', 'clear']) $('g-' + k).classList.toggle('on', !!act && act.t === 'lay' && act.k === k); $('btn-fix').classList.toggle('on', !!act && act.t === 'repair'); $('btn-sell').classList.toggle('on', !!act && act.t === 'sell');
     const s = $('super'), n = sim.blds.reduce((a, b) => b.p === ME && !b.dead ? a + b.arms : a, 0), m = sim.blds.find(b => b.p === ME && b.mis && !b.dead); s.hidden = !n && !m; if (!s.hidden) { s.className = n ? 'go' : ''; s.textContent = n ? (act && act.t === 'super' ? 'Pick a target' : 'Launch missile' + (n > 1 ? ` (${n} ready)` : '')) : missileIn(m); } if (act && act.t === 'super' && !n) act = null;
-    minimap(); sets(); if (sel.size) infoStats();
+    nearly(); minimap(); sets(); if (sel.size) infoStats();
   }
   const missileIn = b => b.mis && b.mis.wait ? 'Missile waits for money' : `Missile in ${clock((1 - (b.mis ? b.mis.prog : 0)) * MISSILE.time * TPS)}${me().low ? ', slowed by low power' : ''}`;
-  // Where rivals started, once a truce is over and until we have seen something of the base. The ground is shown then but not who is on it, so without
+  // The last few buildings of a rival who is nearly beaten, so that nobody has to search the map for them (Nick once hunted for a stray teleporter). And where rivals started, once a truce is over and until we have seen something of the base. The ground is shown then but not who is on it, so without
   // this it looks as if nobody is there. It gives nothing away: the map picture before the battle shows the same
+  const been = h => sim.players.find(q => me().mates >> q.id & 1).last[((h.y / 3 | 0) * 3 + 1) * N + (h.x / 3 | 0) * 3 + 1] > 0; // someone of ours has looked at the place since, so the mark doesn't come back over an empty field
+  let told = { sim: null, ids: new Set() }; function nearly() { // says so once for each rival
+    if (told.sim !== sim) told = { sim, ids: new Set() }; if (sim.over || sim.truce || view.viewer < 0) return;
+    for (const q of foes()) if (q.alive && !told.ids.has(q.id) && sim.cornered(q.id)) { told.ids.add(q.id); const n = sim.stands(q.id).length; note(`${many() || net ? q.name : 'The enemy'} is down to the last ${n > 1 ? n + ' buildings. They are' : 'building. It is'} marked on the map.`); }
+  }
   function rivals() {
-    if (!sim || !setup.truce || sim.truce || view.viewer < 0) return [];
-    return foes().filter(q => q.alive).map(q => Object.assign({ name: many() || net ? `${q.name}'s base` : 'Enemy base', color: hex(q.color), p: q.id }, sim.map.starts[q.start])).filter(h => !me().vis[(h.y | 0) * N + (h.x | 0)] && !sim.blds.some(b => b.p === h.p && b.seen >> ME & 1 && hyp(b.x - h.x, b.y - h.y) < 16));
+    if (!sim || sim.truce || view.viewer < 0) return []; const at = (x, y) => me().vis[(y | 0) * N + (x | 0)], out = [];
+    for (const q of foes()) if (q.alive) {
+      const name = many() || net ? q.name : 'Enemy', h = sim.map.starts[q.start], color = hex(q.color);
+      if (sim.cornered(q.id)) { for (const b of sim.stands(q.id)) if (!at(b.x, b.y)) out.push({ name: `${name}: ${B[b.type].name}`, color, p: q.id, x: b.x, y: b.y, last: 1 }); }
+      else if (setup.truce && !been(h) && !sim.blds.some(b => b.p === q.id && b.seen >> ME & 1 && hyp(b.x - h.x, b.y - h.y) < 16)) out.push({ name: many() || net ? `${name}'s base` : 'Enemy base', color, p: q.id, x: h.x, y: h.y });
+    }
+    return out;
   }
   // The button beside the truce clock. It can't be undone, so it asks once more. With other people it says how many want it, and a second press takes it back
   let sure = 0; function peace() {
@@ -653,7 +663,7 @@
     const word = (t, x, y, c) => { oc.font = '600 16px "Barlow Semi Condensed", sans-serif'; oc.textAlign = 'center'; oc.lineWidth = 3; oc.strokeStyle = '#000b'; oc.fillStyle = c; oc.strokeText(t, x, y); oc.fillText(t, x, y); };
     // What a building of somebody else's is, over the building itself: selected, or under the pointer, since with units selected a click may be an attack
     for (const i of new Set([...sel, hover])) { const b = i && sim.get(i); if (!b || b.unit || b.deck || b.dead || b.p < 0 || b.p === ME || (b.type === 'wall' && !sel.has(i)) || !view.seen(b)) continue; const p = view.project(b.x, view.kind(b).top + 0.25, b.y); if (p.ok) word(sim.defOf(b).name, p.x, p.y - (sim.bombs.some(q => q.id === i) ? 40 : 16), '#fff'); }
-    for (const h of rivals()) { const p = view.project(h.x, w.raw(h.x, h.y) + 0.5, h.y); if (!p.ok || p.x < -80 || p.x > view.w + 80 || p.y < -40 || p.y > view.h + 40) continue; oc.beginPath(); oc.arc(p.x, p.y, 11, 0, 7); oc.fillStyle = h.color; oc.fill(); oc.lineWidth = 3; oc.strokeStyle = '#fff'; oc.stroke(); word(h.name, p.x, p.y - 20, '#fff'); word('Hidden until one of yours sees it', p.x, p.y + 32, '#fff'); }
+    for (const h of rivals()) { const p = view.project(h.x, w.raw(h.x, h.y) + 0.5, h.y); if (!p.ok || p.x < -80 || p.x > view.w + 80 || p.y < -40 || p.y > view.h + 40) continue; oc.beginPath(); oc.arc(p.x, p.y, 11, 0, 7); oc.fillStyle = h.color; oc.fill(); oc.lineWidth = 3; oc.strokeStyle = '#fff'; oc.stroke(); word(h.name, p.x, p.y - 20, '#fff'); if (!h.last) word('Hidden until one of yours sees it', p.x, p.y + 32, '#fff'); }
     for (const q of sim.bombs) { const b = sim.get(q.id); if (!b || !view.seen(b) || !(view.viewer < 0 || sim.ally(ME, q.p) || sim.ally(ME, sim.who(b)))) continue; const p = view.project(b.x, view.kind(b).top + 0.25, b.y); if (p.ok) word(`Explosives: ${Math.max(0, Math.ceil((q.at - sim.tick) / TPS))}`, p.x, p.y - 20, '#ff7a5e'); } // how long there is left to do something about it
     if (view.plot && view.plot.ok && act && act.t === 'lay') { const c = act.k === 'wall' ? B.wall.cost : LAY[act.k].cost, n = view.plot.cells.length; word(`$${n * c}`, mouse.x, mouse.y - 18, n * c > P.credits ? '#ff7a5e' : '#fff'); }
     // Who is inside: a pip for each place, over what you hold or have the pointer on
