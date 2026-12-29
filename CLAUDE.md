@@ -19,6 +19,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 - `js/truce.js`: the opening truce, also part of `Sim`, plus `G.truce` (lengths, border lines) for the page.
 - `js/tree.js`: the tech tree, a pop-up diagram (I, or the Tech tree button in a battle). Nick asked for it so that it is clear what each building does. Lines and lists come from `req` in `data.js`, so a new unit turns up by itself. A new building needs a place and a few words in `AT`. All boxes are one colour, and the words don't repeat what the lines show: Nick's wish.
 - `js/guide.js`, `css/guide.css`: the guide on the setup screen (Guide), with the tech tree and every unit and building. Nick asked for it. It reads `data.js` and `tree.js`, so a new unit turns up by itself; extra abilities go in `MORE`. The tables of damage, shots and time (`kill`) must match `Sim.fire`, which the test checks: Nick found bare percentages unclear. A new building needs a place in `WIDE` and `SLIM`. `node tools/guide.js out` makes the same thing as a stand-alone page, for the Claude artifact.
+- Autopilot (Nick's idea): a computer plays for a person until they take over, for stepping away or driving something for a while. The `auto` command sets `P.auto` and gives the player a brain (`autopilot` in `sim.js`, `AI.take`), so it works online and in saves. It plays like Hard without Hard's extra money and speed. `P.ai` stays null: ask that for "is this a person", never `P.brain`. It attacks nobody for the first three minutes (`HOLD`), so a minute away doesn't cost an army. It leaves alone (`AI.busy`) whoever is driven, bedded in, exploring or patrolling, and anyone the person gave an order until it is done and 30 seconds more (`claim`, `ord.own`, `u.hand`). In `ai.js`, pick units with `this.mine(u)`, not by owner, and buildings to go for with `knows`, or it takes the person's units away or gives away what they haven't seen. On the page: `autopilot` and `pilots` in `ui.js`, the 0 key, a button in the sidebar, and the Menu on a phone. Only allies are told.
 - `js/models.js`: units and buildings built from simple solids, with corner shading worked out at load.
 - `js/models2.js`: models for the later units and buildings, plus the parachute.
 - `js/models3.js`: the three buildings of `PLANTS`, spy, troop carrier, Heron, Peregrine and runway. A part named `gear` is hidden in the air.
@@ -140,6 +141,7 @@ Plain scripts on a global `G`, no build step. `index.html` loads them in order.
 
 ## Tests
 - `node test/num.js`: the simulation uses only maths that is the same everywhere.
+- `node test/autopilot.js`: the autopilot's rules. `fight [n]`: how it does against computers. `page [dir]`: on the real page, by mouse and by finger, with pictures.
 - `node test/rules.js`: hover, missiles, nuclear plants, bombers, medics, who can build what.
 - `node test/drop.js`: a paradrop on the real page, with mouse and keyboard.
 - `node test/units.js`: spies, runways and jets, carriers and Herons, paratroopers, the armoured harvester, and a replay of two computers using them.

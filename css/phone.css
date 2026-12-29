@@ -30,6 +30,7 @@ dialog { inset: var(--st) var(--sr) env(safe-area-inset-bottom, 0px) var(--sl); 
 #ride-in, #ride-less { width: 48px; height: 48px; font-size: 26px; } #ride-in { right: calc(var(--sr) + 104px); bottom: calc(var(--sb) + 136px); } #ride-less { right: calc(var(--sr) + 116px); bottom: calc(var(--sb) + 78px); }
 #ride-pad :is(#ride-use, #ride-men) { left: 50%; transform: translateX(-50%); height: 46px; padding: 0 16px; white-space: nowrap; bottom: calc(var(--sb) + 204px); } #ride-use:not(.on) { color: #f8cd5a; }
 .touch .ride #msgs { left: calc(var(--sl) + 8px); top: calc(var(--st) + 62px); margin: 0; max-width: calc(100vw - var(--sl) - var(--sr) - 130px); } .touch .ride #truce { left: calc(var(--sl) + 8px); right: auto; top: calc(var(--st) + 62px); }
+#a-go { min-height: 36px; } .touch .ride #auto { left: calc(var(--sl) + 8px); right: auto; top: calc(var(--st) + 62px); } .touch .ride #auto:not(.on) { padding: 0; background: none; box-shadow: none; } .touch .ride #auto:not(.on) span { display: none; } .touch .ride #auto:not(.on) #a-go { height: 44px; background: #26312fb0; color: inherit; } .touch body.ride:has(#auto:not([hidden])) #msgs { padding: 0; top: calc(var(--st) + 114px); } .touch body.ride:has(#truce:not([hidden])) #auto { top: calc(var(--st) + 112px); } .touch body.ride:has(#truce:not([hidden])):has(#auto:not([hidden])) #msgs { top: calc(var(--st) + 164px); }
 @media (max-height: 520px) { #ride-pad :is(#ride-use, #ride-men) { bottom: calc(var(--sb) + 30px); } }
 
 @media (max-width: 760px), (max-height: 520px) {
@@ -43,6 +44,7 @@ dialog { inset: var(--st) var(--sr) env(safe-area-inset-bottom, 0px) var(--sl); 
   #super, #eye { position: fixed; top: calc(var(--st) + 140px); right: calc(var(--sr) + 6px); width: 112px; padding: 0 4px; font-size: 14px; line-height: 1.1; } #super:not([hidden]) + #eye { top: calc(var(--st) + 190px); }
   #msgs { left: calc(var(--sl) + 8px); top: calc(var(--st) + 50px); max-width: calc(100vw - var(--sl) - var(--sr) - 138px); font-size: 15px; line-height: 1.25; } #msgs div:nth-last-child(n+4) { display: none; }
   #truce { left: calc(var(--sl) + 6px); right: auto; top: calc(var(--st) + 50px); font-size: 15px; } #truce b { font-size: 18px; } #t-end { height: 36px; min-width: 52px; } body:has(#truce:not([hidden])) #msgs { padding: 0; top: calc(var(--st) + 102px); }
+  #auto { left: calc(var(--sl) + 6px); right: auto; top: calc(var(--st) + 50px); font-size: 15px; } body:has(#auto:not([hidden])) #msgs { padding: 0; top: calc(var(--st) + 104px); } body:has(#truce:not([hidden])) #auto { top: calc(var(--st) + 102px); } body:has(#truce:not([hidden])):has(#auto:not([hidden])) #msgs { top: calc(var(--st) + 156px); }
   #hold { left: 50%; max-width: calc(100vw - 24px); }
   #tip { left: calc(var(--sl) + 8px) !important; right: auto !important; top: calc(var(--st) + 50px) !important; width: min(330px, calc(100vw - 16px)); z-index: 5; }
 

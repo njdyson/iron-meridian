@@ -26,6 +26,7 @@
 <div id="msgs" aria-live="polite"></div>
 <div id="tip" hidden></div>
 <div id="truce" hidden><span title="Nobody can cross the white line until this runs out">Truce <b></b></span><button id="t-end"></button></div>
+<div id="auto" hidden><span></span><button id="a-go"></button></div>
 <div id="dock"><div id="does"><span id="do-say" role="status" hidden></span><button id="do-yes" class="yes" hidden></button><button id="turn" hidden>Turn <kbd>R</kbd></button><button id="do-no" hidden>Cancel</button></div><div id="puts" hidden></div><div id="sets" hidden></div><button id="btn-box" aria-label="Select several units" hidden><svg viewBox="0 0 24 24"><path d="M3 8V3h5v2H5v3zM16 3h5v5h-2V5h-3zM19 16h2v5h-5v-2h3zM3 16h2v3h3v2H3zM9 9h6v6H9z"/></svg><span>Select</span></button><button id="btn-spin2" aria-label="Turn the map"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-2.600a5.400 5.400 0 1 1-5.400-5.400V10l5.500-4.700L12 .8z"/></svg></button><section id="info" hidden></section></div>
 
 <aside id="side">
@@ -38,7 +39,7 @@
   <div id="digs" hidden></div>
   <button id="super" hidden></button>
   <button id="eye" hidden></button>
-  <footer><button id="btn-fix" title="Repair buildings (R)">Repair</button><button id="btn-sell" title="Sell buildings (X)">Sell</button><button id="btn-tree" title="What everything needs and opens (I)">Tech tree</button></footer>
+  <footer><button id="btn-fix" title="Repair buildings (R)">Repair</button><button id="btn-sell" title="Sell buildings (X)">Sell</button><button id="btn-tree" title="What everything needs and opens (I)">Tech tree</button><button id="btn-auto" title="A computer plays your side until you switch it off (0). Whoever you drive or give orders to is left to you">Autopilot</button></footer>
 </aside>
 
 <main id="title">
@@ -73,6 +74,7 @@
     <li><b>Placing buildings.</b> Press R to turn a barracks, war factory, refinery or airfield before you place it. The arrows show where units come out. To choose where new units gather, select the building and right-click the ground. If you have two of the same, <b>Make primary</b> chooses which one new units come out of. Defences can stand beside any building of yours, even a captured oil derrick, but not beside another defence.</li>
     <li><b>Following.</b> Right-click a harvester with a tank selected and the tank follows and defends it. To follow any other unit, press L and click it.</li>
     <li><b>Giving orders.</b> Select some units and press a number from 1 to 9 to save them as unit 1, unit 2 and so on. From then on the same key selects them. Explore (O) sends a unit to uncover the map by itself, and then to keep looking round it until you tell it something else. Patrol (K) sends units round a path you click out, for as long as you like.</li>
+    <li><b>Autopilot.</b> Press Autopilot (0, or in the Menu on a phone) and a computer builds, trains and defends for you, for when you step away or want to drive something for a while. It attacks nobody for the first three minutes. Whoever you drive is left to you, and so is anyone you give an order, until they have done it. Press it again to take over.</li>
     <li><b>Walls.</b> Pick Wall under Defences (Z), then click a square or drag over the ones you want. It costs $50 a piece and goes up by itself. Nobody can walk or drive through it, not even you, so leave a gap where you want to get out. Your guns fire over it, and attackers have to shoot a hole in it.</li>
     <li><b>Sappers.</b> They lay hidden mines (M), which only trouble the enemy, and find and clear the enemy's (N). They can also rig a rival building with explosives: right-click it, and keep them alive for a few seconds beside it. When it's your building, send an engineer in before the time runs out.</li>
     <li><b>Digging in.</b> Soldiers can bed in behind sandbags (B): they take a third less damage, but stay put until you tell them to pack up.</li>
@@ -170,7 +172,7 @@
 <dialog id="pause">
   <h2>Paused</h2>
   <div class="opts" id="opts"></div>
-  <div class="row"><button id="p-go" class="go">Continue</button><button id="p-hold" hidden>Pause for both</button><button id="p-tree" hidden>Tech tree</button><button id="p-full">Full screen</button><button id="p-quit">Main menu</button></div>
+  <div class="row"><button id="p-go" class="go">Continue</button><button id="p-hold" hidden>Pause for both</button><button id="p-auto" hidden>Autopilot</button><button id="p-tree" hidden>Tech tree</button><button id="p-full">Full screen</button><button id="p-quit">Main menu</button></div>
   <p class="note">Your battle saves itself in this browser every few seconds.</p>
 </dialog>
 <dialog id="shelf">
