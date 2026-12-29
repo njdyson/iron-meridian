@@ -97,7 +97,7 @@
     step() {
       this.tick++; if (this.truce) this.parley();
       const cmds = this.pending; this.pending = [];
-      for (const [p, c] of cmds) { this.log.push([this.tick, p, c]); this.exec(p, c); }
+      for (const [p, c] of cmds) { this.log.push([this.tick, p, c]); this.exec(p, c); if (this.players[p] && this.players[p].auto) this.claim(p, c); }
       for (const u of this.units) { u.px = u.x; u.py = u.y; u.pa = u.a; u.pt = u.ta; }
       for (const b of this.blds) b.pt = b.ta;
       for (const s of this.shots) { s.px = s.x; s.py = s.y; }
@@ -115,6 +115,11 @@
       if (this.tick % 400 === 0) this.growOre();
       if (this.tick % 20 === 0) this.judge();
     }
+
+    // The person's own orders while a computer stands in for them: whoever gets one stays theirs until it is done, and a little longer (AI.busy)
+    claim(p, c) { if (Array.isArray(c.ids)) for (const i of c.ids) { const u = this.get(i); if (u && u.unit && u.p === p && !u.dead) { u.hand = this.tick; if (u.ord.t !== 'idle' && u.ord.t !== 'harvest') u.ord.own = 1; } } }
+    // Autopilot: a computer plays for player p, or stops. It keeps the same brain, so that switching it on again doesn't start its digging and walls afresh
+    autopilot(P, on) { if (P.ai || !!P.auto === on) return; P.auto = on; if (on) { P.brain = P.pilot = P.pilot || new G.AI(this, P); P.brain.take(); } else P.brain = null; this.emit('auto', { p: P.id, on }); }
 
     exec(p, c) {
       const P = this.players[p];
@@ -199,6 +204,7 @@
         case 'sendup': this.sendUp(p, this.get(c.id)); break;
         case 'jump': this.jump(p, this.get(c.id), c.x, c.y); break;
         case 'super': this.launch(P, c.x, c.y); break;
+        case 'auto': this.autopilot(P, c.on !== false); break;
         case 'truce': this.vote(p, c.on !== false); break;
         case 'resign': for (const e of this.blds.concat(this.units, this.inside())) if (e.p === p) { e.hp = 0; this.kill(e, null); } break;
       }
