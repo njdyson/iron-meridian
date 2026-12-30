@@ -1,5 +1,5 @@
 // The browser takes the graphics chip away in the middle of a battle: the picture must come back by itself, or after one press of a button.
-// node test/rescue.js [dir] [back|fresh|refused|menu|horde]
+// node test/rescue.js [dir] [back|fresh|refused|menu|walk|horde]
 const { chromium } = require(process.env.PW || 'playwright'), path = require('path');
 const dir = process.argv[2] || require('os').tmpdir(), only = process.argv[3], URL_ = 'file://' + path.join(__dirname, '../index.html') + '?still&draw=0';
 (async () => {
@@ -36,6 +36,11 @@ const dir = process.argv[2] || require('os').tmpdir(), only = process.argv[3], U
   });
   await part('menu', async p => { // lost while no battle is on: the next one must not start blank
     await lose(p); ok('it comes back', await back(p)); await battle(p); ok('and a battle has its picture', await colours(p) > 100 && await icons(p));
+  });
+  await part('walk', async p => { // while walking about yourself: the sky is a picture that lives only on the chip
+    await battle(p); await D(p, () => { const u = G.debug.sim.units.find(u => u.p === 0 && u.type === 'rifle'); G.debug.sel.clear(); G.debug.sel.add(u.id); }); await p.keyboard.press('c'); await frame(p, 12);
+    const sky = async () => { await D(p, 'G.debug.view.ride.pitch = 0.5'); const n = await colours(p); await D(p, 'G.debug.view.ride.pitch = -0.1'); return n; }, was = await sky(), all = await colours(p); await p.screenshot({ path: path.join(dir, 'rescue-walk0.jpg'), type: 'jpeg' });
+    for (const how of ['back', 'fresh']) { await lose(p); if (how === 'back') { await p.waitForTimeout(100); await D(p, 'ext.restoreContext()'); } ok(`on foot: it comes back (${how})`, await back(p)); ok('still on foot', await D(p, '!!G.debug.view.ride')); await frame(p, 6); const a = await sky(), b = await colours(p); await p.screenshot({ path: path.join(dir, `rescue-walk-${how}.jpg`), type: 'jpeg' }); ok(`with its sky (${was}, then ${a}) and ground (${all}, then ${b})`, a > was * 0.6 && b > all * 0.6); }
   });
   await part('horde', async p => { // a very large army, close up
     await battle(p); const r = await D(p, () => { const s = G.debug.sim, h = s.map.starts[s.players[0].start], v = G.debug.view, K = ['rifle', 'rocket', 'tank', 'miner', 'medic', 'heavy'].filter(k => G.data.U[k]); for (let i = 0; i < 1000; i++) s.addUnit(K[i % K.length], 0, Math.min(126, Math.max(2, h.x - 12 + i % 25)) + 0.5, Math.min(126, Math.max(2, h.y - 20 + (i / 25 | 0))) + 0.5, 0); v.dist = v.tdist = 6; v.look(h.x, h.y); v.draw(1, 0.05); v.draw(1, 0.05); v.draw(1, 0.05); return [s.units.length, v.r.info.render.triangles, v.horde]; });
