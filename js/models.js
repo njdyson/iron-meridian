@@ -109,11 +109,11 @@
   function slab(w, h) { const p = P(); p.box(0, -0.34, 0, w - 0.12, 0.4, h - 0.12, C.conc2, { b: 0.03 }); return p; }
   // Soldiers: two-part legs that bend at the knee, a torso, and arms that carry the weapon low or bring it up to aim.
   // The view poses them (see View.model). Hips are 0.36 up; the arms turn about the shoulders, 0.2 above the hips.
-  const HIP = 0.36, SEG = 0.17;
+  const HIP = 0.36, SEG = 0.17, CLOTH = -0.002; // a glow of a hair below nothing marks cloth, which the shader gives a weave and folds instead of chipped paint
   function soldier(torso, arms, o = {}) {
     if (torso.firm) for (let i = 0, [a, b] = torso.firm; i < torso.p.length / 3; i++) if (i < a || i >= b) torso.p[i * 3 + 1] = raised(torso.p[i * 3 + 1]);
-    const thigh = () => P().bar([0, 0.02, 0], [0, -SEG, 0], 0.058, 0.043, C.trouser, { s: 7 }).box(0.03, -SEG - 0.03, 0, 0.045, 0.06, 0.07, C.web, { b: 0 }).done();
-    const shin = () => P().bar([0, 0.01, 0], [0, -0.1, 0], 0.045, 0.036, C.trouser, { s: 7 }).box(0, -0.15, 0, 0.082, 0.09, 0.076, C.black, { b: 0.01 }).box(0.025, -SEG - 0.02, 0, 0.15, 0.055, 0.085, C.black, { b: 0.012 }).each(HI ? [0, 1, 2, 3] : [], (p, i) => p.bar([0.043 + (i > 1 ? 0 : 0.012 - i * 0.012), -0.145 + i * 0.022, -0.026], [0.043 + (i > 1 ? 0 : 0.012 - i * 0.012), -0.145 + i * 0.022, 0.026], 0.0035, 0.0035, C.sand, { s: 4 })).each(HI ? [-0.03, 0, 0.03, 0.06, 0.085] : [], (p, x) => p.box(x, -SEG - 0.027, 0, 0.014, 0.012, 0.088, 0x15130f, { b: 0 })).done();
+    const thigh = () => P().bar([0, 0.02, 0], [0, -SEG, 0], 0.058, 0.043, C.trouser, { s: 7, g: CLOTH }).box(0.03, -SEG - 0.03, 0, 0.045, 0.06, 0.07, C.web, { b: 0 }).done();
+    const shin = () => P().bar([0, 0.01, 0], [0, -0.1, 0], 0.045, 0.036, C.trouser, { s: 7, g: CLOTH }).box(0, -0.15, 0, 0.082, 0.09, 0.076, C.black, { b: 0.01 }).box(0.025, -SEG - 0.02, 0, 0.15, 0.055, 0.085, C.black, { b: 0.012 }).each(HI ? [0, 1, 2, 3] : [], (p, i) => p.bar([0.043 + (i > 1 ? 0 : 0.012 - i * 0.012), -0.145 + i * 0.022, -0.026], [0.043 + (i > 1 ? 0 : 0.012 - i * 0.012), -0.145 + i * 0.022, 0.026], 0.0035, 0.0035, C.sand, { s: 4 })).each(HI ? [-0.03, 0, 0.03, 0.06, 0.085] : [], (p, x) => p.box(x, -SEG - 0.027, 0, 0.014, 0.012, 0.088, 0x15130f, { b: 0 })).done();
     const T = thigh(), S = shin(), leg = (g, k, seg) => ({ g, y: seg ? HIP - SEG : HIP, z: k * 0.057, leg: k, seg });
     return def([leg(T, -1, 0), leg(S, -1, 1), leg(T.clone(), 1, 0), leg(S.clone(), 1, 1), { g: torso.done(), y: HIP, up: 1 }, { g: arms.done(), y: HIP + 0.2, arms: 1, carry: o.carry || [-0.5, 0.75] }], 0.82, Object.assign({ inf: 1 }, o));
   }
@@ -146,17 +146,33 @@
   function body(coat, k, helm, hk, look = {}) { // coat and helmet colours, each with how much team colour it takes, and what the face is like
     const near = p => { // what only shows close up: a face, a chin strap, pockets, buttons and pouches
       if (!HI) return p; const dk = c => new THREE.Color(c).multiplyScalar(0.72);
-      for (const s of [-1, 1]) p.box(0.082, 0.14, s * 0.052, 0.022, 0.05, 0.055, coat, { t: k, b: 0.006 }).box(0.0935, 0.178, s * 0.052, 0.006, 0.016, 0.058, dk(coat), { t: k, b: 0 }).box(0, 0.0, s * 0.108, 0.075, 0.055, 0.03, C.web, { b: 0.007 }).box(0, 0.043, s * 0.11, 0.078, 0.014, 0.033, C.drab2, { b: 0 }).bar([0.075, 0.05, s * 0.06], [0.05, 0.232, s * 0.07], 0.009, 0.009, C.web, { s: 5 });
+      for (const s of [-1, 1]) p.box(0.082, 0.14, s * 0.052, 0.022, 0.05, 0.055, coat, { t: k, b: 0.006, g: CLOTH }).box(0.0935, 0.178, s * 0.052, 0.006, 0.016, 0.058, dk(coat), { t: k, b: 0 }).box(0, 0.0, s * 0.108, 0.075, 0.055, 0.03, C.web, { b: 0.007 }).box(0, 0.043, s * 0.11, 0.078, 0.014, 0.033, C.drab2, { b: 0 }).bar([0.075, 0.05, s * 0.06], [0.05, 0.232, s * 0.07], 0.009, 0.009, C.web, { s: 5 });
       p.box(0.076, 0.032, 0, 0.012, 0.036, 0.042, C.brass, { b: 0.004 }).ring(0, 0.236, 0, 0.05, 0.012, dk(coat), { t: k, s: 9 });
       return head(p, look).each([0.075, 0.115, 0.155, 0.195], (q, y) => q.sph(0.088 - Math.abs(y - 0.15) * 0.25, y, 0, 0.0055, C.brass, { s: 4, v: 3 }));
     };
-    return near(P()).box(0, -0.05, 0, 0.13, 0.09, 0.185, C.trouser, { b: 0.02 }).box(0, 0.03, 0, 0.145, 0.045, 0.2, C.web, { b: 0 })
-      .prof([[-0.07, 0.05], [0.065, 0.05], [0.09, 0.15], [0.06, 0.235], [-0.055, 0.235], [-0.08, 0.15]], 0, 0.21, coat, { t: k, b: 0.03 })
-      .each([-1, 1], (p, z) => p.sph(0, 0.2, z * 0.115, 0.056, coat, { t: k, s: 8, v: 5 }))
+    return near(P()).box(0, -0.05, 0, 0.13, 0.09, 0.185, C.trouser, { b: 0.02, g: CLOTH }).box(0, 0.03, 0, 0.145, 0.045, 0.2, C.web, { b: 0 })
+      .prof([[-0.07, 0.05], [0.065, 0.05], [0.09, 0.15], [0.06, 0.235], [-0.055, 0.235], [-0.08, 0.15]], 0, 0.21, coat, { t: k, b: 0.03, g: CLOTH })
+      .each([-1, 1], (p, z) => p.sph(0, 0.2, z * 0.115, 0.056, coat, { t: k, s: 8, v: 5, g: CLOTH }))
       .cyl(0, 0.22, 0, 0.036, 0.034, 0.05, C.skin, { s: 6, t: -1 }).each(HI ? [] : [1], p => p.sph(0.008, 0.3, 0, 0.062, C.skin, { s: 8, v: 6, t: -1 }))
       .add(new THREE.SphereGeometry(0.084, 10, 5, 0, 6.29, 0, 1.65), -0.004, 0.312, 0, helm, { t: hk }).cyl(0.004, 0.298, 0, HI ? 0.091 : 0.096, 0.086, 0.018, helm, { s: 10, t: hk });
   }
-  const sleeve = (p, a, b, c, coat, k) => p.bar(a, b, 0.043, 0.036, coat, { t: k }).bar(b, c, 0.036, 0.028, coat, { t: k }).sph(c[0], c[1], c[2], 0.032, C.glove, { s: 6, v: 4 }).each(HI ? [0, 1, 2, 3] : [], (q, i) => q.bar([c[0] - 0.018 + i * 0.013, c[1] + 0.016, c[2] + 0.018], [c[0] - 0.012 + i * 0.013, c[1] + 0.024, c[2] - 0.022], 0.0085, 0.007, C.glove, { s: 5 })).each(HI ? [0.82] : [], (q, t) => q.cyl(b[0] + (c[0] - b[0]) * t, b[1] + (c[1] - b[1]) * t - 0.008, b[2] + (c[2] - b[2]) * t, 0.034, 0.034, 0.014, coat, { t: k }));
+  const sleeve = (p, a, b, c, coat, k) => HI > 1 ? arm1(p, a, b, c, coat, k) : p.bar(a, b, 0.043, 0.036, coat, { t: k, g: CLOTH }).bar(b, c, 0.036, 0.028, coat, { t: k, g: CLOTH }).sph(c[0], c[1], c[2], 0.032, C.glove, { s: 6, v: 4 }).each(HI ? [0, 1, 2, 3] : [], (q, i) => q.bar([c[0] - 0.018 + i * 0.013, c[1] + 0.016, c[2] + 0.018], [c[0] - 0.012 + i * 0.013, c[1] + 0.024, c[2] - 0.022], 0.0085, 0.007, C.glove, { s: 5 })).each(HI ? [0.82] : [], (q, t) => q.cyl(b[0] + (c[0] - b[0]) * t, b[1] + (c[1] - b[1]) * t - 0.008, b[2] + (c[2] - b[2]) * t, 0.034, 0.034, 0.014, coat, { t: k, g: CLOTH }));
+
+  // Your own arm, a hand's breadth from your eyes: a sleeve that narrows and bunches up in folds, a buttoned cuff, and a gloved hand with fingers round whatever it holds
+  function arm1(p, a, b, c, coat, k) {
+    const A = new THREE.Vector3(a[0] - 0.22, a[1] - 0.2, a[2]), B = new THREE.Vector3(...b), E = new THREE.Vector3(...c), path = new THREE.QuadraticBezierCurve3(A, B.clone().multiplyScalar(1.5).addScaledVector(A, -0.25).addScaledVector(E, -0.25), E), r = G.map.valueNoise(5), L = 26, Q = 16, pos = [], ix = [], up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3();
+    for (let i = 0; i <= L; i++) { const t = i / L * 0.86, o = path.getPoint(t), d = path.getTangent(t); X.crossVectors(d, up).normalize(); Y.crossVectors(X, d); const R = 0.047 - 0.019 * t; for (let j = 0; j <= Q; j++) { const g = j / Q * 6.2832, x = Math.cos(g), y = Math.sin(g), f = 1 + 0.16 * (r(i * 0.55 + 7 + x * 0.9, 5 + y * 0.9 + i * 0.12) - 0.5) + 0.05 * Math.sin(i * 1.9 + x * 1.7) * Math.exp(-(((t - 0.45) / 0.2) ** 2)); v.copy(o).addScaledVector(X, x * R * f).addScaledVector(Y, y * R * f); pos.push(v.x, v.y, v.z); } }
+    for (let i = 0; i < L; i++) for (let j = 0; j < Q; j++) { const q = i * (Q + 1) + j; ix.push(q, q + 1, q + Q + 1, q + 1, q + Q + 2, q + Q + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); const n = g.attributes.normal; if (n.getX(0) * (pos[0] - A.x) + n.getY(0) * (pos[1] - A.y) + n.getZ(0) * (pos[2] - A.z) < 0) { for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]]; g.setIndex(ix); g.computeVertexNormals(); } p.add(g, 0, 0, 0, coat, { t: k, g: CLOTH });
+    const at = t => path.getPoint(t).toArray(), dk = new THREE.Color(coat).multiplyScalar(0.72); p.bar(at(0.8), at(0.88), 0.0325, 0.0315, dk, { t: k, s: 12, g: CLOTH }).bar(at(0.87), at(0.94), 0.0265, 0.029, 0x2b241c, { s: 12, g: CLOTH }); // the cuff, and the end of the glove
+    p.add(new THREE.SphereGeometry(1, 12, 9).scale(0.036, 0.017, 0.029), c[0], c[1] - 0.004, c[2], 0x3a3026, { g: CLOTH }); for (let i = 0; i < 4; i++) { const x = c[0] - 0.026 + i * 0.0165, l = [1, 1.1, 1.05, 0.85][i], P0 = [x, c[1] + 0.002, c[2] + 0.021], P1 = [x + 0.002, c[1] + 0.022 * l, c[2] + 0.03], P2 = [x + 0.003, c[1] + 0.036 * l, c[2] + 0.017]; p.bar(P0, P1, 0.0088, 0.0082, 0x3a3026, { s: 8, g: CLOTH }).sph(P1[0], P1[1], P1[2], 0.0084, 0x453a2e, { s: 7, v: 5, g: CLOTH }).bar(P1, P2, 0.008, 0.0066, 0x3a3026, { s: 8, g: CLOTH }).sph(P2[0], P2[1], P2[2], 0.0066, 0x3a3026, { s: 7, v: 5, g: CLOTH }); }
+    p.bar([c[0] - 0.02, c[1], c[2] - 0.016], [c[0] + 0.012, c[1] + 0.024, c[2] - 0.026], 0.0095, 0.0078, 0x3a3026, { s: 8, g: CLOTH }).sph(c[0] + 0.012, c[1] + 0.024, c[2] - 0.026, 0.0078, 0x3a3026, { s: 7, v: 5, g: CLOTH }); return p;
+  }
+  // What only you see of the weapon in your own hands. x: where the stock ends and the barrel begins
+  const fine = (p, x0, x1, top) => HI < 2 ? p : p.box(x0 + 0.06, top, 0.05, 0.05, 0.01, 0.018, C.dark, { b: 0.002 }).box(x0 + 0.04, top + 0.008, 0.044, 0.006, 0.014, 0.003, C.black, { b: 0 }).box(x0 + 0.04, top + 0.008, 0.056, 0.006, 0.014, 0.003, C.black, { b: 0 }) // the rear sight
+    .bar([x0 + 0.03, top - 0.018, 0.066], [x0 + 0.03, top - 0.022, 0.092], 0.0035, 0.0035, C.steel, { s: 6 }).sph(x0 + 0.03, top - 0.022, 0.094, 0.0065, C.steel, { s: 8, v: 6 }) // the bolt
+    .each([0, 1], (q, i) => q.cyl(x0 + 0.02 + i * 0.05, top - 0.03, 0.068, 0.003, 0.003, 0.003, C.steel, { ax: 'z', s: 6 })).each([0.3, 0.8], (q, t) => q.box(x0 + 0.12 + (x1 - x0 - 0.12) * t, top - 0.05, 0.05, 0.012, 0.05, 0.041, C.dark, { b: 0.002 })) // screws, and bands round the wood
+    .bar([x0 - 0.02, top - 0.082, 0.05], [x0 + 0.05, top - 0.082, 0.05], 0.0028, 0.0028, C.dark, { s: 5 }).bar([x0 + 0.05, top - 0.082, 0.05], [x0 + 0.055, top - 0.055, 0.05], 0.0028, 0.0028, C.dark, { s: 5 });
 
   const make = {
     // ---- infantry ----
@@ -164,7 +180,7 @@
       body(C.team, 1, C.olive, 0, { beard: 0.3 }).cyl(-0.004, 0.318, 0, 0.09, 0.086, 0.022, C.team, { t: 1, s: 10 }) // coloured helmet band
         .box(0.075, 0.09, 0, 0.035, 0.1, 0.15, C.web, { b: 0.01 }).each([-0.05, 0, 0.05], (p, z) => p.box(0.1, 0.075, z, 0.03, 0.06, 0.04, C.drab2, { b: 0 }))
         .box(-0.125, 0.05, 0, 0.09, 0.17, 0.16, C.web, { b: 0.02 }).cyl(-0.125, 0.25, 0, 0.036, 0.036, 0.19, C.sand, { ax: 'z', s: 7 }).box(-0.02, -0.04, 0.115, 0.07, 0.08, 0.04, C.web, { b: 0 }),
-      sleeve(sleeve(P(), [0, 0, 0.12], [0.05, -0.1, 0.14], [0.12, -0.035, 0.06], C.team, 1), [0, 0, -0.12], [0.13, -0.08, -0.1], [0.26, -0.015, 0.035], C.team, 1)
+      fine(sleeve(sleeve(P(), [0, 0, 0.12], [0.05, -0.1, 0.14], [0.12, -0.035, 0.06], C.team, 1), [0, 0, -0.12], [0.13, -0.08, -0.1], [0.26, -0.015, 0.035], C.team, 1), 0.1, 0.33, 0.025)
         .box(0, -0.045, 0.05, 0.13, 0.06, 0.03, C.wood, { b: 0.008 }).box(0.13, -0.03, 0.05, 0.15, 0.055, 0.035, C.black, { b: 0.008 }).box(0.15, -0.1, 0.05, 0.035, 0.08, 0.024, C.black, { rz: 0.25, b: 0 }).box(0.26, -0.022, 0.05, 0.14, 0.042, 0.036, C.wood, { b: 0.008 }).cyl(0.38, 0, 0.05, 0.014, 0.014, 0.16, C.black, { ax: 'x', s: 6 }).box(0.44, 0.005, 0.05, 0.012, 0.03, 0.01, C.black, { b: 0 }),
       { muz: [[0.48, 0.55, 0.05]] }),
     rocket: () => soldier(
@@ -485,6 +501,7 @@
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aTip', new THREE.Float32BufferAttribute(h, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); return g;
   }
   const hi = type => { HI = 1; try { return make[type](); } finally { HI = 0; } };
+  const own = type => { HI = 2; try { return make[type](); } finally { HI = 0; } }; // the arms of whoever you are yourself
   const lo = type => { LO = 1; try { return make[type](); } finally { LO = 0; } };
-  G.models = { make, hi, lo, blades, pine, leafy, stump, cactus, boulder, tuft, bush, reed, bloom, log, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, drone: () => scout().done(), rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, scout, soldier, body, sleeve, tracks, wheels, slab } };
+  G.models = { make, hi, own, lo, blades, pine, leafy, stump, cactus, boulder, tuft, bush, reed, bloom, log, pebble, crystal, flag, bridge, broken, planks, shell, missile, nuke, drone: () => scout().done(), rubble, scaffold, mine, post, arm, bags, C, kit: { P, def, scout, soldier, body, sleeve, fine, tracks, wheels, slab } };
 })(globalThis.G = globalThis.G || {});

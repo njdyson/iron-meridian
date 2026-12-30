@@ -33,7 +33,7 @@
       const old = this.r; this.r = r; old.dispose(); if (old.domElement !== this.glass) old.domElement.remove(); this.glass.style.opacity = 0; this.glass.before(c); const w = this.w, h = this.h; this.w = 0; this.resize(w, h); return true;
     }
     rebuild() { // the ground, scenery and shadows. The models see to themselves
-      if (!this.world) return; this.world.dispose(); this.world = new G.World(this.scene, this.sim, this.quality, this.r); this.fx.world = this.world; const lv = this.lv || 0; this.lv = -1; this.level(lv); this.world.syncFog(this.viewer >= 0 ? this.sim.players[this.viewer] : null, 99);
+      if (!this.world) return; this.world.dispose(); this.world = new G.World(this.scene, this.sim, this.quality, this.r); this.fx.world = this.world; if (this.ride) this.world.outdoors(true); const lv = this.lv || 0; this.lv = -1; this.level(lv); this.world.syncFog(this.viewer >= 0 ? this.sim.players[this.viewer] : null, 99);
     }
     chunk() { const g = new THREE.BoxGeometry(1, 0.6, 1.4).toNonIndexed(), n = g.attributes.position.count, c = new Float32Array(n * 3).fill(0.4), m = new Float32Array(n * 3); for (let i = 0; i < n; i++) { m[i * 3] = 0.8; m[i * 3 + 2] = 1; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aMask', new THREE.BufferAttribute(m, 3)); return g; }
     // 0 is the full picture. Each step up gives slower machines less to draw. Sharpness goes last, because small units blur first.
@@ -265,9 +265,12 @@
     }
     // Trees that have been knocked down: over in half a second, then flat on the ground beside their stump. Boulders on desert maps go to pieces
     logs(near, al) {
-      const L = this.world.logs, o = this.o, S = this.M2; for (const q of L) {
+      const L = this.world.logs, o = this.o, S = this.M2, put = (p, M) => { // with real leaves close to someone at ground level, as they had while they stood
+        const e = p.near; if (!this.ride || !e || p.lay >= G.leaves.CAP || hyp(M.elements[12] - this.ride.x, M.elements[14] - this.ride.z) > 12) return this.push(p.lo, M, NEUTRAL, 0, 0); M.toArray(e.instanceMatrix.array, p.lay++ * 16); G.leaves.show(e, p.lay); };
+      if (this.ride) for (const p of this.world.props) if (p.near) { if (p.lay > p.stood) G.leaves.show(p.near, p.stood); p.lay = p.stood; }
+      for (const q of L) {
         if (!near(q.x, q.z, 2)) continue; const f = Math.min(1, (this.sim.tick + al - q.t) / 13), k = Math.max(0, f * f); if (q.p.stone) { for (let i = 0; i < 4; i++) { const a = q.r + i * 1.6, d = i ? 0.34 * k * q.s : 0; o.position.set(q.x + Math.cos(a) * d, q.y, q.z + Math.sin(a) * d); o.rotation.set(0, a * 3, 0); o.scale.set(q.s * (1 - 0.5 * k), q.s * (1 - 0.72 * k), q.s * (1 - 0.5 * k)); o.updateMatrix(); this.push(q.p.lo, o.matrix, NEUTRAL, 0, 0); } continue; }
-        o.position.set(0, 0, 0); o.rotation.set(0, q.r, 0); o.scale.setScalar(q.s); o.updateMatrix(); const M = this.M.makeRotationAxis(this.ax || (this.ax = new V3()), 0); this.ax.set(Math.sin(q.a), 0, -Math.cos(q.a)); M.makeRotationAxis(this.ax, 1.5 * k).multiply(o.matrix).premultiply(S.makeScale(1, 1 - 0.5 * k, 1)); M.setPosition(q.x, q.y + 0.13 * k, q.z); this.push(q.p.lo, M, NEUTRAL, 0, 0);
+        o.position.set(0, 0, 0); o.rotation.set(0, q.r, 0); o.scale.setScalar(q.s); o.updateMatrix(); const M = this.M.makeRotationAxis(this.ax || (this.ax = new V3()), 0); this.ax.set(Math.sin(q.a), 0, -Math.cos(q.a)); M.makeRotationAxis(this.ax, 1.5 * k).multiply(o.matrix).premultiply(S.makeScale(1, 1 - 0.5 * k, 1)); M.setPosition(q.x, q.y + 0.13 * k, q.z); put(q.p, M);
         o.position.set(q.x, q.y, q.z); o.scale.setScalar(q.s); o.updateMatrix(); this.push(this.stumpG, o.matrix, NEUTRAL, 0, 0);
       }
     }
